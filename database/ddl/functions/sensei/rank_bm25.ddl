@@ -38,3 +38,5 @@ as $$
   order by score desc
   limit 20;
 $$;
+
+grant execute on function rank_bm25(uuid, text) to authenticated, service_role;

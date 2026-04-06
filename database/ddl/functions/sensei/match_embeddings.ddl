@@ -24,3 +24,5 @@ as $$
   order by e.embedding <=> query_embedding
   limit match_count;
 $$;
+
+grant execute on function match_embeddings(uuid, vector, float, integer) to authenticated, service_role;

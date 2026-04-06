@@ -37,3 +37,5 @@ begin
   limit 20;
 end;
 $$;
+
+grant execute on function rank_bfs(uuid, text[]) to authenticated, service_role;
