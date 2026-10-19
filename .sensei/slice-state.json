@@ -15,9 +15,10 @@
     "F4 usage",
     "F6 app screen",
     "F7 sprints screen",
+    "F8 on-demand discovery",
     "F5 live verification"
   ],
-  "current_phase": "F5 live verification",
+  "current_phase": "F8 on-demand discovery",
   "completed": [
     "F1.2 schema (7 DB tests green; deployed to sensei_test)",
     "F1.3 pure core (21 tests green; http::bounded_builder extracted, federation uses it)",
@@ -45,7 +46,7 @@
     "F5 needs P0 = setup, not code: consent to Claude Code transcripts + watch the repos (2026-10-17 diagnosis)",
     "F1.1 fixture capture: tenant now connected (the team's Jira site #333); live sync parsed 12 sprints/728 issues with the assumed C11 shapes — record as evidence"
   ],
-  "next_command": "F5: needs Claude Code transcript consent + the project's repos watched; then sync and check links/usage against real sessions (done gate 6-10)",
+  "next_command": "F8: red tests for R11 (done gate 1m), present for approval, then implement; C33/C34 need a live check on the tenant",
   "spec_audit_4_5": "2026-10-16: 3 reviewers (conformance, failure-mode, data-correctness) → 14 findings; spec corrected (3-phase→5-step sync, no tx across I/O, atomic relink in apply tx, async first sync, keyring spawn_blocking+timeout, board-id canonicalisation, URL policy on require_secure_url). Re-audit → 7 contradictions fixed. Awaiting user confirmation of corrections.",
   "baseline": {
     "date": "2026-10-16",
@@ -90,7 +91,8 @@
     "R6 boundary: `_` separates again (3db9cee9 had made it part of a word, contradicting gate 1a `feature_AUTH-420`); consumed spans still stop MY_PROJ-12 -> PROJ-12 when MY_PROJ is known",
     "KnownTask gains `current: bool` (the alias tie-break needs the task's current key)",
     "GET tracker-tasks/{key}: 404 code `task_not_found`; sessions limited to current candidates (R1)",
-    "tracker adapter registry is `&'static [&'static dyn TrackerAdapter]` (house shape of registered_adapters) so match_links can run in spawn_blocking"
+    "tracker adapter registry is `&'static [&'static dyn TrackerAdapter]` (house shape of registered_adapters) so match_links can run in spawn_blocking",
+    "R11 on-demand ticket discovery (user request 2026-10-19): ingest + lookup triggers, board-scoped fetch, negative cache 6 h, add-only apply; tracker_unknown_keys table, trackers.discovered_through; 404 task_not_on_board; claims C33-C36"
   ],
   "gate_1l": "sync part done (FakeAdapter seam test); link + usage parts land with F3/F4",
   "corrections": [
