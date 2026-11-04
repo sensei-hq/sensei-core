@@ -1,113 +1,128 @@
 {
-  "slice_id": "tracker-jira-linkage",
-  "branch": "feature/jira_ticket_linkage",
-  "spec_path": "docs/spec/daemon/tracker-jira-linkage.md",
-  "screen_spec_path": "docs/spec/screen/project-integrations.md",
-  "plan_path": "docs/plans/2026-10-15-tracker-jira-linkage.md",
-  "mode": "attended",
+  "slice_id": "tracker-sdlc-metrics",
+  "spec_path": "docs/spec/daemon/tracker-sdlc-metrics.md",
+  "plan_path": "docs/plans/2026-10-29-tracker-sdlc-metrics.md",
+  "branch": "feature/sdlc_metrics",
+  "mode": "unattended",
   "phases": [
-    "F1.2 schema",
-    "F1.3 pure core",
-    "F1.4 jira adapter + sync coordinator",
-    "F1.5 api + guards + cli",
-    "F2 scheduled sync",
-    "F3 linking",
-    "F4 usage",
-    "F6 app screen",
-    "F7 sprints screen",
-    "F8 on-demand discovery",
-    "F9 backlog",
-    "F5 live verification"
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
   ],
-  "current_phase": "F5 live verification",
+  "current_phase": "complete",
   "completed": [
-    "F1.2 schema (7 DB tests green; deployed to sensei_test)",
-    "F1.3 pure core (21 tests green; http::bounded_builder extracted, federation uses it)",
-    "F1.4 jira adapter + transport + secret + sync coordinator + connect/drain (39 tests green; 70 tracker tests total, 5/5 repeat runs)",
-    "F1.5 api + guards + cli (24 senseid + 7 cli tests) and F2 scheduled sync (folded in: status needs the tracker_sync interval)",
-    "Review (approve depth) of 403b303a^..6bd154ca: 5 reviewers; fixes G1 sync data, G2 credential lifecycle, G3 transport tests, G4 guard tests, G5 docs — uncommitted pending user",
-    "develop (incl. linux_support #270) merged in 5ddb6df0; rustup-less rust-analyzer fallback 2b0edf95 fixes the 6 baseline failures",
-    "F3 linking (20 tests red-first incl. owner-rank gap found by mutation; 120 tracker tests green; full suite 3643 pass / 1 known load flake; mutations M1,M3-M8 caught, M2 equivalent: prefixes are '-'-terminated so order cannot change a match)",
-    "F4 usage (12 tests red-first + 1 by_source assertion added after mutation N8 survived; tracker 128/128, cli 70/70; mutations N1-N8 caught); live board got_a_guy↔the team's Jira site #333 connected (12 sprints, 728 tickets) after *.jira.com host fix",
-    "F6 app screen (50 unit tests red-first: state 24, panel 13 incl. axe x3, ModalShell 6, api 6, sidebar 1; app 1837/1837; svelte-check 0; verified live in headless chromium against redacted board)",
-    "F7 sprints screen (asked for by the user after F6; 27 tests red-first: state 15, panel 11 incl. axe x4, api 1; app 1864/1864; svelte-check 0; live on redacted board)",
-    "F8 on-demand discovery (17 tests red-first + 2 updated to the R11 contract; tracker 143/143; app 1865/1865; cli 70/70)",
-    "F9 backlog (9 tests red-first + 1 row expectation updated; tracker 146/146, cli 79/79, app 2338/2338; live 199 backlog tickets)",
-    "Live R11 check 2026-10-21: lookup of P057542601-782 discovered in 1.6 s; session naming P057542601-783 linked 0.7 s after ingest (prompt; branch was main). C34 still unchecked (both test tickets backlog)"
+    "F1 (classifier + catalogue; this commit)",
+    "F3 (settings) + F2 (session signals); this commit",
+    "F4 (ticket figures + reason codes + sdlc on ticket routes); this commit",
+    "F5 (ticket history: sync fields, history task, board terms, changelog, points_field); this commit",
+    "F6 (sprint replay + sprint/project figures, A7/A8); this commit",
+    "F7 (write-back keys S9, A9); this commit",
+    "F8 (screens: tickets SDLC group + lane row, metrics settings panel, fields editor keys, reason-codes route; A10); this commit",
+    "F9 (docs sweep: gate 12 clean, decisions + backlog entries); this commit"
   ],
-  "decomposition_approved": "2026-10-16 (user)",
-  "gate_status": "pass",
-  "preflight": "GO 2026-10-16 after disk cleanup (430G free); WARN: daemon /api/health 404, app e2e globalSetup macOS-only, website node_modules missing",
-  "test_db": "sensei_test created 2026-10-16 (user approved); TEST_DATABASE_URL=postgresql://localhost:5432/sensei_test",
-  "open_questions": [],
-  "known_broken": [
-    "sensei MCP index: 'folder not indexed' for this repo — grep fallback",
-    "update_phase MCP returns 404",
-    "2 indexer corpus tests flake only under full-suite load (a_scanned_repository_records_its_project_in_the_junction, every_stage_reaches_the_progress_stream); pass in isolation and with tracker tests; ruled out: env mutation, scan config, fd limit (524288), Postgres connections (no 'too many clients'). Root cause open.",
-    "app e2e (Tauri Playwright) runs only on macOS; F6 route added to zz-a11y.spec.ts but not run here. Logs report modal (moved onto ModalShell) not exercised live: its sessions come from a Tauri command"
-  ],
-  "blocked": [
-    "F5 needs P0 = setup, not code: consent to Claude Code transcripts + watch the repos (2026-10-17 diagnosis)",
-    "F1.1 fixture capture: tenant now connected (the team's Jira site #333); live sync parsed 12 sprints/728 issues with the assumed C11 shapes — record as evidence"
-  ],
-  "next_command": "Deploy F8 DDL to the live sensei DB (user ok), restart the daemon, check C33/C34 on the team's Jira site; then F5 once transcript consent is on; then /sensei:review of F3-F8",
-  "spec_audit_4_5": "2026-10-16: 3 reviewers (conformance, failure-mode, data-correctness) → 14 findings; spec corrected (3-phase→5-step sync, no tx across I/O, atomic relink in apply tx, async first sync, keyring spawn_blocking+timeout, board-id canonicalisation, URL policy on require_secure_url). Re-audit → 7 contradictions fixed. Awaiting user confirmation of corrections.",
-  "baseline": {
-    "date": "2026-10-16",
-    "cmd": "TEST_DATABASE_URL=postgresql://localhost:5432/sensei_test cargo test -p senseid --bin senseid",
-    "passed": 3511,
-    "failed": 7,
-    "ignored": 57,
-    "failures_preexisting": {
-      "rustup_missing_on_nix (rust-analyzer session shells to rustup)": [
-        "indexer::compiler_session::tests::rust_references_are_placed_by_rust_analyzer",
-        "indexer::pipeline::parse_task::a_parsed_file_reaches_the_database",
-        "tasks::handlers::process::tests::a_file_edited_after_its_compile_waits_for_a_fresh_one",
-        "tasks::handlers::process::tests::every_call_emit_arm_fires",
-        "tasks::handlers::process::tests::external_calls_link_to_lib_nodes",
-        "tasks::handlers::process::tests::graph_scan_end_to_end"
-      ],
-      "flaky_passes_in_isolation": [
-        "tasks::index_audit::tests::audit_repairs_nested_standalone"
-      ]
-    },
-    "load_flaky_preexisting": [
-      "db::pg_store::tool_calls_tests::* (rotating case; fails with tracker tests SKIPPED too — verified 2026-10-16)",
-      "indexer::pipeline::corpus::a_scanned_repository_records_its_project_in_the_junction",
-      "tasks::index_audit::tests::audit_repairs_nested_standalone"
-    ]
+  "gate_status": "complete partial 2026-11-02: done gate run live, no failures; live 6-10,12,13; tests-only 1-5, 8 last bullet, 10 PUT, 11 (sparse data P0, no Jira writes); wrong gate clean",
+  "decomposition": {
+    "F1": "DDL sensei.command_patterns + sensei.command_markers (+staging tables, 2 import procs, 2 jsonl seeds); categorise(check)->typecheck; sdlc/classify.rs: tokenize (quote/heredoc aware) -> elements/stages, strip, stage_category, ownership attribution, exit attribution; pg_store command_catalogue() with md5 hash; tests: sdlc::classify cases + pg_store command_catalogue_import",
+    "F3": "DDL sensei.workspace_metric_settings; sdlc/settings.rs pure parse_patch/apply; pg_store metric_settings get/put; api/handlers/metric_settings.rs GET/PUT under local_caller_guard (reuse trackers::known_workspace)",
+    "F2": "index assistant_events(session_id,id); enums + session_signals + session_signal_marks(through_event_id,event_count,catalogue_hash,error); pg_store session_events_for_signals (projected, (ts,id)); classify::run_categories; sdlc/signals.rs derive_signals (base slices 1 min); pass task derive_session_signals (catalogue once; select by count/max/hash; per-session tx; failure mark; continue); command_catalogue hash -> sha256 in Rust"
   },
-  "last_verify": "2026-10-18 F7: app unit 135 files / 1864 pass; svelte-check 0 errors 0 warnings",
-  "checkpoint_path": "docs/checkpoints/tracker-jira-linkage.md",
-  "committed": "F1.2+F1.3 committed by user in 403b303a (2026-10-16 19:52)",
-  "workarounds": [
-    "tracker/transport.rs tests: impl RawGet for Ref<'_> instead of &Scripted — Rust indexer miscounts impl-for-&T (backlog)"
+  "amendments": [
+    {
+      "id": "A1",
+      "phase": "F1",
+      "spec": "S3 + gate 1",
+      "reason": "F1 pre-implementation swarm: category-only marker attribution mis-assigned outcomes (row 1735: two test_fail for ok+FAILED), cargo test compile errors never build_fail, loop bodies unclassified, bun run check unclassified, make test-template as test, && / || predecessors ignored, quotes/heredocs split, clippy could-not-compile, pnpm --filter. Fix: command_markers table keyed (toolchain, category, kind, marker); marker ownership with exactly-one-owner attribution; compiles/wrapper/priority/none in command_patterns; quote+heredoc-aware tokenizer; categorise gains exact check/check:* -> typecheck; DB test for catalogue_hash."
+    },
+    {
+      "id": "A2",
+      "phase": "F1",
+      "spec": "S3",
+      "reason": "F1 post-implementation swarm (test + data reviews): catalogue before folder commands (an explicit toolchain keeps its markers), categorise the whole script name (type-check, test:e2e), prefix commands skip option arguments (timeout -k 5), & backgrounds, <<< here-string, case-arm ), cargo check -> build, option args for make/just/npm run, pytest/go/jest/vitest markers"
+    },
+    {
+      "id": "A3",
+      "phase": "F2/F3",
+      "spec": "S1, S2, S3 hash, S6, S9, gates 2/2b/10/11",
+      "reason": "F2+F3 pre-implementation swarm: poison-pill session blocking the oldest-first queue; per-session max(id) scan (new (session_id,id) index; count+max staleness catches out-of-order commits); not_derived would null Jira fields (write-back skips); ts-only ordering; whole-payload reads (projected reader, 64 KiB output tail); Agent review text lives in SubagentHandback (joined by agent id); a session's workspace threshold undefined for M:N repos -> fixed 1-minute base slices merged by T at read; catalogue rows and hash read non-atomically -> SHA-256 in Rust over rows read; bad catalogue row fails the pass loudly; gate 10 split F3/F4."
+    },
+    {
+      "id": "A4",
+      "phase": "F2",
+      "spec": "S2",
+      "reason": "F2 post-implementation swarm (data, failure-mode, test reviews): reviews stay open (parallel reviewers: real data 1 vs 9 fixes); tail-only base slices inherit reason; is_code by file type not folder (docs/ route, spec/ rspec); task_tick ref path: text; ,N line lists; write errors retried (-1) like read errors; failed sessions fail the scheduled run; typed SignalMark (#161)"
+    },
+    {
+      "id": "A5",
+      "phase": "F4",
+      "spec": "S6",
+      "reason": "F4 pre-implementation audit: rework over the union (ratio <= 100%); NULL-reason holds -> unknown; escape category = category column; deterministic tie-break by session start order; S6 unrounded"
+    },
+    {
+      "id": "A6",
+      "phase": "F5",
+      "spec": "S4, S7",
+      "reason": "F5 audits: sync gains fields only; history task reads board terms (estimation field, sprint field id via /field, statuses); Jira +0000 timestamps; sprint matched by fieldId; from/to vs fromString/toString per field; created/updated optional and NULL-updated never selected; estimation learned via terms_at (a failed run teaches nothing); points trusted only under points_field == estimation_field; history_error/history_at on the tracker listing; gate 13 loop covers history"
+    },
+    {
+      "id": "A7",
+      "phase": "F6",
+      "spec": "S5, S6",
+      "reason": "R7 not_started surfaces as sprint_not_started (ticket not_started means no code edit); project figures tokens/prompts per ticket built in F6 over the distinct union of sessions; unknown sprint state and missing tracker row are errors, not defaults"
+    },
+    {
+      "id": "A8",
+      "phase": "F6",
+      "spec": "S5, S6",
+      "reason": "F6 post swarm: history_pending when unread history precedes a sprint end; unknown_status nulls completion keys; same-instant changes by numeric change id; predictability drops nulls before taking six; velocity/points reliability 0 when nothing completed; sessions_without_tokens surfaced"
+    },
+    {
+      "id": "A9",
+      "phase": "F7",
+      "spec": "S2/S6/S9",
+      "reason": "F7 post swarm: a derivation failed on current inputs reads derivation_failed (not a lag) so write-back writes null instead of skipping for ever; skip only when a mapped metric is not_derived; times round from the ms span with the division last (C41)"
+    },
+    {
+      "id": "A10",
+      "phase": "F8",
+      "spec": "S8",
+      "reason": "reason codes travel in list items, so GET /api/reason-codes/{domain} serves a vocabulary (reason_vocabulary parameterised by domain; empty domain 404); Tickets reads sdlc_metrics with the boards and fails closed; Fields editor METRICS gains the 21 S9 keys"
+    }
   ],
-  "spec_amendments_during_build": [
-    "gate 2a scoped to non-test code",
-    "Snapshot.board_name added (spec R5 refreshes board_name each sync)",
-    "connect param codes email_required/token_required added; screen error table updated",
-    "due_tombstones takes a service prefix (test isolation; production prefix com.sensei.tracker.)",
-    "guard 403 body code `forbidden_caller` (distinct from Jira `forbidden`)",
-    "tick_scoped(only) for test isolation; production tick = all trackers",
-    "F2 folded into F1.5",
-    "known_project() 404s unknown uuids (resolve_project_uuid accepts any uuid)",
-    "R6 boundary: `_` separates again (3db9cee9 had made it part of a word, contradicting gate 1a `feature_AUTH-420`); consumed spans still stop MY_PROJ-12 -> PROJ-12 when MY_PROJ is known",
-    "KnownTask gains `current: bool` (the alias tie-break needs the task's current key)",
-    "GET tracker-tasks/{key}: 404 code `task_not_found`; sessions limited to current candidates (R1)",
-    "tracker adapter registry is `&'static [&'static dyn TrackerAdapter]` (house shape of registered_adapters) so match_links can run in spawn_blocking",
-    "R11 on-demand ticket discovery (user request 2026-10-19): ingest + lookup triggers, board-scoped fetch, negative cache 6 h, add-only apply; tracker_unknown_keys table, trackers.discovered_through; 404 task_not_on_board; claims C33-C36"
+  "open_questions": [],
+  "known_broken": [],
+  "notes": [
+    "daemon down: sensei MCP tools unavailable; locate via rg (said aloud)",
+    "cargo -j 2 (OOM at -j 4); make test-template after any database/ change",
+    "installed plugin 0.11.0 lacks PostToolUseFailure (human to update)",
+    "previous slice state saved to .sensei/slice-state.tracker-metrics-writeback.json (write-back F6 live check pending with user)",
+    "indexer ratchet ceiling raised 1,300 -> 1,302 for the two state.pg reads in metric_settings.rs (AppState type alias); flagged to the user",
+    "only 9 of 118 hook-event sessions have an activity.sessions row on this machine (backlog P0, Linux session synthesis): F2+ ticket metrics will be sparse here until P0 lands",
+    "F4: lead_hours and estimated_points read not_synced until F5 supplies issue_created_at and points (orchestrator passes None/NotSynced)",
+    "F4: project figures (tokens_per_ticket, prompts_per_ticket) moved to F6 with sdlc_project",
+    "2026-11-02: live sensei schema needed `dbd reconcile --scope default` + `dbd deploy` (boot deploy skips when VERSION unchanged, C40)"
   ],
-  "gate_1l": "sync part done (FakeAdapter seam test); link + usage parts land with F3/F4",
-  "corrections": [
-    "F1 was marked complete without the 1l seam test and two 1k tests — corrected in review (added); 1l link/usage parts belong to F3/F4",
-    "coordinator no longer upper-cases keys (Jira logic had leaked into pg_store; found by the seam test)"
-  ],
-  "review_low_findings": [
-    "keyring set that times out can complete after the 10 min grace → orphaned entry; abandoned spawn_blocking threads uncapped",
-    "DB tests skip silently without a DB (`let Ok(pg) = connect_test() else return`) — CI must set TEST_DATABASE_URL",
-    "CLI connect help lacks the env-var visibility caveat"
-  ],
-  "fixed_during_f4": "tracker test isolation: SecretStore::namespace() — production keeps com.sensei.tracker., each MemoryStore gets its own; connect names secrets and drains match on the store's namespace (was: parallel tests drained each other's tombstones)",
-  "f6_visual_check": "2026-10-18: user checked the Integrations screen in the running Tauri app (process-compose desktop on feature/jira_ticket_linkage) — shows fine"
+  "next_command": "push + PR feature/sdlc_metrics; re-run gates 1-5 and 11 live after P0 and a mapped field",
+  "order_note": "F3 before F2 (F2 no longer needs the threshold after A3, but F3 is small and started first)",
+  "carry_forward": {
+    "F6": [
+      "replay reads sensei.tracker_task_changes (sprint from/to are comma-separated sprint external ids; status from/to are status ids -> tracker_statuses.category); tracker_tasks.issue_created_at, status_category, points; sprints.seq",
+      "project figures tokens_per_ticket/prompts_per_ticket moved here from F4 (distinct union of sessions)",
+      "sdlc_project on GET .../trackers items and PATCH response (view()); sdlc on each /sprints item",
+      "the indexer ratchet is at its ceiling: read through the existing `pg` binding in handlers"
+    ],
+    "F7": [
+      "ratchet has 0 headroom: no derived .clone() on new types, read state.pg through an existing binding",
+      "sprint figures may be history_pending; write-back is per ticket only (S9)"
+    ],
+    "F8": [
+      "app METRICS + TrackerMetric union gain the 21 S9 keys in order (pinned by an app spec)",
+      "reason codes new since F4: sprint_not_started, history_pending, unknown_status, derivation_failed, too_few_sprints, no_usage, partial_tokens, no_dates, no_commitment, nothing_completed"
+    ]
+  }
 }
