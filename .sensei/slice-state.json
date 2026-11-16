@@ -1,40 +1,62 @@
 {
-  "slice_id": "delivery-copy-order-a5",
-  "spec_path": "docs/spec/daemon/tracker-delivery-metrics.md (A5, gates 19-23, claims C25-C37)",
-  "plan_path": "docs/plans/2026-11-09-delivery-copy-order.md",
-  "run_id": "d9ebaff7-2e05-4f6c-8f4b-d3576753c23e",
-  "mode": "unattended",
+  "slice_id": "forge-comment-writeback",
+  "spec_path": "docs/spec/daemon/tracker-forge-comment-writeback.md",
+  "plan_path": "docs/plans/2026-11-14-forge-comment-writeback.md",
+  "branch": "feature/forge-comment-writeback",
+  "mode": "unattended (user, 2026-11-14: W1\u2013W7; W8 is the user's)",
   "phases": [
-    "T1 daemon synced_at",
-    "T2 dojo storage+order",
-    "T3 ingest check",
-    "T4 close"
+    "W1 #436",
+    "W2 #437",
+    "W3 #438",
+    "W4 #439",
+    "W5 #440",
+    "W6 #441",
+    "W7 #442"
   ],
-  "current_phase": "complete",
+  "current_phase": "done (W8 #443 is the user's, after merge)",
   "completed": [
-    "design bf77987a4 (gate pass, DF3 user)",
-    "A5 r3 age wire 8592e5cc4, 168539f83",
-    "T1 daemon synced_age_s: 52 delivery tests green (red first)",
-    "T2 dojo DDL: delivery_facts.sql + delivery_effort.sql green via run.sh --apply (red first)",
-    "T3 ingest: 18/18 (red first); dojo check 0, dojo tests 2400/2400",
-    "clippy -D warnings 0, fmt clean, make test-template restamped",
-    "T1-T3 3c5b40838 (senseid 4706/0, dojo 2400/2400)",
-    "review 2c1a17046 (F-DC2 negative age; test gaps; failure-mode none)",
-    "T4 wrong-gate checked, backlog DF1 closed, spec/plan built",
-    "complete: done gates 19-23 verified (done-gate-verifier), wrong gates absent (wrong-gate-hunter)",
-    "E2E 2026-11-10: real GitHub board filed in local dojo, pending 0 (was 125), synced_at = sync + 1.8 s; C40 FALSE corrected 4c1153973",
-    "backlog: dev daemon behind branch schema d6bd89d98"
+    "W1 #436",
+    "W3 #438",
+    "W4 #439",
+    "W2 #437",
+    "W5 #440",
+    "W6 #441",
+    "W7 #442"
   ],
   "gate_status": "pass",
-  "claims_rerun": "2026-11-09 build start: C25-C37 unchanged, 0 FALSE",
   "open_questions": [],
-  "known_broken": [
-    "GitLab and Jira boards not shown E2E: their workspaces repos are on git.redacted.in (unknown_host, no tenant), so not eligible to push",
-    "app/src-tauri/Cargo.lock dbd-core 0.27.9 bump uncommitted (desktop dev build, not this slice)",
-    "sensei daemon run d9ebaff7 not marked done (MCP unavailable in the completing session)"
-  ],
+  "known_broken": [],
   "amendments": [
-    "A5 r3 (user, 2026-11-09): synced_age_s replaces synced_at on the wire (F-FM1 clock skew); C38 FALSE recorded"
+    {
+      "phase": "W1",
+      "what": "WriteMethod::Patch and gate 11 moved from W1 to W5",
+      "why": "clippy -D warnings: variant never constructed until GitHub's comment PATCH exists (W5); suppressing the lint would be a workaround"
+    },
+    {
+      "phase": "W2",
+      "what": "W2 renderer built and green, held in `git stash` ('W2 renderer (lands with W5)'); committed with W5. Build order now W3, W4, then W2+W5",
+      "why": "markdown/is_marked/COMMENT_MARKER have no production caller until W5; senseid is a binary crate, so clippy -D warnings flags them as dead code"
+    },
+    {
+      "phase": "W4",
+      "what": "F7 visibility check placed after writeback_target returns Go, not before it; spec F7 updated",
+      "why": "writeback_target is a read; a reassigned ticket or a stopped pass then makes no visibility request"
+    },
+    {
+      "phase": "W4",
+      "what": "forge audience_key/audience moved W5 \u2192 W4; github::is_repo_name refuses '.' and '..'",
+      "why": "clippy: Audience variants never constructed without them; the new test showed '/repos/a/..' reachable through is_repo_name"
+    },
+    {
+      "phase": "W4",
+      "what": "status_for(Audience): only 404 is final; 403/401 \u2192 error (retried); rate limit counted; non-RL failure resets the streak",
+      "why": "W4 review HIGH: a GET 403 can't be told from GitHub's rate-limit 403, and a sticky forbidden would hold a whole repository after one throttled read"
+    },
+    {
+      "phase": "W5",
+      "what": "rate-limit 403 \u2192 RateLimited on reads too; 410 \u2192 NotFound; issue_exists checks identity; sanitiser defuses line-start blocks, drops empty title; GitLab key needs a namespace; X6 probe + accepted transfer risk",
+      "why": "W5 review: HIGH (no pass-level tests \u2014 added), MEDIUM (read 403 sticky on GitHub), LOWs"
+    }
   ],
-  "next_command": "PR feature/delivery_metrics -> develop"
+  "next_command": "Open a PR feature/forge-comment-writeback \u2192 develop; after merge, W8 (#443): live check X2, X3, X5, X6 on gitlab.com and github.com test projects; then /sensei:complete"
 }
