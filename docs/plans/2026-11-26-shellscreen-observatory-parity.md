@@ -54,6 +54,16 @@ where the page had none to begin with (all 16 keep bespoke or no search).
   [page.spec incl. the `a[data-sign-in]` assertion, state spec]
 - `dojo/sharing/` — header → shell; preferences form unchanged. [state spec]
 
+## Shell gap found by e2e (fixed in this slice)
+
+zz-a11y failed on `/upgrades` empty states: rokkit's `data-screen-body`
+scroller has no attrs passthrough, so a body with no focusable content trips
+axe scrollable-region-focusable (1.16.2 still unfixed). `ShellScreen` now
+watches the region (probe child + Resize/MutationObserver) and lends it
+`tabindex="0"` exactly while it scrolls with nothing focusable inside —
+measured, not blanket. Pinned by two specs; follow-up is a rokkit
+`bodyAttrs` (or an always-focusable body) upstream.
+
 ## Sanctioned structural edit (one)
 
 `page-header-icons.spec.ts` (#133) scanned `PageHeader` tags only and required
