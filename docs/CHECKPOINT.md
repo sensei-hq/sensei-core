@@ -1,20 +1,20 @@
-# Checkpoint — 2026-11-28 (#528 merged to develop)
+# Checkpoint — 2026-11-28 (#529 merged to develop)
 
-**Slice:** D87 ShellScreen migration, slice 2 of 4 (#528 workspace).
-**Branch:** `develop` (merged 7d5a8daad, pushed).
+**Slice:** D87 ShellScreen migration, slice 3 of 4 (#529 settings).
+**Branch:** `develop` (merged 3196e7647, pushed).
 
 ## Done
-- 13 workspace pages off legacy Screen; parity report
-  `docs/plans/2026-11-28-shellscreen-workspace-parity.md`.
-- Full unit green (4112), check clean, workspace e2e subset
-  green incl. zz-a11y (incl. R13 seeder repair).
+- 11 settings pages off legacy Screen; parity report
+  `docs/plans/2026-11-28-shellscreen-settings-parity.md`.
+- Full unit green (4112), check clean, settings e2e subset
+  green incl. zz-a11y.
 
 ## Remaining
-- #529 settings pages (11 files) in lanes/shellscreen.
-- #530 dojo, then epic #428.
+- #530 dojo (view-states store + shell) in lanes/shellscreen.
+- Then epic #428.
 
 ## Next command
-Work in lanes/shellscreen on fix/529-settings-shellscreen.
+Work in lanes/shellscreen on fix/530-dojo-shellscreen.
 
 ## Open questions
 - None.
