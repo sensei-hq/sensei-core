@@ -31,6 +31,12 @@ create table if not exists tracker_tasks (
 , unique (tracker_id, external_id)
 );
 
+create index if not exists tracker_tasks_current_sprint_id_idx
+    on tracker_tasks(current_sprint_id);
+
+create index if not exists tracker_tasks_sdd_framework_session_id_idx
+    on tracker_tasks(sdd_framework_session_id);
+
 create index if not exists tracker_tasks_tracker_id_key_idx
     on tracker_tasks(tracker_id, key);
 

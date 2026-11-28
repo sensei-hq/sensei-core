@@ -18,6 +18,9 @@ create index if not exists call_sites_folder_file_idx
 create index if not exists call_sites_folder_callee_idx
     on call_sites(folder_id, callee);
 
+create index if not exists call_sites_from_node_id_idx
+    on call_sites(from_node_id);
+
 comment on table call_sites is
 'What a call site was handed beyond its callee — string literals, lambdas, type
 arguments and the receiver — for the calls that carry any of them (spec 20 §7b,

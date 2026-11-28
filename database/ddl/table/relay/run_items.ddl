@@ -14,6 +14,9 @@ create table if not exists relay.run_items (
   constraint run_items_item_fk foreign key (user_id, item_id) references relay.items (user_id, id) on delete cascade
 );
 
+create index if not exists run_items_user_item_idx
+    on run_items(user_id, item_id);
+
 alter table relay.run_items enable row level security;
 
 comment on table relay.run_items is

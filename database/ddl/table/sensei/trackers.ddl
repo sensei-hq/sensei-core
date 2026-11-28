@@ -33,6 +33,9 @@ create table if not exists trackers (
 , unique (kind, base_url, board_ref)
 );
 
+create index if not exists trackers_workspace_id_idx
+    on trackers(workspace_id);
+
 comment on table trackers is
 'An issue-tracker board connected to a sensei workspace at a level (epic, sprint, task): a workspace may hold several, and a board belongs to one workspace. Trackers of one workspace on one site share its credential (D14). Mirror source for sensei.sprints / sensei.tracker_tasks; writes back usage and SDLC metrics only, to tickets assigned to the token owner (spec tracker-metrics-writeback). The API token is never stored here; secret_service names its keyring entry. Deleting a row (or its workspace) tombstones that entry via the tracker_secret_tombstone trigger.';
 
