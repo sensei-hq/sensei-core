@@ -1,23 +1,21 @@
-# Checkpoint — 2026-11-28 (#529 merged to develop)
+# Checkpoint — 2026-11-28 (#530 slice done, branch pushed)
 
-**Slice:** D87 ShellScreen migration, slice 3 of 4 (#529 settings).
-**Branch:** `develop` (merged 3196e7647, pushed).
+**Slice:** D87 ShellScreen migration, slice 4 of 4 (#530 dojo).
+**Branch:** `fix/530-dojo-shellscreen` (pushed 9c6ce7f03).
 
 ## Done
-- 11 settings pages off legacy Screen; parity report
-  `docs/plans/2026-11-28-shellscreen-settings-parity.md`.
-- Full unit green (4112), check clean, settings e2e subset
-  green incl. zz-a11y.
+- 23 Scr screens + RelayList/RelayDetail on ShellScreen; store
+  adapter + root provider; parity report
+  `docs/plans/2026-11-28-shellscreen-dojo-parity.md`.
+- Green: check clean, 2550 unit, 5 dojo e2e (local Supabase
+  converged, `.dev.vars` gitignored in worktree).
 
 ## Remaining
-- #530 dojo (view-states store + shell) in lanes/shellscreen.
-- Then epic #428.
+- Merge #530 to develop (+ PR), then close epic #428.
+- Needs user go-ahead for the merge.
 
 ## Next command
-Work in lanes/shellscreen on fix/530-dojo-shellscreen.
+Merge review, then merge to develop and push.
 
 ## Open questions
-- None.
-
-## Known-broken
 - None.
