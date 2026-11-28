@@ -1,22 +1,20 @@
-# Checkpoint — 2026-11-28 (#527 merged to develop)
+# Checkpoint — 2026-11-28 (#528 merged to develop)
 
-**Slice:** D87 ShellScreen migration, slice 1 of 4 (#527 observatory).
-**Branch:** `develop` (merged ffe37e4aa, pushed).
+**Slice:** D87 ShellScreen migration, slice 2 of 4 (#528 workspace).
+**Branch:** `develop` (merged 7d5a8daad, pushed).
 
 ## Done
-- 16 observatory pages off legacy Screen; parity report
-  `docs/plans/2026-11-26-shellscreen-observatory-parity.md`.
-- Full unit green (4110), check clean, observatory e2e subset
-  green incl. zz-a11y (shim: wrapper lends body tabindex
-  while scrolling unfocusably).
-- Live daemon on released 0.28.1 (has #541 + indexer fix).
+- 13 workspace pages off legacy Screen; parity report
+  `docs/plans/2026-11-28-shellscreen-workspace-parity.md`.
+- Full unit green (4112), check clean, workspace e2e subset
+  green incl. zz-a11y (incl. R13 seeder repair).
 
 ## Remaining
-- #528 workspace pages (13 files) in lanes/shellscreen.
-- #529 settings, #530 dojo, then epic #428.
+- #529 settings pages (11 files) in lanes/shellscreen.
+- #530 dojo, then epic #428.
 
 ## Next command
-Work in lanes/shellscreen on fix/528-workspace-shellscreen.
+Work in lanes/shellscreen on fix/529-settings-shellscreen.
 
 ## Open questions
 - None.
