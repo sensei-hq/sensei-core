@@ -28,5 +28,7 @@ Each task: the failing test first (its own commit), then the change.
 
 ## 6. Ship
 - [x] 6.1 File the `folders.status = indexed` while files are unparsed bug separately (#582)
-- [ ] 6.2 Live: edit a file in a worktree and query at once → the fresh row; query an unindexed worktree → labelled main rows plus a NOTE
-- [ ] 6.3 CHANGELOG, the session-start tool guidance, and the MCP tool descriptions (this tree has no `docs/guide`, `docs/llms` or site copies)
+- [x] 6.2 Live: edit a file in a worktree and query at once → the fresh row; query an unindexed worktree → labelled main rows plus a NOTE
+  - Verified on the installed daemon 2026-11-29: an unregistered worktree → `match: false`, `outside_watch_roots`, the fix, served from `sensei` (develop), and the NOTE line from `sensei-mcp`; a fresh edit during a re-index → `indexing`, `absent_is_unproven`, no default wait (pending 1,750 > 50); `wait_ms: 800` → `waited_ms: 814`.
+  - The drained edit-then-read case is covered by `a_read_waits_for_an_edit_to_be_indexed` (a real queue); live, the post-restart re-index (17k tasks) had not reached the lane.
+- [x] 6.3 CHANGELOG, the session-start tool guidance, and the MCP tool descriptions (this tree has no `docs/guide`, `docs/llms` or site copies)
