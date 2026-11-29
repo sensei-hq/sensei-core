@@ -253,6 +253,11 @@ pub struct RelaySessionUpdate {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
+    /// The run's primary agent (`activity.runs.assistant`) for the run
+    /// header. Optional + backward-compatible: absent → the header shows
+    /// no assistant (ad-hoc runs, old daemons).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<String>,
     pub progress_done: i32,
     pub progress_total: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -573,6 +578,7 @@ mod tests {
             status: RelayRunStatus::Paused,
             title: "Relay engine".into(),
             goal: None,
+            assistant: Some("general-purpose".into()),
             progress_done: 3,
             progress_total: 7,
             current_phase: Some("P3".into()),
