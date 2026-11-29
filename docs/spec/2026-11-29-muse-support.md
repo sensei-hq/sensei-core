@@ -124,12 +124,12 @@ seam, behind `transcripts.consent.muse` (`SOURCES` += `("muse",
 Every slice: Rust `cargo test` for touched crates + `cargo clippy`,
 TS gates where touched, zero-errors policy throughout.
 
-## Open decisions (for review)
+## Decisions (reviewed 2026-11-29)
 
-1. **Mods module** (`sensei.ts`: relayGate/runDrive/routing/usage on
-   `tool.check`/`agent.spawn`) has no Muse equivalent — rebuild on
-   hooks/reminders/MCP, or drop for v1?
-2. **Run-level attribution** — add the daemon+dojo assistant column, or
-   ship Muse support with segment/model-level attribution only?
-3. **Reasoning ingest** — summaries only (`reasoning_summary_*`, the
-   public-safe form), or raw `reasoning_committed` too?
+1. **Mods module — rebuild.** relayGate/runDrive/routing/usage are
+   rebuilt on Muse hooks/reminders/MCP in slice 2, not dropped.
+2. **Run-level attribution — add the column.** Slice 5 adds the
+   daemon `activity.runs` + `dojo.relay_sessions` assistant column,
+   the `+server.ts` COLS, and the run header display.
+3. **Reasoning ingest — raw too.** The adapter ingests both
+   `reasoning_summary_*` and raw `reasoning_committed`.

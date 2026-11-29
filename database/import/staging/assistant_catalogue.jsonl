@@ -11,3 +11,4 @@
 {"id":"vscode","name":"VS Code","kind":"editor","aliases":[],"joins_crew":true,"launch_template":null,"sequence":3,"modified_at":"2026-11-19"}
 {"id":"windsurf","name":"Windsurf","kind":"editor","aliases":[],"joins_crew":true,"launch_template":null,"sequence":4,"modified_at":"2026-11-19"}
 {"id":"kiro","name":"Kiro","kind":"editor","aliases":[],"joins_crew":true,"launch_template":null,"sequence":5,"modified_at":"2026-11-19"}
+{"id":"muse","name":"Muse","kind":"assistant","aliases":[],"joins_crew":true,"launch_template":"cd \"{repo}\" && muse","sequence":9,"modified_at":"2026-11-29"}
