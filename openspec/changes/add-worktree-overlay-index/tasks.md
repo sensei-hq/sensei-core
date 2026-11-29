@@ -10,7 +10,7 @@ Every task is test first: the failing test is its own commit, then the fix.
 - [x] 1.3 DDL: `folders.git_common_dir`; the scan stores it.
 - [x] 1.4 Watcher maps `<common>/.git/worktrees/<name>/HEAD` to its worktree (via that dir's `gitdir` file) and
       reconciles it. Extend the `branch_switch_reconcile_target` and `is_branch_switch` tests.
-- [ ] 1.5 Verify live: the 9 `lanes/` worktrees report their branches and share the main checkout's common dir.
+- [x] 1.5 Verify live: the 9 `lanes/` worktrees report their branches and share the main checkout's common dir.
 
 ## 2. One checkout per repository store in scope
 
@@ -18,7 +18,7 @@ Every task is test first: the failing test is its own commit, then the fix.
       checkout and two worktrees.
 - [x] 2.2 MCP sends its cwd folder; a cwd inside a worktree reads the worktree. Test both directions.
 - [x] 2.3 A name that resolves to a worktree reads the worktree.
-- [ ] 2.4 Verify live: `search is_checkout` returns 1 hit from `sensei/`, and 1 from a worktree cwd.
+- [x] 2.4 Verify live: `search is_checkout` returns 1 hit from `sensei/`, and 1 from a worktree cwd.
 
 ## 3. The core
 
