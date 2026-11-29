@@ -14,10 +14,10 @@ Every task is test first: the failing test is its own commit, then the fix.
 
 ## 2. One checkout per repository store in scope
 
-- [ ] 2.1 `folder_ids_for_workspace` returns the main checkout per store, not its worktrees. Test with one main
+- [x] 2.1 `folder_ids_for_workspace` returns the main checkout per store, not its worktrees. Test with one main
       checkout and two worktrees.
-- [ ] 2.2 MCP sends its cwd folder; a cwd inside a worktree reads the worktree. Test both directions.
-- [ ] 2.3 A name that resolves to a worktree reads the worktree.
+- [x] 2.2 MCP sends its cwd folder; a cwd inside a worktree reads the worktree. Test both directions.
+- [x] 2.3 A name that resolves to a worktree reads the worktree.
 - [ ] 2.4 Verify live: `search is_checkout` returns 1 hit from `sensei/`, and 1 from a worktree cwd.
 
 ## 3. The core
