@@ -4,11 +4,11 @@ Every task is test first: the failing test is its own commit, then the fix.
 
 ## 1. Worktree identity and branch
 
-- [ ] 1.1 `parse_gitlink` in `scan_logic.rs`: main checkout, linked worktree (relative and absolute gitdir),
+- [x] 1.1 `parse_gitlink` in `scan_logic.rs`: main checkout, linked worktree (relative and absolute gitdir),
       submodule gitlink, malformed file. Unit tests on temp repos built with real `git worktree add`.
-- [ ] 1.2 `process_git_folder` reads a worktree's branch from `<gitdir>/HEAD`. Test: a worktree gets its branch.
-- [ ] 1.3 DDL: `folders.git_common_dir`; the scan stores it.
-- [ ] 1.4 Watcher maps `<common>/.git/worktrees/<name>/HEAD` to its worktree (via that dir's `gitdir` file) and
+- [x] 1.2 `process_git_folder` reads a worktree's branch from `<gitdir>/HEAD`. Test: a worktree gets its branch.
+- [x] 1.3 DDL: `folders.git_common_dir`; the scan stores it.
+- [x] 1.4 Watcher maps `<common>/.git/worktrees/<name>/HEAD` to its worktree (via that dir's `gitdir` file) and
       reconciles it. Extend the `branch_switch_reconcile_target` and `is_branch_switch` tests.
 - [ ] 1.5 Verify live: the 9 `lanes/` worktrees report their branches and share the main checkout's common dir.
 
