@@ -492,3 +492,13 @@ dojo/src/lib/server/repositories.ts	T3	for (const r of (data ?? []) as unknown a
 dojo/src/lib/server/workspaces-data.ts	T3	activity = ((data ?? []) as Array<{ repository_id: string; last_activity_at: string | null }>)	GENUINE-EMPTY	?? [] — error-gated: rpc error throws above; null data is no activity rows	#531, for reviewer	2026-11-24
 dojo/src/lib/server/repo-metrics-data.ts	T3	const scoped = ((mine.data ?? []) as Array<{ repository_id: string; tenant_id: string }>).some(	GENUINE-EMPTY	?? [] — error-gated: rpc error throws above; null data is no rows	#532 slice 1, for reviewer	2026-11-24
 crates/senseid/src/tasks/relay_janitor.rs	R3	Err(e) => {	NOT-A-DEFAULT	dead-lane worktrees unread → empty owned set, logged: fails CLOSED (the janitor removes no worktree), never a plausible value	0.28.1 janitor fix	2026-11-27
+crates/senseid/src/assistants/muse.rs	R1	let Some(content) = std::fs::read_to_string(manifest_path).ok() else { return false };	PARSE-DEFAULT	.ok() — fail-closed install verify	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R1	.ok()	PARSE-DEFAULT	.ok() — missing/unparseable → explicit Fail check state	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R1	let Some(content) = std::fs::read_to_string(&manifest).ok() else {	PARSE-DEFAULT	.ok() — explicit Fail check state	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R2	let content = std::fs::read_to_string(manifest_path).ok()?;	GENUINE-EMPTY	.ok()? — no record → None, caller Fails the check	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R3	Err(e) => {	PARSE-DEFAULT	Err(e) => — spawn failure logged → false	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R5	let Some(value) = serde_json::from_str::<serde_json::Value>(&content).ok() else {	PARSE-DEFAULT	.ok() — fail-closed install verify	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R5	let v = serde_json::from_str::<serde_json::Value>(&content).ok()?;	PARSE-DEFAULT	.ok()? — unparseable → None, caller Fails the check	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R5	.and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())	PARSE-DEFAULT	.ok() — unparseable → approval Fail	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R5	let Some(v) = serde_json::from_str::<serde_json::Value>(&content).ok() else {	PARSE-DEFAULT	.ok() — explicit Unknown check state	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/assistants/muse.rs	R6	let Ok(out) = std::process::Command::new(muse_bin)	PARSE-DEFAULT	let Ok( — probe fail → not registered	#534 slice 3, for reviewer	2026-11-29
