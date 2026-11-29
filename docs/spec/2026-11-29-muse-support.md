@@ -79,13 +79,15 @@ dispatch (no agents slot). `sensei init` project scope writes
 
 ## Layer C — dōjō attribution (slice 5)
 
-- Nothing hardcoded to fix except deciding the `SPRINT_VALUES`
-  vocabulary (`muse_secs`/`muse_n` keys if delivery metrics should split
-  by assistant).
-- Run-level assistant attribution needs a daemon `activity.runs` +
-  `dojo.relay_sessions` column plus `+server.ts` COLS and header display
-  — optional; see decision 2.
-- Metrics-by-assistant is new surface, not a port — out unless decided.
+- Run-level assistant: `activity.runs.assistant` stamped at
+  `register_plan` (first task agent), published on the wire, mirrored to
+  `dojo.relay_sessions.assistant`, selected in COLS, mapped to the row
+  and the run-header meta line. Ad-hoc runs stay NULL throughout.
+- `SPRINT_VALUES`: investigated, deliberately NOT extended. `claude_secs`
+  is the assistant-working half of a family-blind turn-timing split, so
+  Muse sessions already flow into it with correct grain under a wrong
+  name. Follow-up (needs its own decision): rename to `assistant_secs`
+  or split per-family columns — not a silent vocabulary addition.
 
 ## Layer D — transcript adapter (slice 4, #348)
 
