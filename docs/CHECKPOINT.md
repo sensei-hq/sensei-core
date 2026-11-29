@@ -1,20 +1,25 @@
-# Checkpoint — 2026-11-28 (dojo linter added, pushed)
+# Checkpoint — 2026-11-29 (Muse support complete, all 5 slices pushed)
 
-**Slice:** dojo ESLint adoption (new, off #530 head).
-**Branch:** `chore/dojo-linter` (pushed ef5630bc6).
+**Lane:** `lanes/muse` on `lane/muse-support` (pushed 4a4fc0cdd).
+**Spec:** `docs/spec/2026-11-29-muse-support.md` (reviewed, 3/3 decided).
 
 ## Done
-- `dojo/eslint.config.js` (js/ts/svelte recommended, non-type-aware)
-  + `bun run lint`; first run 921 → 0 (generated dirs ignored,
-  `_` convention + no-base-path documented, 17 files fixed).
-- Green: lint 0, check 0, 2550 unit.
+- S1 daemon seed + registry + launch; S2 marketplace native port
+  (24 skills, 40 commands, 14 hooks, reminder, MCP); S3 rich
+  MuseAssistant (configure/upgrade/remove/health); S4 transcript
+  adapter + family enum + fixture (#348); S5 run assistant column
+  end to end (DDL → wire → dojo header).
+- Gates per slice: cargo suites, clippy, fabrication allowlisted,
+  dojo check/lint/tests (2552), plugin validators, hook tests 15/15.
+- Full senseid suite running as the final gate.
 
 ## Remaining
-- Merge #530 to develop (+ PR), then this branch, then close #428.
-- Needs user go-ahead for the merges.
+- Merge lane/muse-support to develop (+ PR); closes #534, #348.
+- Follow-up (deferred, needs decision): claude_secs rename/split.
+- Needs user go-ahead for the merge.
 
 ## Next command
-Merge review, then merge fix/530-dojo-shellscreen to develop.
+Review the lane, then merge to develop and push.
 
 ## Open questions
 - None.

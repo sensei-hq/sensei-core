@@ -8,6 +8,7 @@ create table if not exists runs (
 , goal            text
 , author_name     text
 , author_email    text
+, assistant       text
 , status          run_status  not null default 'running'
 , paused_until    timestamptz
 , pause_reason    text
@@ -43,6 +44,8 @@ comment on column runs.author_name
      is 'Git author name (user.name, local→global) resolved for the run''s workspace at start_run — who is doing the work. Matches the commit author + the Dōjō sign-in. NULL when git identity was unresolvable.';
 comment on column runs.author_email
      is 'Git author email (user.email, local→global) — the identity key. Used to attribute the run to a person; the Dōjō membership resolves it to a login.';
+comment on column runs.assistant
+     is 'The run''s primary agent — the first task agent in the registered plan graph''s phase/task order, stamped at register_plan. Published to the run header. NULL for ad-hoc runs (no plan names one), never a default.';
 comment on column runs.paused_until
      is 'When a limit pause auto-resumes; NULL while running. Reset time parsed from the CLI limit message.';
 comment on column runs.pause_reason

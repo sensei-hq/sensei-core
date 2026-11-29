@@ -6,6 +6,7 @@ create table if not exists dojo.relay_sessions (
 , run_id         uuid                  not null
 , title          text                  not null default ''
 , goal           text
+, assistant      text
 , status         dojo.relay_run_status not null default 'running'
 , progress_done  integer               not null default 0
 , progress_total integer               not null default 0
@@ -39,6 +40,8 @@ comment on column dojo.relay_sessions.run_id
      is 'The daemon-local activity.runs(id). Plain uuid — no cross-DB FK.';
 comment on column dojo.relay_sessions.status
      is 'Mirrored run status for display; authoritative value lives daemon-side.';
+comment on column dojo.relay_sessions.assistant
+     is 'Mirrored primary agent for the run header; authoritative value lives daemon-side (activity.runs.assistant). NULL until the daemon publishes one — ad-hoc runs never do.';
 comment on column dojo.relay_sessions.last_event_at
      is 'Timestamp of the newest run_event — drives the "last progress N min ago" line.';
 comment on column dojo.relay_sessions.workspace_id
