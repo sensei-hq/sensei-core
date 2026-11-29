@@ -1,23 +1,20 @@
-# Checkpoint — 2026-11-28 (#529 merged to develop)
+# Checkpoint — 2026-11-28 (dojo linter added, pushed)
 
-**Slice:** D87 ShellScreen migration, slice 3 of 4 (#529 settings).
-**Branch:** `develop` (merged 3196e7647, pushed).
+**Slice:** dojo ESLint adoption (new, off #530 head).
+**Branch:** `chore/dojo-linter` (pushed ef5630bc6).
 
 ## Done
-- 11 settings pages off legacy Screen; parity report
-  `docs/plans/2026-11-28-shellscreen-settings-parity.md`.
-- Full unit green (4112), check clean, settings e2e subset
-  green incl. zz-a11y.
+- `dojo/eslint.config.js` (js/ts/svelte recommended, non-type-aware)
+  + `bun run lint`; first run 921 → 0 (generated dirs ignored,
+  `_` convention + no-base-path documented, 17 files fixed).
+- Green: lint 0, check 0, 2550 unit.
 
 ## Remaining
-- #530 dojo (view-states store + shell) in lanes/shellscreen.
-- Then epic #428.
+- Merge #530 to develop (+ PR), then this branch, then close #428.
+- Needs user go-ahead for the merges.
 
 ## Next command
-Work in lanes/shellscreen on fix/530-dojo-shellscreen.
+Merge review, then merge fix/530-dojo-shellscreen to develop.
 
 ## Open questions
-- None.
-
-## Known-broken
 - None.
