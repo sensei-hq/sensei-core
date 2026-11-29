@@ -135,7 +135,7 @@ crates/senseid/src/tasks/handlers/consolidate.rs	R5	let json: serde_json::Value 
 crates/senseid/src/tasks/handlers/corrections.rs	R3	Err(_) => {	NOT-A-DEFAULT	Err(_) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/corrections_llm.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/corrections_llm.rs	R5	let v: serde_json::Value = serde_json::from_str(&content[start..=end]).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/helpers.rs	R2	.ok()?	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/tasks/handlers/helpers.rs	R1	std::fs::metadata(path).and_then(|m| modified_ms(&m)).ok()	GENUINE-EMPTY	file_mtime_ms keeps its Option contract (was `.ok()?`); the scan's mtime gate treats None as "cannot stat" and skips the file	audit 2026-11-03 App. C	2026-11-29
 crates/senseid/src/tasks/handlers/helpers.rs	R2	let bytes = std::fs::read(path).ok()?;	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/helpers.rs	R3	Err(_) => return false,	PARSE-DEFAULT	Err(_) => — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/helpers.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
