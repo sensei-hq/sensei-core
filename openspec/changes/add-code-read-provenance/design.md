@@ -55,8 +55,9 @@ describe every row.
 
 ## D2 The scope served never silently differs
 
-- The MCP server always sends `checkout` when the cwd sits in a repo, even when a workspace is named. The daemon
-  decides the scope; the server reports where it is.
+- The MCP server always sends its `cwd`, plus `named` when a workspace is named. The daemon finds the checkout
+  root on disk, so a checkout no workspace knows yet is still identified. The server reports where it is; the daemon
+  decides the scope.
 - Scope resolution returns what it served and why. `code_scope_for_checkout` becomes
   `resolve_code_scope(workspace, checkout) -> CodeScope { served, kind, branch, reason }`.
 
@@ -68,6 +69,7 @@ describe every row.
 | The checkout is outside every watch root | the workspace | false | `outside_watch_roots`, fix: `sensei watch <path>` |
 | A named workspace that does not hold the checkout's repository | the named workspace | true | — (it was asked for explicitly) |
 | No checkout was sent (a non-MCP caller) | the workspace | true | — |
+| The cwd cannot be resolved on disk (removed mid-session) | the workspace | false | `cwd_unreadable` |
 
 When the result is a mismatch, the daemon still returns the served scope's results, labelled. Most code is shared
 between branches, so main's answer is usually useful. What made it harmful was the missing label. Returning `[]`
