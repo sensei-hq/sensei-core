@@ -502,3 +502,11 @@ crates/senseid/src/assistants/muse.rs	R5	let v = serde_json::from_str::<serde_js
 crates/senseid/src/assistants/muse.rs	R5	.and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())	PARSE-DEFAULT	.ok() — unparseable → approval Fail	#534 slice 3, for reviewer	2026-11-29
 crates/senseid/src/assistants/muse.rs	R5	let Some(v) = serde_json::from_str::<serde_json::Value>(&content).ok() else {	PARSE-DEFAULT	.ok() — explicit Unknown check state	#534 slice 3, for reviewer	2026-11-29
 crates/senseid/src/assistants/muse.rs	R6	let Ok(out) = std::process::Command::new(muse_bin)	PARSE-DEFAULT	let Ok( — probe fail → not registered	#534 slice 3, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R1	let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);	NOT-A-DEFAULT	unwrap_or(0) — size probe only; the read itself fails loudly	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R1	.ok()	PARSE-DEFAULT	.ok() — open/read fail → None, caller skips the unit	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R2	.ok()?	GENUINE-EMPTY	.ok()? — file mtime absent	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R5	serde_json::from_str::<serde_json::Value>(s).ok()	PARSE-DEFAULT	.ok() — tool-args string unparseable → input None	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R6	let Ok(months) = std::fs::read_dir(y.path()) else { continue };	GENUINE-EMPTY	let Ok — unreadable level skipped, like every adapter	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R6	let Ok(days) = std::fs::read_dir(m.path()) else { continue };	GENUINE-EMPTY	let Ok — unreadable level skipped, like every adapter	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R6	let Ok(sessions) = std::fs::read_dir(d.path()) else { continue };	GENUINE-EMPTY	let Ok — unreadable level skipped, like every adapter	#348 slice 4, for reviewer	2026-11-29
+crates/senseid/src/transcript/muse.rs	R6	let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };	PARSE-DEFAULT	.ok() — per-line parse, malformed line skipped	#348 slice 4, for reviewer	2026-11-29

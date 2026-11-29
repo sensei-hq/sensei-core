@@ -27,4 +27,7 @@ create type assistant_family
       -- most need it. See docs/spec/transcript-corpus.md.
       , 'copilot'
       , 'vscode'
+      -- APPENDED like the rest: the transcript adapter's source id doubles
+      -- as the family, and `muse` must be storable before it ingests (#348).
+      , 'muse'
     );
