@@ -24,9 +24,9 @@ epics #551–#556 complete); OFF modules hide nav/routes/tools.
 | M3 | observatory-home (Today, Workspaces, Help, FTR) | COMPLETE ~95% | ON | observatory home stays |
 | M4 | relay-runs-autonomy (local crews/queue/runs/gate/playbook, drive, MCP relay/runs) | PARTIAL ~85% (drive off by default) | ON (local only; dojo legs #522–526 stay OFF) | relay sections stay; dojo relay route hidden |
 | M5 | code-intelligence (MCP search/patterns, daemon query/review-risk, WS patterns) | COMPLETE ~90% | ON | patterns routes + MCP tools stay |
-| M6 | diagrams-codemap (WS + dojo lenses, /api/graph) | PARTIAL ~90% (doc-drift partial) | OFF | WS diagrams + dojo diagrams routes hidden |
+| M6 | diagrams-codemap (WS + dojo lenses, /api/graph) | PARTIAL ~90% (doc-drift partial) | ON (core feature; doc-drift remainder rides) | WS diagrams + dojo diagrams routes stay |
 | M7 | sessions-analysis (sessions, retro/corrections, recall 0.77 vs 0.80) | PARTIAL ~85% | ON | sessions routes stay |
-| M8 | learnings-knowledge (learnings/insights/consolidation/share-review, memories, rules/context) | PARTIAL ~90% (org federation parked) | ON | learnings/insights routes stay |
+| M8 | learnings-knowledge (learnings/insights/consolidation/share-review, memories, rules/context) | PARTIAL ~90% (org federation parked) | ON with quality bar: reads are real pg-backed queries, but rightness unproven — v1 acceptance is #485 (recall floor) + #569 failure→lesson loop | learnings/insights routes stay |
 | M9 | metrics-impact (settings + WS + dojo metrics, impact verdicts) | PARTIAL ~90% | OFF | metrics routes + impact hidden |
 | M10 | delivery-trackers (tickets/delivery/integrations, trackers; releases/DORA stub) | PARTIAL ~75% | OFF | tickets/delivery routes hidden |
 | M11 | libraries-docs (OBS/WS/SET libraries, /api/libs, MCP library, seed/discover) | COMPLETE ~95% | OFF | libraries routes hidden |
