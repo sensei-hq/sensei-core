@@ -1,21 +1,20 @@
-# Checkpoint — 2026-11-28 (#530 slice done, branch pushed)
+# Checkpoint — 2026-11-28 (dojo linter added, pushed)
 
-**Slice:** D87 ShellScreen migration, slice 4 of 4 (#530 dojo).
-**Branch:** `fix/530-dojo-shellscreen` (pushed 9c6ce7f03).
+**Slice:** dojo ESLint adoption (new, off #530 head).
+**Branch:** `chore/dojo-linter` (pushed ef5630bc6).
 
 ## Done
-- 23 Scr screens + RelayList/RelayDetail on ShellScreen; store
-  adapter + root provider; parity report
-  `docs/plans/2026-11-28-shellscreen-dojo-parity.md`.
-- Green: check clean, 2550 unit, 5 dojo e2e (local Supabase
-  converged, `.dev.vars` gitignored in worktree).
+- `dojo/eslint.config.js` (js/ts/svelte recommended, non-type-aware)
+  + `bun run lint`; first run 921 → 0 (generated dirs ignored,
+  `_` convention + no-base-path documented, 17 files fixed).
+- Green: lint 0, check 0, 2550 unit.
 
 ## Remaining
-- Merge #530 to develop (+ PR), then close epic #428.
-- Needs user go-ahead for the merge.
+- Merge #530 to develop (+ PR), then this branch, then close #428.
+- Needs user go-ahead for the merges.
 
 ## Next command
-Merge review, then merge to develop and push.
+Merge review, then merge fix/530-dojo-shellscreen to develop.
 
 ## Open questions
 - None.
