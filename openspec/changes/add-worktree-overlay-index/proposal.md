@@ -1,9 +1,9 @@
-# Index a git worktree as an overlay on its main checkout
+# Index every checkout as an overlay on one core per repository
 
 ## Why
 
-A linked git worktree is indexed as a second, complete copy of its repository. Measured on this machine
-(2026-11-28, the `sensei` repository):
+A linked git worktree is indexed as a second, complete copy of its repository, and a branch switch re-indexes a
+checkout in full. Measured on this machine (2026-11-28, the `sensei` repository):
 
 - 9 worktrees under `lanes/` each hold ~4,000 `files` rows and 42–49k `nodes` — about 400k of the 1.37M nodes in
   the database.
@@ -11,6 +11,10 @@ A linked git worktree is indexed as a second, complete copy of its repository. M
   (`lanes/relay-spec-decisions`) differs in 310 files and adds 3; `lanes/merge` differs in 1.
 - Removing a worktree deletes its whole copy. Before #545's index that took ~46 minutes for 25k nodes; it is still
   ~3 minutes, mostly the `edges` cascade.
+
+Measured against the default branch (`git diff --name-only origin/main`, 4,144 tracked files), every checkout is
+small: `sensei/` on develop differs in 64 files, `lanes/merge` in 0, `lanes/shellscreen` in 116,
+`lanes/relay-spec-decisions` in 571.
 
 The copy also degrades reads, and a worktree loses its branch:
 
@@ -25,41 +29,46 @@ The copy also degrades reads, and a worktree loses its branch:
 3. **A worktree's branch switch is never seen.** The watcher reconciles on `<repo>/.git/HEAD`
    (`branch_switch_reconcile_target`, `root_watcher.rs:226`; `is_branch_switch`, `:740`). A worktree's HEAD lives
    at `<common>/.git/worktrees/<name>/HEAD`, which that shape check rejects.
-4. **Nothing links a worktree to its main checkout.** `is_checkout` (`tasks/handlers/scan_logic.rs:27-30`) accepts
-   a `.git` file or directory alike and never reads the gitlink. `sensei.folders` has no such column; only
-   `repository_id` connects them, and two clones of one remote share that too.
+4. **Nothing links checkouts that share a repository store.** `is_checkout` (`tasks/handlers/scan_logic.rs:27-30`)
+   accepts a `.git` file or directory alike and never reads the gitlink. Only `repository_id` connects checkouts, and
+   two separate clones of one remote share that too.
 
 The graph is folder-scoped end to end: `files` is `UNIQUE(folder_id, file_path)`, nodes are unique on
 `(folder_id, …)` (`nodes_unique_identity`, `nodes_unique_fqn`), and edges carry `folder_id`. Live, all 160,919
-`files` rows and 5.82M edges sit on `kind='git'` folders, and **zero edges cross folders**. An overlay is
-therefore the first cross-folder edge, which is what the design has to get right.
+`files` rows and 5.82M edges sit on `kind='git'` folders, and **zero edges cross folders**. Overlays introduce the
+first cross-folder edges, which is what the design has to get right.
 
 ## What Changes
 
-Four phases, each shippable alone:
+One model for worktrees and branches: each repository store gets one **core**, the index of a single commit on its
+trunk branch. Every checkout — the main checkout on any branch, and every linked worktree — is an **overlay** that
+stores only what differs from the core.
 
-1. **Worktree identity and branch.** Parse the gitlink: a `.git` file whose `gitdir` holds a `commondir` is a
-   linked worktree; anything else (a submodule's gitlink) is not. Record `folders.base_folder_id` (the main
-   checkout's folder, when indexed) and the worktree's real branch from `<gitdir>/HEAD`. The watcher maps a write
-   to `<common>/.git/worktrees/<name>/HEAD` back to that worktree and reconciles it.
-2. **One checkout per repository by default.** A workspace scope reads each repository's main checkout only. A
-   request whose cwd resolves inside a worktree reads that worktree. No storage change; duplicates disappear.
-3. **Overlay storage and resolution.** A worktree stores only the files whose content differs from its base, plus
-   a removal record for each base file it lacks. Its view is its own files, then the base's files for paths it
-   neither overrides nor removes. Edges from overlay code resolve into the overlay first, then the base. Existing
-   full copies are converted by the version rescan.
-4. **Follow the base.** A base file change re-diffs that path in every worktree on the base: a now-diverged path
-   gains an override, and an override that now matches the base is dropped.
+- **Core branch:** `origin/HEAD`'s target, else `main`, else `master`, else `develop`, else the main checkout's HEAD.
+  A remote-tracking ref counts; nothing creates a local branch or fetches. When a better-ranked ref appears (a
+  `main` after a fetch), the core switches to it.
+- **Core tree:** the core commit is extracted with `git archive` into `~/.sensei/cores/<repository_id>/`, a folder
+  sensei owns, and indexed from there. When the core commit moves, only the paths that changed between the two commits
+  are re-extracted and re-indexed.
+- **Overlay diff from git:** `git diff --no-renames --name-status <core>` plus untracked files lists what a checkout
+  changed. Only those files are indexed into the overlay; a deleted file is recorded as a removal.
+- **A branch switch** recomputes the overlay diff. It no longer re-indexes the checkout.
+- **Scope:** a workspace read sees the main checkout's view (core + its overlay), one result per symbol. A request
+  from inside a worktree sees that worktree's view.
+
+Five phases, each shippable alone: worktree identity and branch; one checkout per repository in scope; the core;
+overlays; following the core.
 
 ## Impact
 
-- **DDL:** `folders.base_folder_id` (FK to `folders`, `on delete set null`, indexed); new table
-  `sensei.overlay_removed_files (folder_id, file_path)`.
-- **Code:** `scan_logic.rs` (gitlink parsing), `repo_scan.rs` (branch, base link, overlay diff), `root_watcher.rs`
-  (worktree HEAD mapping, base-change fan-out), `process.rs` (index into an overlay), `graph.rs` (two-tier edge
-  resolution), `folders.rs`/`mod.rs` (scope resolution), every read that takes a scope.
-- **Behavior:** a workspace query returns one result per symbol instead of one per checkout. A worktree session sees
-  its own branch's code, which today it gets only by accident.
-- **Data:** each worktree shrinks from ~45k nodes to roughly its diverged files' nodes; removing one deletes that.
-- **Out of scope:** two separate clones of one remote stay independent (they have no shared object store to prove
-  a base). Branch-aware metrics stay as they are (`folders.branch` remains a metrics seam).
+- **DDL:** `folder_kind` gains `core`; `folders.core_folder_id` (FK to `folders`, `on delete set null`, indexed);
+  `folders.git_common_dir`; new table `sensei.overlay_removed_files (folder_id, file_path)`.
+- **Code:** `scan_logic.rs` (gitlink parsing, core ref choice), `repo_scan.rs` (branch, core link, overlay diff),
+  `root_watcher.rs` (worktree HEAD, ref changes), a new core task (extract + index a commit), `process.rs` (index into
+  an overlay), `graph.rs` (two-tier edge resolution), `folders.rs`/`mod.rs` (scope), every read that takes a scope,
+  the index audit's misrooted-folders class (core folders live outside every watch root).
+- **Disk:** one extracted tree per repository with a checkout, the size of its tracked files.
+- **Behaviour:** one result per symbol instead of one per checkout; a worktree session sees its own branch's code; a
+  branch switch costs its diff, not the repository.
+- **Out of scope:** separate clones of one remote stay independent (no shared store to prove a common core).
+  `folders.branch` stays a metrics seam.
