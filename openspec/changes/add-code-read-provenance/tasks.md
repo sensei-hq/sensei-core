@@ -34,11 +34,11 @@ Each task: the failing test first (its own commit), then the change.
 - [x] 6.3 CHANGELOG, the session-start tool guidance, and the MCP tool descriptions (this tree has no `docs/guide`, `docs/llms` or site copies)
 
 ## 7. Saying where to read (D9)
-- [ ] 7.1 `PgStore::sibling_checkouts(ids)`: the git checkouts sharing a store with any of `ids`, with their branches
-- [ ] 7.2 A `branch` resolves to the one checkout that has it; none → `branch_not_checked_out`, several → `branch_ambiguous`, each with `scope.checkouts`
-- [ ] 7.3 Every `fix` names the remedy: pass `path`/`branch`/`workspace`, or call `use_checkout`/`use_workspace`
-- [ ] 7.4 `POST /api/code-scope` returns the resolved scope without a read
-- [ ] 7.5 MCP: `path` and `branch` on every code read; a call's location replaces the pin, the pin replaces the cwd; a `path` decides the workspace
-- [ ] 7.6 MCP: `use_checkout(path?, branch?)` pins (or clears) and answers with the resolved scope
+- [x] 7.1 `PgStore::sibling_checkouts(ids)`: the git checkouts sharing a store with any of `ids`, with their branches
+- [x] 7.2 A `branch` resolves to the one checkout that has it; none → `branch_not_checked_out`, several → `branch_ambiguous`, each with `scope.checkouts`
+- [x] 7.3 Every `fix` names the remedy: pass `path`/`branch`/`workspace`, or call `use_checkout`/`use_workspace`
+- [x] 7.4 `POST /api/code-scope` returns the resolved scope without a read
+- [x] 7.5 MCP: `path` and `branch` on every code read; a call's location replaces the pin, the pin replaces the cwd; a `path` decides the workspace
+- [x] 7.6 MCP: `use_checkout(path?, branch?)` pins (or clears) and answers with the resolved scope
 - [ ] 7.7 CHANGELOG, session-start guidance, tool descriptions; live: a call with `path` into another repository reads it
 

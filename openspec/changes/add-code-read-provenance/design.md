@@ -174,8 +174,10 @@ another repository, keeps reading from where the server started. The agent says 
   also decides the workspace, so a call in `rokkit` reads `rokkit` while the session works on `sensei`.
 - **For the session.** `use_checkout(path?, branch?)` pins them, as `use_workspace` pins a workspace. With no
   arguments it clears the pin. It answers with the scope it resolved, so a bad pin shows at once.
-- **Precedence.** A call's `path`/`branch` replace the pin as a unit; then the pin; then the server's cwd. An
-  explicit `workspace` still wins for the workspace.
+- **Precedence.** A call's `path` replaces the pin (its branch is not inherited: it may be another repository's);
+  a call's `branch` alone replaces only the pinned branch; then the pin; then the server's cwd. An explicit
+  `workspace` still wins for the workspace. Other tools take only the pinned path, to pick their workspace; their
+  own arguments (a relay tool's `branch`) are untouched.
 - **Branch.** The index is per checkout, so a branch is read through the checkout that has it checked out, among the
   checkouts of the repository at `path` (or of the workspace). None: `branch_not_checked_out`. Several:
   `branch_ambiguous`. Both list `scope.checkouts` (path and branch) to pick from.

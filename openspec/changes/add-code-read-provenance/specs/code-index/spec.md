@@ -23,6 +23,20 @@ checkout's. Every result row SHALL name its checkout and branch.
 - **THEN** `asked` is the cwd, `match` is false, the reason is `no_checkout` with a fix to name a workspace, and the
   MCP NOTE says nothing was searched
 
+#### Scenario: A path on the call
+- **WHEN** a session working in `sensei` searches with `path` inside the `rokkit` checkout
+- **THEN** the read is served from `rokkit`'s checkout and workspace, for that call only
+
+#### Scenario: A branch on the call
+- **WHEN** a read names a `branch` that exactly one registered checkout of the repository has checked out
+- **THEN** it is served from that checkout; when none or several have it, `match` is false, the reason is
+  `branch_not_checked_out` or `branch_ambiguous`, and `scope.checkouts` lists the checkouts with their branches
+
+#### Scenario: Pinning the checkout
+- **WHEN** an agent calls `use_checkout` with a path or branch that resolves to a checkout
+- **THEN** later code reads are served from it until a call passes its own `path`/`branch` or the pin is cleared;
+  a branch that does not resolve is not pinned, and the answer lists the checkouts
+
 ### Requirement: Code reads report what the index has not processed
 Every code-graph read SHALL report an index state (`complete`, `indexing`, `stale`, `unindexed`) derived from the
 task queue, from files with no parse outcome, and from the watcher's unflushed events, with a count and a sample of
