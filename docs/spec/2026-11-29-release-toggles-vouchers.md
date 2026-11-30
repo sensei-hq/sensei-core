@@ -54,10 +54,17 @@ remap under these modules later; suggested seeds: 559/560→M3,
   (`{ tenant, modules, expires_at }`) on sync; enables early access for
   trusted clients without a binary release. Offline → last-known-good,
   expiry honored (expired override = manifest default).
-- **Local override (sensei only)**: explicit config key + startup log +
-  UI badge ("modified toggles"). Documented power-user path, never
-  silent. Direct DB edits are possible and pointless — the manifest,
-  not the DB, is authoritative locally.
+- **Local override (sensei only)**: explicit config key
+  (`toggles.local_overrides`, JSON `{"module": "on"|"off"}`) + startup
+  log + UI badge ("modified toggles"). Documented power-user path,
+  never silent. Precedence: manifest < push-down < local. Direct DB
+  edits are possible and pointless — the manifest, not the DB, is
+  authoritative locally.
+- **Push-down persistence**: each verified blob is filed under its
+  tenant in daemon config (`toggles.pushed_overrides`,
+  `{tenant: blob}`) at apply time; boot re-verifies every entry
+  (expiry honored, misfiled blobs rejected). Offline restarts keep
+  last-known-good.
 - **Enforcement points**: daemon API (403 + `feature_disabled` code),
   MCP tool listing, app route guards + nav, dojo routes + nav.
 
