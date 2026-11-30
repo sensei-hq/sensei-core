@@ -100,6 +100,13 @@ create index if not exists nodes_community_id_idx
     on nodes(community_id)
  where community_id is not null;
 
+-- The daily community refresh counts a checkout's community members to see
+-- whether any were deleted since the last detection; without this the count
+-- reads every node row of the checkout (6 s for one checkout, live).
+create index if not exists nodes_folder_community_idx
+    on nodes(folder_id, community_id)
+ where community_id is not null;
+
 create index if not exists nodes_embedding_hnsw
     on nodes using hnsw (embedding vector_cosine_ops)
   with (m = 16, ef_construction = 64)
