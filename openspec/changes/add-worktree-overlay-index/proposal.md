@@ -1,4 +1,4 @@
-# Index every checkout as an overlay on one core per repository
+# Index every checkout as a layer on its branch's core
 
 ## Why
 
@@ -40,21 +40,23 @@ first cross-folder edges, which is what the design has to get right.
 
 ## What Changes
 
-One model for worktrees and branches: each repository store gets one **core**, the index of a single commit on its
-trunk branch. Every checkout — the main checkout on any branch, and every linked worktree — is an **overlay** that
-stores only what differs from the core.
+One model for worktrees and branches: each repository store keeps a **core** for each active branch, `main` and
+`develop`. Every checkout (the main checkout on any branch, and every linked worktree) is a **layer** on the core of
+the branch it came from, storing only what differs from it.
 
-- **Core branch:** `origin/HEAD`'s target, else `main`, else `master`, else `develop`, else the main checkout's HEAD.
-  A remote-tracking ref counts; nothing creates a local branch or fetches. When a better-ranked ref appears (a
-  `main` after a fetch), the core switches to it.
-- **Core tree:** the core commit is extracted with `git archive` into `~/.sensei/cores/<repository_id>/`, a folder
-  sensei owns, and indexed from there. When the core commit moves, only the paths that changed between the two commits
-  are re-extracted and re-indexed.
-- **Overlay diff from git:** `git diff --no-renames --name-status <core>` plus untracked files lists what a checkout
-  changed. Only those files are indexed into the overlay; a deleted file is recorded as a removal.
-- **A branch switch** recomputes the overlay diff. It no longer re-indexes the checkout.
-- **Scope:** a workspace read sees the main checkout's view (core + its overlay), one result per symbol. A request
-  from inside a worktree sees that worktree's view.
+- **Active-branch cores:** `main` (else `master`) and `develop`, remote-tracking ref first, else local. The `main`
+  core is complete; the `develop` core stores only its diff from `main`. Nothing creates a branch or fetches.
+- **Core tree:** each core's commit is extracted with `git archive` into `~/.sensei/cores/<repository_id>/<branch>/`,
+  a folder sensei owns. When a core's commit moves, only the paths that changed between the two commits are
+  re-extracted and re-indexed, and the layers above re-diff only those paths.
+- **A checkout's base:** the core whose commit leaves it the smallest diff, i.e. the branch it was created from. A
+  worktree created from `develop` is layered on the `develop` core and, until it changes something, queues nothing.
+  Today it queues every file in the checkout.
+- **Overlay diff from git:** `git diff --no-renames --name-status <base>` plus untracked files lists what a checkout
+  changed. Only those files are indexed; a deleted file is recorded as a removal.
+- **A branch switch** re-measures the base and recomputes the diff. It no longer re-indexes the checkout.
+- **Scope:** a workspace read sees the main checkout's view (its layers down to `main`), one result per symbol. A
+  request from inside a worktree sees that worktree's view.
 
 Five phases, each shippable alone: worktree identity and branch; one checkout per repository in scope; the core;
 overlays; following the core.

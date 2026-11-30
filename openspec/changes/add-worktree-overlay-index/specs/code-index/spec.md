@@ -25,29 +25,43 @@ that `HEAD` is rewritten.
 - **WHEN** `<common>/.git/worktrees/<name>/HEAD` is written
 - **THEN** the worktree whose gitdir that is gets updated
 
-### Requirement: Core branch selection
-Each repository store SHALL have one core: the index of one commit chosen from, in order, the target of
-`origin/HEAD`, `origin/main` or `main`, `origin/master` or `master`, `origin/develop` or `develop`, else the main
-checkout's HEAD. The indexer SHALL NOT create refs, branches or worktrees in the repository, and SHALL NOT fetch.
+### Requirement: Active-branch cores
+Each repository store SHALL have one core per active branch it has: `main` (else `master`) and `develop`, each the
+remote-tracking ref when present, else the local branch; a store with neither SHALL have one core from the main
+checkout's HEAD. The `main` core SHALL be complete; the `develop` core SHALL store only what differs from the `main`
+core. The indexer SHALL NOT create refs, branches or worktrees in the repository, and SHALL NOT fetch.
 
-#### Scenario: Default branch present
-- **WHEN** `origin/HEAD` points at `origin/main`
-- **THEN** the core is `origin/main`'s commit
+#### Scenario: Both branches
+- **WHEN** a store has `origin/main` and `origin/develop`, 64 files apart
+- **THEN** the `main` core is complete and the `develop` core indexes those 64 files only
 
 #### Scenario: Develop only
 - **WHEN** the store has no `main` or `master` ref, local or remote, and has `develop`
-- **THEN** the core is `develop`'s commit
+- **THEN** the `develop` core is complete
 
 #### Scenario: Main appears later
-- **WHEN** a fetch creates `origin/main` in a store whose core is `develop`
-- **THEN** the core switches to `origin/main`'s commit, re-indexing only the paths that differ between the two
+- **WHEN** a fetch creates `origin/main` in a develop-only store
+- **THEN** a complete `main` core is built and the `develop` core keeps only its diff from it
 
 #### Scenario: Repository left untouched
 - **WHEN** a core is built
 - **THEN** the repository's refs and `git worktree list` are unchanged
 
+### Requirement: A checkout's base
+A checkout SHALL be layered on the core of the active branch it was created from, measured as the core whose commit
+leaves it the smallest diff (ties to `develop`), and re-measured when its HEAD is written.
+
+#### Scenario: Worktree created from develop
+- **WHEN** a worktree is created from `develop` and nothing in it has changed
+- **THEN** its base is the `develop` core and it queues no file for indexing
+
+#### Scenario: Worktree with edits
+- **WHEN** that worktree then changes two files
+- **THEN** only those two files are indexed for it
+
 ### Requirement: Core follows its branch
-When the core's ref moves from commit A to B, the indexer SHALL re-index only the paths that differ between A and B.
+When a core's ref moves from commit A to B, the indexer SHALL re-index only the paths that differ between A and B,
+and every layer above it SHALL re-diff only those paths.
 
 #### Scenario: Fetch moves main
 - **WHEN** `origin/main` advances and one file changed
@@ -55,14 +69,14 @@ When the core's ref moves from commit A to B, the indexer SHALL re-index only th
 
 ### Requirement: Checkout overlays
 Every checkout in a store with a core SHALL store index rows only for files git reports as modified, added or
-untracked relative to the core commit, and SHALL record each file git reports as deleted as a removal.
+untracked relative to its base core's commit, and SHALL record each file git reports as deleted as a removal.
 
 #### Scenario: Unchanged file
-- **WHEN** a checkout's file matches the core commit
+- **WHEN** a checkout's file matches its base core's commit
 - **THEN** the checkout stores no row for it
 
 #### Scenario: Changed file
-- **WHEN** git reports the file modified relative to the core
+- **WHEN** git reports the file modified relative to the base core
 - **THEN** the checkout stores that file's rows as an override
 
 #### Scenario: Deleted file
@@ -70,16 +84,16 @@ untracked relative to the core commit, and SHALL record each file git reports as
 - **THEN** the checkout records a removal for that path
 
 ### Requirement: Branch switch is a diff
-A branch switch, commit or rebase in a checkout SHALL update its overlay by the change in git's diff against the core,
-not by re-indexing the checkout.
+A branch switch, commit or rebase in a checkout SHALL re-measure its base and update its overlay by the change in
+git's diff against that base, not by re-indexing the checkout.
 
 #### Scenario: Switch between branches
-- **WHEN** a checkout switches from `develop` to `main` and the core is `main`
-- **THEN** its overrides are dropped, and no unchanged file is re-indexed
+- **WHEN** a checkout with no edits switches from `develop` to `main`
+- **THEN** its base moves to the `main` core, it keeps no overrides, and no file is re-indexed
 
 ### Requirement: Checkout view
-A read over a checkout SHALL see its overrides, plus the core's rows for paths it neither overrides nor removes.
-Calls SHALL resolve across that boundary in both directions.
+A read over a checkout SHALL see its layers top-down: each path from the topmost layer (checkout, base core, the core
+under it) that overrides or removes it. Calls SHALL resolve across the layer boundaries in both directions.
 
 #### Scenario: Overridden symbol
 - **WHEN** a checkout changes function `f` and a read in its view asks for `f`
