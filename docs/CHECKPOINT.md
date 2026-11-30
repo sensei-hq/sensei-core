@@ -1,28 +1,18 @@
-# Checkpoint — 2026-11-30 (code-read provenance complete, on develop)
+# CHECKPOINT — toggles lane, slice 2 done + develop merged
 
-**Slice:** OpenSpec `add-code-read-provenance` (index block on every code read).
-**Branch:** `feat/worktree-overlay` in `lanes/index-fixes`; origin/develop at 9a438c258.
+Slice: release toggles (#549), slice 2 of 3. Branch `lane/release-toggles`.
+Done: app/dojo nav gating, v1 manifest + seed, local override UX,
+push-down persistence; merged origin/develop (code-read slice).
+Remain: post-merge full-suite green → push lane → slice 3 (billing+vouchers).
 
-## Done
-- Sections 1–6 (scope, pending set, envelope, read-your-writes, MCP NOTE, ship).
-- Section 7: `path`/`branch` on the 5 code reads, `use_checkout` (pin/clear),
-  `POST /api/code-scope`, reasons `no_checkout`, `branch_not_checked_out`,
-  `branch_ambiguous`; every `fix` names the call parameters or the pin call.
-- Installed and verified live through the MCP server (rokkit via `path`,
-  branch miss NOTE, pin, per-call override, clear).
-- Full suite green (5,330) after raising the dangling-reference ceiling to 1,194.
+Next command: `git push origin lane/release-toggles` once the running
+`cargo test -p senseid` (post-merge) reports green; then start slice 3.
 
-## Remaining
-- Overlay phases 3–5, #548, #549, #550; release 0.28.3 (public/private flip).
+Open questions: none. Release signing key (CI secret +
+`SENSEI_RELEASE_PUBKEY`) still designed-not-wired; CI itself is down on
+billing (jobs never start) — local gates are the signal.
 
-## Next command
-Start worktree overlay phase 3 (openspec change for the overlay walk).
-
-## Open questions
-- `scope.served` is a workspace UUID for a workspace scope (not a name).
-
-## Known state
-- Code reads were slow (4–44 s) during the post-restart re-index plus a
-  `sensei.nodes` autovacuum; the slow statement is the existing callers query.
-- develop carries Muse's DDL (run assistant column): the next install from
-  develop needs that DDL applied by hand (same-version install).
+Known-broken: none. Full suites green pre-merge (senseid 5327, app
+4130, dojo 2573, SQL 107, template stamped, clippy, fmt, fabrication).
+Merge resolutions verified at touched-area level (ratchet 1200/233,
+`use_checkout`+`/api/code-scope` mapped); full suite re-running.
