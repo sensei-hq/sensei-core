@@ -7,6 +7,8 @@
 - [ ] 1.3 `Task::awaits_compile`, carried by `retry()`. Test.
 - [ ] 1.4 `index_and_persist` labels every call `placement_pending` when told the placement is pending. Test: a
       pending file writes its nodes and only `placement_pending` call edges.
+- [ ] 1.5a `process_repo_files`: a live fan-out enqueues its `ProcessFile` tasks unblocked by the compile; a
+      non-live one keeps the block. Test both.
 - [ ] 1.5 `process_file`: live + no ready compile → provisional pass + placement pass queued (forced,
       `awaits_compile`, blocked on the compile); a placement pass and a non-live parse wait as today. Tests for each
       row of D1.

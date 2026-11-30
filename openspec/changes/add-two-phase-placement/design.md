@@ -14,6 +14,11 @@
 "Current" is `CompilerSessions::ready_for(engine, package_dir)`: a compile that has finished for the project the
 package belongs to and still matches its sources. It never starts or waits for one.
 
+**The wait is in the queue, not the parse.** `compiled_for` already never compiles or waits; what holds an edit is
+`process_repo_files` enqueuing every file parse *blocked on* the project's `CompileProjects` task. A **live** fan-out
+therefore enqueues its parses unblocked (the compile still runs, for the placement passes); a non-live fan-out keeps
+the block. Live on 2026-11-30 the probe's parse sat blocked behind a `compile_projects` running past 6 minutes.
+
 ## D2 — The placement pass
 
 `Task::for_file(ProcessFile, …).forced(true).live(task.live)` with `awaits_compile = true`, blocked on
@@ -35,6 +40,8 @@ prunes the file's vanished nodes and replaces its out-edges.
 | bulk scans must not parse twice | verified | cost: every file would be parsed again after each compile |
 | nothing places a compiled-language call from syntax today | verified | `index.rs:406`: `compiled = None` makes every call `engine_not_run` |
 | `edges.unresolved_reason` is free text | verified | `database/ddl/table/sensei/edges.ddl:15` |
+| the edit's wait is the queue block, not `compiled_for` | verified | `compiled_for` returns the finished compile or `Err`, never waits (`compiler_session.rs:272`); `process_repo_files` blocks each `ProcessFile` on `CompileProjects` (`repo_scan.rs:298`) |
+| the 180 s parse failures seen live are the compile wait | defaulted, then disproved | they were `relay.rs` and `types.ts` exceeding the parse budget on their own; a separate issue |
 | a forced re-parse replaces the provisional rows | verified | a re-parse prunes the file's vanished nodes (`prune_file_nodes`) and replaces its out-edges (`delete_edges_from_sources`) before inserting (`process.rs:906`, `pipeline.rs:912`) |
 
 ## Interpretations
