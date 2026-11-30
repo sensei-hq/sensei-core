@@ -8,11 +8,15 @@ set search_path to dojo, extensions;
 -- under manual tenant overrides (an explicit ops flip beats a bulk
 -- grant) and over the global defaults.
 create or replace view dojo.active_voucher_modules as
+-- NOTE: new columns go LAST. CREATE OR REPLACE VIEW cannot rename or
+-- reorder: a middle insertion fails the deploy with "cannot change name
+-- of view column". Readers select by name, so position is free.
 select r.tenant_id
      , pm.module
      , r.expires_at as grant_expires_at
      , r.id as redemption_id
      , r.batch_id
+     , b.plan_grant as plan
   from dojo.voucher_redemptions r
   join dojo.voucher_batches b on b.id = r.batch_id
   join dojo.plan_modules pm on pm.plan = b.plan_grant
