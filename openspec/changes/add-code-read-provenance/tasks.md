@@ -40,5 +40,6 @@ Each task: the failing test first (its own commit), then the change.
 - [x] 7.4 `POST /api/code-scope` returns the resolved scope without a read
 - [x] 7.5 MCP: `path` and `branch` on every code read; a call's location replaces the pin, the pin replaces the cwd; a `path` decides the workspace
 - [x] 7.6 MCP: `use_checkout(path?, branch?)` pins (or clears) and answers with the resolved scope
-- [ ] 7.7 CHANGELOG, session-start guidance, tool descriptions; live: a call with `path` into another repository reads it
+- [x] 7.7 CHANGELOG, session-start guidance, tool descriptions; live: a call with `path` into another repository reads it
+  - Live 2026-11-30 through `sensei-mcp` started in `sensei-hq/` (no checkout): `path` into rokkit → served `rokkit`, rows tagged `<home>/rokkit (develop)`; `branch: nope` → the branch NOTE listing the checkouts; `use_checkout` on this worktree → pinned, the next bare search reads it (`found`); a one-call `path` overrides the pin; `use_checkout` with no arguments clears it.
 
