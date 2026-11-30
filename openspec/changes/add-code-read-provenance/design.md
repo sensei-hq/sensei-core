@@ -164,3 +164,23 @@ No new table and no new column.
 - **Walk the whole checkout for unindexed files on each read.** That is a full scan per query. The queue and
   `parsed_at` already know.
 - **Trust `folders.status`.** It is wrong live, as shown above.
+
+## D9 Saying where to read: `path`, `branch`, `use_checkout`
+
+The MCP server's cwd is fixed when the assistant starts it, so an agent that moves into a worktree, or over to
+another repository, keeps reading from where the server started. The agent says where it works instead:
+
+- **Per call.** Every code read takes optional `path` (any directory inside a checkout) and `branch`. A `path`
+  also decides the workspace, so a call in `rokkit` reads `rokkit` while the session works on `sensei`.
+- **For the session.** `use_checkout(path?, branch?)` pins them, as `use_workspace` pins a workspace. With no
+  arguments it clears the pin. It answers with the scope it resolved, so a bad pin shows at once.
+- **Precedence.** A call's `path`/`branch` replace the pin as a unit; then the pin; then the server's cwd. An
+  explicit `workspace` still wins for the workspace.
+- **Branch.** The index is per checkout, so a branch is read through the checkout that has it checked out, among the
+  checkouts of the repository at `path` (or of the workspace). None: `branch_not_checked_out`. Several:
+  `branch_ambiguous`. Both list `scope.checkouts` (path and branch) to pick from.
+- **Every fix names the remedy.** When the checkout cannot be derived or does not match, `fix` and the NOTE say to
+  pass `path`/`branch`/`workspace` on the call, or call `use_checkout`/`use_workspace` once.
+
+The daemon resolves the branch (it holds the checkouts); the MCP server only carries the location.
+`POST /api/code-scope` returns the resolved scope without a read, for `use_checkout`.

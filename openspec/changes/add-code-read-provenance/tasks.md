@@ -32,3 +32,13 @@ Each task: the failing test first (its own commit), then the change.
   - Verified on the installed daemon 2026-11-29: an unregistered worktree → `match: false`, `outside_watch_roots`, the fix, served from `sensei` (develop), and the NOTE line from `sensei-mcp`; a fresh edit during a re-index → `indexing`, `absent_is_unproven`, no default wait (pending 1,750 > 50); `wait_ms: 800` → `waited_ms: 814`.
   - The drained edit-then-read case is covered by `a_read_waits_for_an_edit_to_be_indexed` (a real queue); live, the post-restart re-index (17k tasks) had not reached the lane.
 - [x] 6.3 CHANGELOG, the session-start tool guidance, and the MCP tool descriptions (this tree has no `docs/guide`, `docs/llms` or site copies)
+
+## 7. Saying where to read (D9)
+- [ ] 7.1 `PgStore::sibling_checkouts(ids)`: the git checkouts sharing a store with any of `ids`, with their branches
+- [ ] 7.2 A `branch` resolves to the one checkout that has it; none → `branch_not_checked_out`, several → `branch_ambiguous`, each with `scope.checkouts`
+- [ ] 7.3 Every `fix` names the remedy: pass `path`/`branch`/`workspace`, or call `use_checkout`/`use_workspace`
+- [ ] 7.4 `POST /api/code-scope` returns the resolved scope without a read
+- [ ] 7.5 MCP: `path` and `branch` on every code read; a call's location replaces the pin, the pin replaces the cwd; a `path` decides the workspace
+- [ ] 7.6 MCP: `use_checkout(path?, branch?)` pins (or clears) and answers with the resolved scope
+- [ ] 7.7 CHANGELOG, session-start guidance, tool descriptions; live: a call with `path` into another repository reads it
+
