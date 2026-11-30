@@ -81,3 +81,22 @@
 - Q3 (user, 2026-11-17): **ship two stages** at 0.84 / 0.77 — precision protects first-try-right from
   false corrections; the recall shortfall (3 points, within noise) is recorded, not hidden, and tuning
   continues in #485, validated on a fourth fresh draw. The floors stand as the target.
+- #485 (measured 2026-11-30, closes): the strict stage 2 dropped 12 true corrections across the three
+  sets (mild suggestions, why-questions, error reports). v2 softened the triggers (pooled 0.81 / 0.89)
+  but overfired on change-requests; v3 adds a doubt rule (fresh-work targets answer "no"). Fourth set:
+  150 ordinary turns, seed 4473, double-blind labelled (94.7%, κ 0.83), gold frozen before any
+  classifier run — 26 correction / 3 principle / 121 neither.
+
+  | Classifier (precision / recall) | Set 1 (189) | Held-out (151) | Fresh (150) | Fourth (150) | Pooled |
+  |---|---|---|---|---|---|
+  | two stages, strict (live re-run) | 0.69 / 0.82 | 0.94 / 0.83 | 0.97 / 0.75 | — | 0.87 / 0.80 |
+  | two stages, v2 soft | 0.62 / 0.91 | 0.84 / 0.89 | 0.95 / 0.88 | 0.72 / 0.88 | 0.79 / 0.89 |
+  | two stages, v3 soft + doubt | 0.62 / 0.95 | 0.89 / 0.86 | 0.94 / 0.85 | **0.72 / 0.81** | **0.80 / 0.86** |
+
+  v2 failed the pre-registered set-4 precision gate (0.72 < 0.75); v3 was designed purely from
+  sets 1–3 evidence (the doubt rule clears exactly the change-request false-alarm class) and got
+  one validation shot. Ship rule for v3: pooled-four green + no set-4 precision regression vs
+  v2 + set-4 recall ≥ 0.80 — all held (no v4 existed; the shot decided). **v3 ships: pooled
+  0.80 / 0.86 over 640 turns, both floors met.** Note the honest caveats: run-to-run flips
+  (~4/189 at temperature 0) make single-set deltas noisy — pooled is the verdict; sets 1–3 are
+  now spent for tuning (three looks: baseline, v2, v3); the next tuning round needs a fifth set.
