@@ -1,25 +1,28 @@
-# Checkpoint — 2026-11-29 (Muse support complete, all 5 slices pushed)
+# Checkpoint — 2026-11-30 (code-read provenance complete, on develop)
 
-**Lane:** `lanes/muse` on `lane/muse-support` (pushed 4a4fc0cdd).
-**Spec:** `docs/spec/2026-11-29-muse-support.md` (reviewed, 3/3 decided).
+**Slice:** OpenSpec `add-code-read-provenance` (index block on every code read).
+**Branch:** `feat/worktree-overlay` in `lanes/index-fixes`; origin/develop at 9a438c258.
 
 ## Done
-- S1 daemon seed + registry + launch; S2 marketplace native port
-  (24 skills, 40 commands, 14 hooks, reminder, MCP); S3 rich
-  MuseAssistant (configure/upgrade/remove/health); S4 transcript
-  adapter + family enum + fixture (#348); S5 run assistant column
-  end to end (DDL → wire → dojo header).
-- Gates per slice: cargo suites, clippy, fabrication allowlisted,
-  dojo check/lint/tests (2552), plugin validators, hook tests 15/15.
-- Full senseid suite running as the final gate.
+- Sections 1–6 (scope, pending set, envelope, read-your-writes, MCP NOTE, ship).
+- Section 7: `path`/`branch` on the 5 code reads, `use_checkout` (pin/clear),
+  `POST /api/code-scope`, reasons `no_checkout`, `branch_not_checked_out`,
+  `branch_ambiguous`; every `fix` names the call parameters or the pin call.
+- Installed and verified live through the MCP server (rokkit via `path`,
+  branch miss NOTE, pin, per-call override, clear).
+- Full suite green (5,330) after raising the dangling-reference ceiling to 1,194.
 
 ## Remaining
-- Merge lane/muse-support to develop (+ PR); closes #534, #348.
-- Follow-up (deferred, needs decision): claude_secs rename/split.
-- Needs user go-ahead for the merge.
+- Overlay phases 3–5, #548, #549, #550; release 0.28.3 (public/private flip).
 
 ## Next command
-Review the lane, then merge to develop and push.
+Start worktree overlay phase 3 (openspec change for the overlay walk).
 
 ## Open questions
-- None.
+- `scope.served` is a workspace UUID for a workspace scope (not a name).
+
+## Known state
+- Code reads were slow (4–44 s) during the post-restart re-index plus a
+  `sensei.nodes` autovacuum; the slow statement is the existing callers query.
+- develop carries Muse's DDL (run assistant column): the next install from
+  develop needs that DDL applied by hand (same-version install).
