@@ -70,6 +70,7 @@ describe every row.
 | A named workspace that does not hold the checkout's repository | the named workspace | true | — (it was asked for explicitly) |
 | No checkout was sent (a non-MCP caller) | the workspace | true | — |
 | The cwd cannot be resolved on disk (removed mid-session) | the workspace | false | `cwd_unreadable` |
+| The cwd is in no checkout (a folder of several repositories) and no workspace is named | nothing | false | `no_checkout`, fix: name a workspace |
 
 When the result is a mismatch, the daemon still returns the served scope's results, labelled. Most code is shared
 between branches, so main's answer is usually useful. What made it harmful was the missing label. Returning `[]`

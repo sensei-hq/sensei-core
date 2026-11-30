@@ -18,6 +18,11 @@ checkout's. Every result row SHALL name its checkout and branch.
 - **WHEN** an agent in a worktree names a workspace
 - **THEN** the checkout is still reported as `asked`
 
+#### Scenario: A cwd in no checkout, no workspace named
+- **WHEN** an agent whose cwd holds several repositories but is no checkout itself searches without naming a workspace
+- **THEN** `asked` is the cwd, `match` is false, the reason is `no_checkout` with a fix to name a workspace, and the
+  MCP NOTE says nothing was searched
+
 ### Requirement: Code reads report what the index has not processed
 Every code-graph read SHALL report an index state (`complete`, `indexing`, `stale`, `unindexed`) derived from the
 task queue, from files with no parse outcome, and from the watcher's unflushed events, with a count and a sample of
