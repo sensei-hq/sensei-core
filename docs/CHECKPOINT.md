@@ -10,12 +10,13 @@
   `wait_ms` → `waited_ms`; re-index → `indexing` + `absent_is_unproven`.
 - #582 filed (folders.status reads indexed while files await a parse).
 
+- Merged-tree full suite green (5,324); origin/develop fast-forwarded to e55a08f1a.
+
 ## Remaining
-- Merge to develop + push (after the merged build passes).
-- Later: overlay phases 3–5, #548, #549, #550; release 0.28.3.
+- Overlay phases 3–5, #548, #549, #550; release 0.28.3 (public/private flip).
 
 ## Next command
-`git checkout develop && git merge --no-ff feat/worktree-overlay && git push`
+Start worktree overlay phase 3 (openspec change for the overlay walk).
 
 ## Known state
 - Lane has 1,748 files with no parse outcome (#582 class); reads say `indexing`.
