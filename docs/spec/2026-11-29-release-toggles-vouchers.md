@@ -86,6 +86,16 @@ remap under these modules later; suggested seeds: 559/560→M3,
   logged); expiry reverts silently to the base plan.
 - Codes are random, single-batch, redemption-count capped; partner
   batches carry the partner tag for reporting. No stacking in v1.
+- Operator runbook (v1): mint with
+  `select * from dojo.mint_voucher_codes('<batch>', N)` as service_role
+  (plaintext returned once — record it then); the tenant admin redeems
+  with `POST /v1/t/{origin}/{org}/billing/redeem {"code"}`. No mint
+  route until a platform-admin concept exists to gate it on.
+- Readings: expiry falls back to the older live grant when one exists
+  (newest-unexpired), else the base plan; manual toggle rows beat a
+  voucher grant; the billing screen shows a live grant as a Pro
+  evaluation with its end date. A redeem form on that screen is a
+  follow-up — the route is the v1 path.
 
 ## Slices
 

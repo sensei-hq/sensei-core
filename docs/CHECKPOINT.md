@@ -1,18 +1,17 @@
-# CHECKPOINT — toggles lane, slice 2 done + develop merged
+# CHECKPOINT — toggles lane, slice 3 routes done
 
-Slice: release toggles (#549), slice 2 of 3. Branch `lane/release-toggles`.
-Done: app/dojo nav gating, v1 manifest + seed, local override UX,
-push-down persistence; merged origin/develop (code-read slice).
-Remain: post-merge full-suite green → push lane → slice 3 (billing+vouchers).
+Slice: release toggles (#549), slice 3 of 3. Branch `lane/release-toggles`.
+Done: voucher DDL + redeem route + grant layering (merge/push-down) +
+billing GET access + daemon upgrade hint; two slice-3 commits pushed? NO —
+unpushed. Template re-stamped for the view change.
+Remain: billing screen voucher status?, full verification, push, merge
+lane to develop.
 
-Next command: `git push origin lane/release-toggles` once the running
-`cargo test -p senseid` (post-merge) reports green; then start slice 3.
+Next command: inspect the billing screen for a cheap voucher-status slot;
+if cheap, add it (TDD); else note as follow-up and verify.
 
-Open questions: none. Release signing key (CI secret +
-`SENSEI_RELEASE_PUBKEY`) still designed-not-wired; CI itself is down on
-billing (jobs never start) — local gates are the signal.
+Open questions: none. Minting stays operator SQL; CI still down on
+billing — local gates are the signal.
 
-Known-broken: none. Full suites green pre-merge (senseid 5327, app
-4130, dojo 2573, SQL 107, template stamped, clippy, fmt, fabrication).
-Merge resolutions verified at touched-area level (ratchet 1200/233,
-`use_checkout`+`/api/code-scope` mapped); full suite re-running.
+Known-broken: none. Voucher SQL + dojo unit + toggles + MCP green;
+fabrication clean (S1/T3 restructured, not allowlisted).
