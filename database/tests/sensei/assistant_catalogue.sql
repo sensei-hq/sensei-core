@@ -37,9 +37,9 @@ declare
   r record;
   n int;
 begin
-  -- 13 supported tools: 8 assistants, 5 editors.
+  -- 14 supported tools: 9 assistants, 5 editors (muse joined in #534).
   select count(*) into n from sensei.assistant_catalogue;
-  if n <> 13 then raise exception 'catalogue should hold 13 tools, saw %.', n; end if;
+  if n <> 14 then raise exception 'catalogue should hold 14 tools, saw %.', n; end if;
   select count(*) into n from sensei.assistant_catalogue where kind = 'editor';
   if n <> 5 then raise exception 'catalogue should hold 5 editors, saw %.', n; end if;
 
@@ -61,8 +61,12 @@ begin
   select count(*) into n from (select word from sensei.assistant_catalogue_words group by word having count(*) > 1) d;
   if n <> 0 then raise exception 'a word resolves to more than one tool (% words).', n; end if;
   -- A word with no row is unknown: the view does not guess it.
+  -- ("muse" used to be the example; the catalogue learned it in #534.)
+  select count(*) into n from sensei.assistant_catalogue_words where word = 'fictional-assistant';
+  if n <> 0 then raise exception 'fictional-assistant is not in the catalogue, yet it resolved.'; end if;
+  -- And muse resolves now.
   select count(*) into n from sensei.assistant_catalogue_words where word = 'muse';
-  if n <> 0 then raise exception 'muse is not in the catalogue, yet it resolved.'; end if;
+  if n <> 1 then raise exception 'muse should resolve exactly once, saw %.', n; end if;
 
   -- Claude Desktop is in the catalogue but cannot join a crew.
   select * into r from sensei.assistant_catalogue where id = 'claude-desktop';
@@ -70,7 +74,7 @@ begin
     raise exception 'claude-desktop must have joins_crew = false, saw %.', r.joins_crew;
   end if;
   select count(*) into n from sensei.assistant_catalogue where joins_crew and id <> 'claude-desktop';
-  if n <> 12 then raise exception 'twelve tools join a crew, saw %.', n; end if;
+  if n <> 13 then raise exception 'thirteen tools join a crew, saw %.', n; end if;
 end $$;
 
 -- The import is guarded by modified_at: an older staging row does not overwrite.
@@ -91,8 +95,8 @@ insert into sensei.assistant_installs (catalogue_id, installed, config_path, con
 do $$
 begin
   begin
-    insert into sensei.assistant_installs (catalogue_id, installed, detected_at) values ('muse', true, now());
-    raise exception 'an install row for muse (no catalogue row) was accepted.';
+    insert into sensei.assistant_installs (catalogue_id, installed, detected_at) values ('fictional-assistant', true, now());
+    raise exception 'an install row for fictional-assistant (no catalogue row) was accepted.';
   exception when foreign_key_violation then
     null;
   end;
