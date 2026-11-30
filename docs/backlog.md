@@ -107,7 +107,10 @@ status — open or closed is GitHub's answer.
 
 - **Drop `sensei.repositories.visibility` and `repo_visibility` (WP8, 2026-11-04).** WP8 retires the column as a gate; nothing
   reads it after L2's daemon side lands. **Trigger:** the desktop app's sync toggle reads `configurable_by_me` (L2, WP8 daemon
-  side). Then drop the column and the enum in one dbd reconcile, deploying twice.
+  side). Then drop the column and the enum in one dbd reconcile, deploying twice. **Trigger met (#445):** the switch reads
+  `configurable_by_me` and `PATCH /api/repositories/{key}` writes the dōjō's election, not the column. What still touches
+  it: `PgStore::set_repository_visibility` / `shared_repositories` and their tests (no production caller), and the
+  `dojo_sync` / `pg_store` test fixtures that seed it.
 
 One-liners with prior context: [`history/backlog/writeups.md`](history/backlog/writeups.md). This list is
 a **2026-10-13 snapshot and has not been re-checked**; check the code before filing anything from it,
