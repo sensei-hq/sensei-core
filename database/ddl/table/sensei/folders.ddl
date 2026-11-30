@@ -18,6 +18,7 @@ create table if not exists folders (
 , tags                     text[]        not null default '{}'
 , branch                   text
 , git_common_dir           text
+, core_folder_id           uuid          references sensei.folders(id) on delete set null
 , modified_at              timestamptz   not null default now()
 );
 
@@ -45,6 +46,11 @@ create index if not exists folders_repository_id_idx
 -- rather than an enum value.
 create index if not exists folders_workspace_root_id_idx
     on folders(workspace_root_id) where workspace_root_id is not null;
+
+-- The layers on a core: a core move re-diffs every one of them, and deleting a
+-- core sets this key NULL on each.
+create index if not exists folders_core_folder_id_idx
+    on folders(core_folder_id) where core_folder_id is not null;
 
 comment on table folders is
 'The scanned filesystem tree — every directory sensei considered worth indexing,
@@ -176,5 +182,7 @@ comment on column folders.branch
      is 'The checked-out branch for this checkout folder (develop vs main = two folders, one repository). Metrics-only seam — does NOT make the code graph branch-aware.';
 comment on column folders.git_common_dir
      is 'The canonical git common dir (repository store) this checkout reads from. A main checkout and every linked worktree of it share one value; a separate clone of the same remote has its own. NULL for a folder that is not a checkout, or before its first scan.';
+comment on column folders.core_folder_id
+     is 'The layer below this one (overlay design D2): a checkout points at its base core, the develop core at the main core. NULL for the bottom core, for a folder that is not a checkout, and before the cores are built. ON DELETE SET NULL; deleting a core queues its rebuild.';
 comment on column folders.modified_at
      is 'Timestamp of the last modification to this row.';
