@@ -132,6 +132,15 @@ scopes:
       - relay.task_executor
       - staging.finding_classes
       - staging.import_finding_classes
+      # Release toggles (#549): the v1 seed DATA for dojo.feature_toggles
+      # (without the staging pair the registry deploys empty and every
+      # dojo surface reads fail-open). Same shape as finding-classes above.
+      - staging.feature_toggles
+      - staging.import_feature_toggles
+      # Plan catalogue (#549): which modules each plan grants. The voucher
+      # view joins through it — without the pair a plan grants nothing.
+      - staging.plan_modules
+      - staging.import_plan_modules
     deps: include
     extensions: []      # vector-free: the embedded Dōjō PG lacks pgvector
   default:
@@ -139,10 +148,11 @@ scopes:
     # `sensei-dojo` materializes, in its own Postgres). The daemon-local mirror tables
     # (sensei.dojo_memberships/outbox/inbox) live in the `sensei` schema, so they stay
     # in this scope.
-    # `dojo` is the service schema; the daemon never materializes it. The tenant
-    # staging pair goes with it — staging.* is otherwise in scope by default, and
-    # import_tenants writes to dojo.tenants, which does not exist here.
-    excludes: [dojo, staging.tenants, staging.import_tenants]
+    # `dojo` is the service schema; the daemon never materializes it. The tenant,
+    # toggle and plan staging pairs go with it — staging.* is otherwise in
+    # scope by default, and their import procs write to dojo tables, which do
+    # not exist here.
+    excludes: [dojo, staging.tenants, staging.import_tenants, staging.feature_toggles, staging.import_feature_toggles, staging.plan_modules, staging.import_plan_modules]
     deps: include
 # Runs after the schema is applied, before imports. The realtime publication is
 # schema-adjacent config — which tables are eligible for Realtime — so it belongs
