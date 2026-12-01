@@ -705,7 +705,7 @@ with a stub Dōjō; **sql** = pgTAP or the dojo SQL test harness against `sensei
 | C14 | `can_read_workspace` admits viewers | `can_read_workspace.ddl:19` | CONFIRMED (new) |
 | C15 | `can_read_repository_metric` admits self, tenant admin, maintainer+, team lead for user rows | `can_read_repository_metric.ddl` | CONFIRMED (new) |
 | C16 | No session→person column; #240 proves by repository exclusivity | `activity/sessions.ddl:2-39`; `sync.rs:112-115`; `dojo_sync.rs:851-875` | CONFIRMED (new) |
-| C17 | `expected_minutes` uses the local `minutes_per_point` | `ticket.rs:181`; `sdlc/settings.rs:1-10` | CONFIRMED (new) |
+| C17 | `expected_minutes` uses the local `minutes_per_point` | `ticket.rs:181`; `model/sdlc/settings.rs:1-10` | CONFIRMED (new) |
 | C18 | Build failure count, recovery sum/count and execution window are not `TicketSdlc` fields but exist in `from_signals` | `ticket.rs:297-326` | CONFIRMED (new) |
 | C19 | `history_through` is per ticket only; trackers have `history_at` | `tracker_tasks.ddl:26`; `trackers.ddl:30` | CONFIRMED (new) |
 | C20 | `tracker_tasks.summary` is documented as never leaving the machine | `tracker_tasks.ddl:44-45` | CONFIRMED (B12 overrides) |
