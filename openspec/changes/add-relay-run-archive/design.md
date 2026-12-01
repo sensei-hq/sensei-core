@@ -5,16 +5,16 @@
 
 | Fact | Where |
 |---|---|
-| The sweeper completes runs in place (`state = 'completed'`) | `crates/senseid/src/db/pg_store/relay.rs:5008-5029`, called at `relay.rs:6864` |
-| Cancel stamps `cancelled` + `completed_at` in place | `relay.rs:4720-4735` |
-| Crew close sets `status = 'closed'` in place (coordinator and person paths) | `relay.rs:6024-6074`, `relay.rs:6082-6140` |
-| Past runs list = ended rows of `relay.run_list`, newest first | `relay.rs:4741-4758` |
-| Run detail reads `relay.tasks`, `relay.lanes`, `relay.actions` | `relay.rs:4767-4890` |
+| The sweeper completes runs in place (`state = 'completed'`) | `crates/senseid/src/db/pg_store/relay/runs.rs` (`relay_complete_runs`), called from `relay/sweep.rs` (`relay_sweep_leases`) |
+| Cancel stamps `cancelled` + `completed_at` in place | `pg_store/relay/runs.rs` (`relay_cancel_run`) |
+| Crew close sets `status = 'closed'` in place (coordinator and person paths) | `pg_store/relay/lanes.rs` (`relay_close_crew`, `relay_person_close_crew`) |
+| Past runs list = ended rows of `relay.run_list`, newest first | `pg_store/relay/runs.rs` (`relay_runs`) |
+| Run detail reads `relay.tasks`, `relay.lanes`, `relay.actions` | `pg_store/relay/runs.rs` (`relay_run_detail`) |
 | `delete_after = completed_at + 30 days` already served | `database/ddl/view/relay/run_list.ddl:20-21` |
 | UI banner promises a daily delete job | `packages/state/relay/crew-selectors.ts:200-201` |
 | Any `run` event re-reads the run list (no refresh needed) | `packages/state/relay/relay-state.svelte.ts:295` |
 | `RunChange::Archived` / `Deleted` exist, unused | `crates/senseid/src/api/events.rs:218-219,358-359` |
-| Unmet deps treat a missing dep as satisfied, at four sites | `unmet_deps` `relay.rs:1128-1148` (report gate `relay.rs:2891`, task header `relay.rs:7621`); inline in `relay_claim_next` `relay.rs:4153-4155` and the sweeper's broker-gate pick `relay.rs:6852-6855`; `database/ddl/view/relay/task_queue.ddl:26-36` |
+| Unmet deps treat a missing dep as satisfied, at four sites | `unmet_deps` `pg_store/relay/mod.rs` (report gate `relay/tasks.rs`, task header `relay/queue.rs`); inline in `relay_claim_next` `relay/tasks.rs` and the sweeper's broker-gate pick `relay/sweep.rs`; `database/ddl/view/relay/task_queue.ddl:26-36` |
 | The `relay` schema also deploys to the dōjō scope (listed by name) | `database/design.yaml:118-134`; a new schema is not reached unless listed or FK-pulled |
 | No relay DDL may call `now()` (dbd resolves it to the `relay.now` view) | `make check-no-now-relay`, `scripts/check-no-now-relay.py` (scans `relay` files only) |
 | Live FKs that would block a move | `relay/items.ddl:24` (`added_by` → lanes), `relay/actions.ddl:26` (`reply_to` → actions) |
@@ -62,8 +62,8 @@ whose lane added it, and a live action may reply to one that moved. Moving the r
 would drag another run's history along. An idempotent `apply/before` hook drops each constraint
 (`alter table … drop constraint if exists`) because dbd reconcile does not reliably drop
 constraints (dbd reconcile gaps). Readers tolerate a missing target: `added_by` is read as a raw
-id (`added_by_you = added_by.is_none()`, `relay.rs:1462`), and `reply_to` is matched by correlated
-subqueries (`now.ddl:51,92,107`) or by the inner join in the lane inbox (`relay.rs:6271`), which
+id (`added_by_you = added_by.is_none()`, `pg_store/relay/mod.rs` `queue_item_json`), and `reply_to` is matched by correlated
+subqueries (`now.ddl:51,92,107`) or by the inner join in the lane inbox (`pg_store/relay/messages.rs` `relay_envelope`), which
 simply omits an answer whose ask has moved.
 
 ### D4. When archival runs
@@ -81,7 +81,7 @@ live first, then archive; an archived task view is read-only (the same body; eve
 answers 404 for it). Dependency checks (all four sites in the grounding table, through one shared
 SQL predicate): a dep missing from `relay.tasks` is satisfied only when `relay_archive.tasks` holds
 it as `done`. A cancelled archived dep stays unmet, matching "cancelled
-is not done" (`relay.rs:1126`).
+is not done" (`pg_store/relay/mod.rs` `unmet_deps`).
 
 ### D6. Purge
 A new `relay_purge` schedule (daily, `interval_secs` 86400, seeded via `schedules.jsonl`, the staging

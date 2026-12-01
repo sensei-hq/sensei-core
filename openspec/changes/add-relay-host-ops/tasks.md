@@ -33,7 +33,7 @@ the relay DB suite (`--test-threads=1`) and its e2e spec green.
   emits `StateEvent::relay("janitor")`: task cancel, run cancel, manual merge, approval with no branch, and
   the gate's `done`.
 - [ ] 3.4 Green: spawn the janitor on its own task after each of: handlers `cancel` (`relay_cancel_task`,
-  `pg_store/relay.rs:5617`), `cancel_run` (`relay_cancel_run`), `merge` (`relay_merge_task`, :5517), `review`
+  `pg_store/relay/tasks.rs`), `cancel_run` (`relay_cancel_run`), `merge` (`relay_merge_task`), `review`
   (`relay_submit_review`, :3012 — approval with nothing to merge and Task 0 unpack end at `done`), and the
   gate outcome in `relay_lease_sweep.rs` `pass` (`relay_gate_outcome`, :3521).
 - [ ] 3.5 Red: `schedule.rs` pin — `SCHEDULABLE` and `sensei.schedules` both hold `relay_janitor`.
@@ -62,7 +62,7 @@ the relay DB suite (`--test-threads=1`) and its e2e spec green.
 - [ ] 6.1 Red: `relay/health.rs` table test for `classify` at every boundary in the spec scenario, unknown
   readings, and the two-probe rise to critical / immediate fall.
 - [ ] 6.2 Green: `classify`, `Watermarks`, `HostProbe` trait, `StatvfsProbe` reusing `disk_free_gb` and a new
-  `swap_used_pct` beside `swap_free_gb` (`pg_store/relay.rs:1078-1119`; move both readers into `health.rs`
+  `swap_used_pct` beside `swap_free_gb` (`pg_store/relay/mod.rs`; move both readers into `health.rs`
   so there is one home).
 - [ ] 6.3 Red: config tests — `relay.health.*` keys accept positive integers (per key, in
   `config_value_is_valid`, `api/handlers/config.rs:68`) and refuse the rest with 400; a PUT that leaves
@@ -88,7 +88,7 @@ the relay DB suite (`--test-threads=1`) and its e2e spec green.
   (`claim_next` :418, `claim_task` :444, `claim_review` :1396).
 - [ ] 8.3 Red: store tests — critical with free disk below `recover_gb` after the janitor files one person ask
   per crew with a live lane; a second critical probe files none; a probe below critical answers the open asks.
-- [ ] 8.4 Green: ask writer reusing the gate's ask insert (`pg_store/relay.rs:3706-3735`, extract a shared
+- [ ] 8.4 Green: ask writer reusing the gate's ask insert (`pg_store/relay/gate.rs`, `relay_gate_outcome`, extract a shared
   helper), self-answer path, `decision_asked` events.
 
 ### 9. Footer

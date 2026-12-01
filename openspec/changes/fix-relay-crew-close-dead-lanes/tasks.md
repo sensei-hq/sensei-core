@@ -3,22 +3,22 @@
 One slice. Red commit before each green commit. DB tests run serial (`--test-threads=1`).
 
 ## 1. Store: liveness by lease (red, then green)
-- [x] 1.1 Red: store tests beside `close_crew_stamps_completed_at` (`crates/senseid/src/db/pg_store/relay.rs:14130`):
+- [x] 1.1 Red: store tests beside `close_crew_stamps_completed_at` (`crates/senseid/src/db/pg_store/relay/lanes.rs`):
   - `close_crew_passes_over_dead_lease_lanes` — two contributors with leases back-dated past `expires_at`; close
     returns `closed`, `released` holds both lanes, both have `unregistered_at` set and their lane leases `released`.
   - `close_crew_refuses_a_live_lease_lane` — one live, one dead contributor; `Conflict("crew has live lanes")`, and
     the dead lane is still registered (refusal writes nothing).
   - `close_crew_interrupts_a_dead_lanes_task` — dead lane holding a `working` task; after close the task is
     `interrupted` with an `interrupted` action for that lane.
-  Fixture note: `fx_two_crews` (`relay.rs:8604`) grants every lane a lease ending at `t0() + 300s`
+  Fixture note: `fx_two_crews` (`pg_store/relay/mod.rs` `test_support`) grants every lane a lease ending at `t0() + 300s`
   (2026-11-06T12:05Z), which is already past by the wall clock that close reads. A "live" lease in these tests must
   be set relative to `current_timestamp` (e.g. `update relay.leases set expires_at = now() + interval '5 minutes'`);
   a "dead" one can keep the fixture time or be back-dated explicitly. `fx_two_crews` has one contributor (A2); the
   two-contributor test adds a second with `fx_lane` + `fx_lease`.
   Commit red (`test(relay): close passes over dead-lease lanes — red (#398)`).
-- [x] 1.2 Green: extract run start's crew-wide live-lane-lease query (`relay_start_run_tx`, `relay.rs:4599-4605`) into
+- [x] 1.2 Green: extract run start's crew-wide live-lane-lease query (`relay_start_run_tx`, `pg_store/relay/runs.rs`) into
   one helper taking the instant and an optional lane to exclude; run start and `relay_close_crew` both call it (close
-  passes `current_timestamp`, excludes the caller). The per-lane copies (`relay.rs:1019`, `2505`, `3776`, `5765`) stay
+  passes `current_timestamp`, excludes the caller). The per-lane copies (`pg_store/relay/mod.rs` waiter grant, `relay/tasks.rs` assign, `relay/mod.rs` claim, `relay/tasks.rs` handover) stay
   as they are. Today `relay_close_crew` reads the crew row without a lock; it now locks it `for update`, refuses on a
   live other lane,
   else locks the other registered lanes `order by id for update` and runs `relay_unregister_tx` for each.

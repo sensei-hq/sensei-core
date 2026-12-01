@@ -29,7 +29,7 @@ separate commits. Rust DB tests run serial (`--test-threads=1`). Before Rust com
 
 ## Slice 2 — archive ended runs; reads span both schemas
 
-- [x] 2.1 Red (store, `relay.rs` tests): `archive_runs_moves_an_ended_run_whole` — a completed run with
+- [x] 2.1 Red (store, `pg_store/relay/runs.rs` tests): `archive_runs_moves_an_ended_run_whole` — a completed run with
   two tasks, run_items and five actions archives in one pass: zero rows for it in `relay.runs`,
   `relay.run_items`, `relay.tasks`, `relay.actions`; identical rows (column for column) in
   `relay_archive.*`; `archived_at` set; `delete_after = completed_at + 30 days`.
@@ -42,7 +42,7 @@ separate commits. Rust DB tests run serial (`--test-threads=1`). Before Rust com
 - [x] 2.4 Red: `unmet_deps_reads_archived_deps` — a live task depending on an archived `done` task is
   satisfied; on an archived `cancelled` task it is unmet. Same assertion for `relay.task_queue`
   (`database/tests/relay/relay_task_queue.sql`), which gains an archive check, and for the two
-  inline dep checks in `relay.rs` (`relay_claim_next` ~4153, the sweeper's broker-gate pick ~6852).
+  inline dep checks in `pg_store/relay/` (`relay_claim_next` in `tasks.rs`, the sweeper's broker-gate pick in `sweep.rs`).
 - [x] 2.5 Red (sweep, `relay_lease_sweep.rs`): `pass` emits `run.archived` per archived run, after
   the `run.completed` events `sweep_at` sends (`sweep_events` is fed only by the sweep transaction's
   report, so the archive step's events go out from `pass` after it commits); the report `pass`

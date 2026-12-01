@@ -40,7 +40,7 @@ every component. A Windows user today can only run the Linux build under WSL2, w
 
 ## Impact
 - Specs: `windows-runtime`, `windows-prerequisites`, `windows-distribution` (all new).
-- Code: `crates/senseid` (`shutdown.rs`, `main.rs`, `db/pg_store/relay.rs`, `assistants/`,
+- Code: `crates/senseid` (`shutdown.rs`, `main.rs`, `db/pg_store/relay/`, `assistants/`,
   `tasks/handlers/metrics/coverage.rs`), `crates/bootstrap` (`config.rs`, `util.rs`,
   `health/platforms/windows.rs`), `crates/cli` (start/stop/restart), `app/src-tauri` (log path, window
   config), `.github/workflows/` (CI + `release.yml`), `README.md` (Windows install section).

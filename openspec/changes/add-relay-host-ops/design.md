@@ -56,7 +56,7 @@ open so lanes can finish and free space.
 ### D6. Escalation is one open ask per active crew
 When the emergency janitor leaves free disk below `recover_gb`, the broker files an `asked` action with
 `asked_of: "person"` in each crew that has a live lane, using the gate's ask shape
-(`pg_store/relay.rs:3706-3735`). While that ask is open it is not filed again. Options: "I freed space" (the
+(`pg_store/relay/gate.rs`, `relay_gate_outcome`). While that ask is open it is not filed again. Options: "I freed space" (the
 next probe decides). When a later probe reads normal or warning, the broker answers its own open asks
 ("space recovered") so Needs you clears without the person.
 
@@ -92,7 +92,7 @@ and reaps through tokio's `Child::wait`, which exposes no rusage. The execute su
 (timeout, kill and reap, `kill_on_drop`) but reads lines as they arrive and reaps with `libc::wait4` to get
 `ru_maxrss` (bytes on macOS, KiB on Linux; normalise to KiB). The shared timeout/kill logic is extracted,
 not copied. A queued request does not get notified today (`relay_release_resource` grants the next waiter at
-`pg_store/relay.rs:2309` but tells no one), so execute polls its lease row until granted or `timeout_ms`.
+`pg_store/relay/resources.rs` but tells no one), so execute polls its lease row until granted or `timeout_ms`.
 Lines pass the secret scan and are capped at 600 chars each. Full output goes to
 `~/.sensei/relay/exec/<lease_id>.log`; the lease `props` keep the summary. The lease is released on exit,
 on error and on client disconnect.

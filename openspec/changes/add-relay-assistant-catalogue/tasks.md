@@ -75,9 +75,9 @@ Every numbered item starts with a red commit (the failing test) before the green
       route beside `/relay/now` (`api/routes.rs:133`).
 - [x] 3.3 Red, then green (handler tests): every relay read that carries a lane's family also serves its
       catalogue name and kind, from one helper (`CatalogueNames`, one query per read). The Now lane
-      (`now_lane_json`, `db/pg_store/relay.rs:1497-1531`) gains `family_name`, `family_kind`, `host_name` and
-      `host_kind`; the Now run task `lane`/`reviewer` (`relay.rs:7213-7218`), the run detail `members`
-      (`relay.rs:4885-4895`) and the task view `lane` (`relay.rs:7700-7712`) gain `family_name`. An unknown word
+      (`now_lane_json`, `db/pg_store/relay/rows.rs`) gains `family_name`, `family_kind`, `host_name` and
+      `host_kind`; the Now run task `lane`/`reviewer` (`pg_store/relay/rows.rs`), the run detail `members`
+      (`pg_store/relay/runs.rs`) and the task view `lane` (`pg_store/relay/queue.rs`) gain `family_name`. An unknown word
       gets its readable words as the name and `kind: "unknown"`. No DDL: `database/ddl/view/relay/now.ddl:15`
       keeps the raw words.
 
@@ -135,7 +135,7 @@ Every numbered item starts with a red commit (the failing test) before the green
       `host: "cursor"` stores `cursor`; a `host_detected` longer than 64 characters is refused, like `host`
       (`api/handlers/relay.rs:5618-5630`).
 - [x] 5.6 Green: `RegisterBody.host_detected` (`api/handlers/relay.rs:195-210`), `RelayRegisterInput`
-      (`db/pg_store/relay.rs:58-60`), and the store (`relay.rs:1600-1606`) call `resolve_host` with the catalogue
+      (`db/pg_store/relay/mod.rs`), and the store (`pg_store/relay/lanes.rs`) call `resolve_host` with the catalogue
       and `tracing::warn!` on a mismatch or an ignored detection, naming the lane code and both values. No DDL:
       `relay.lanes.host` keeps the resolved host.
 - [x] 5.7 e2e `app/e2e/tests/relay-host.spec.ts` (red first). Use the `RelayCrew` driver

@@ -23,9 +23,9 @@ flowchart TD
 ```
 
 ## Decisions
-1. **Liveness = a live lane lease.** The predicate Relay already uses in five places (waiter grant `relay.rs:1019`,
-   assign `2505`, claim `3776`, run start `4599-4605`, handover `5765`): a `kind = 'lane'`, `state = 'granted'` lease
-   with `expires_at` after now. The crew-wide form close needs is run start's (`relay_start_run_tx`, `4599-4605`):
+1. **Liveness = a live lane lease.** The predicate Relay already uses in five places (waiter grant `pg_store/relay/mod.rs`,
+   assign `relay/tasks.rs`, claim `relay/mod.rs`, run start `relay/runs.rs`, handover `relay/tasks.rs`): a `kind = 'lane'`, `state = 'granted'` lease
+   with `expires_at` after now. The crew-wide form close needs is run start's (`relay_start_run_tx`, `relay/runs.rs`):
    registered lanes of the crew joined to a granted, unexpired lane lease, here also excluding the caller. Extract that crew-wide query into one
    helper (taking the instant and an optional lane to exclude) used by both run start and close, rather than a sixth
    inline copy. Run start passes its fed `now`; close takes no fed `now`, so it passes the transaction's clock
@@ -33,10 +33,10 @@ flowchart TD
    refactored in this slice.
 2. **Close releases the dead lanes, not just skips them.** Leaving `unregistered_at is null` rows in a closed crew
    would let a revived session heartbeat back into a closed crew (the heartbeat regrants a lapsed lease,
-   `relay.rs:1745-1780`, and checks only `unregistered_at`). Releasing through `relay_unregister_tx` reuses the
+   `pg_store/relay/lanes.rs` `relay_heartbeat`, and checks only `unregistered_at`). Releasing through `relay_unregister_tx` reuses the
    person close's path and gives the revived session `410` then `409 crew is closed`, as `lanes.md:60-61` states.
 3. **Lock order.** Close takes `select ... from relay.crews ... for update`, then the dead lanes `order by id for
-   update`, matching the person close (`relay.rs:6089`, `6116-6121`), so two closes serialize. A register-join,
+   update`, matching the person close (`pg_store/relay/lanes.rs` `relay_person_close_crew`), so two closes serialize. A register-join,
    reregister, plan, assign or claim passes `relay_require_crew_open`, which reads the crew `for share` (PR #502
    review): a close racing one of them serializes with it, and the gate sees the status the close committed, so a
    closed crew never gains a lane or a lease. A contributor that names no crew (#402) reads the user's open crews
