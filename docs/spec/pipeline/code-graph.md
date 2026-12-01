@@ -6,7 +6,7 @@
 **Owner files:**
 - `crates/senseid/src/tasks/handlers/process.rs` — `ProcessFile` / `ProcessGitFolder`: node + per-file edge writes, the reindex delete path, `unresolve_edges_to_file`
 - `crates/senseid/src/tasks/handlers/resolve.rs` — `ResolveEdges` / `BuildConnections`: folder-wide edge reconciliation (the `covers` cartesian product)
-- `crates/senseid/src/tasks/handlers/scan_logic.rs` — `plan_reindex` (mtime/hash gate), sub-project + folder classification
+- `crates/senseid/src/indexer/scan_logic.rs` — `plan_reindex` (mtime/hash gate), sub-project + folder classification
 - `crates/senseid/src/db/pg_store.rs` — `upsert_node` (~1429), `delete_nodes_by_file` (~1174), `insert_edge` (~1711), `resolve_edge` (~1742), `unresolve_edges_to_file` (~1754), `update_node_community` (~1702), `upsert_community` (~2601), `mark_folder_indexed` (~1377), `get_nodes_scoped` (~9607), `get_edges_scoped` (~9617)
 - `crates/senseid/src/indexer/community.rs` — `detect_communities_for_folder`, `build_adjacency` (the `["calls","implements","imports"]` list ~l.85; singleton skip `members.len() < 2` ~l.42)
 - `crates/senseid/src/indexer/doc_indexer.rs` — doc parsing; must emit `section`/`rationale` nodes (D5b)

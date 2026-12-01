@@ -42,7 +42,7 @@ string literals.
 - **S3** (R15). Subtree detection is BEST-EFFORT enrichment with provenance
   `inferred_from_history`, never a structural fact anything depends on. Record
   it; do not let a folder's identity rest on it.
-- **S4.** Use `build_walker` (`tasks/handlers/helpers.rs:118`) for file
+- **S4.** Use `build_walker` (`fsutil.rs`) for file
   discovery. **It already does what this stage needs** — `.gitignore`,
   `.ignore`, global gitignore, `.git/info/exclude`, and `require_git(false)` so
   ignore files apply in a non-git directory too. Do not write a second walker;

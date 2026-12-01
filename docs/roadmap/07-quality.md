@@ -116,7 +116,7 @@ resolved-rate, and those become ratchets the way A7 and A8 already are.
 ### B1 — ~~the parse stack is unbounded: one file aborts the daemon~~ — closed (#178)
 
 The bound shipped in 2e5c6c1f and is live on v0.20.2. `MAX_PARSE_BYTES` is 2 MiB and
-`MAX_LINE_BYTES` 10,000 (`tasks/handlers/helpers.rs:285,288`); a file past either is refused by
+`MAX_LINE_BYTES` 10,000 (`fsutil.rs`); a file past either is refused by
 `exceeds_parse_bounds` (`:303`) as `ScanSkipReason::Oversized` (`classifiers.rs:302`), which the
 scan and `process_file` both use. Over the 61,349-file corpus the shipped rule refuses exactly the 137
 files the measurement found (#178); the live DB shows none today, because its watch roots are narrowed.

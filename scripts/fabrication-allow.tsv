@@ -135,9 +135,9 @@ crates/senseid/src/tasks/handlers/consolidate.rs	R5	let json: serde_json::Value 
 crates/senseid/src/tasks/handlers/corrections.rs	R3	Err(_) => {	NOT-A-DEFAULT	Err(_) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/corrections_llm.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/corrections_llm.rs	R5	let v: serde_json::Value = serde_json::from_str(&content[start..=end]).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/helpers.rs	R1	std::fs::metadata(path).and_then(|m| modified_ms(&m)).ok()	GENUINE-EMPTY	file_mtime_ms keeps its Option contract (was `.ok()?`); the scan's mtime gate treats None as "cannot stat" and skips the file	audit 2026-11-03 App. C	2026-11-29
-crates/senseid/src/tasks/handlers/helpers.rs	R2	let bytes = std::fs::read(path).ok()?;	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/helpers.rs	R3	Err(_) => return false,	PARSE-DEFAULT	Err(_) => — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/fsutil.rs	R1	std::fs::metadata(path).and_then(|m| modified_ms(&m)).ok()	GENUINE-EMPTY	file_mtime_ms keeps its Option contract (was `.ok()?`); the scan's mtime gate treats None as "cannot stat" and skips the file	audit 2026-11-03 App. C	2026-11-29
+crates/senseid/src/fsutil.rs	R2	let bytes = std::fs::read(path).ok()?;	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/fsutil.rs	R3	Err(_) => return false,	PARSE-DEFAULT	Err(_) => — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/helpers.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/libraries.rs	R1	.map_err(|e| tracing::warn!(error = %e, path = %task.folder_path, "resolve_libs: get_repo_by_path failed")).ok().flatten();	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/libraries.rs	R1	if let Some((latest, _)) = pg.get_library_latest_cache(lib_id).await.ok().flatten()	NOT-A-DEFAULT	.ok() — cache miss -> refetch (fail-safe)	audit 2026-11-03 App. C	2026-11-03
@@ -158,18 +158,17 @@ crates/senseid/src/tasks/handlers/repo_scan.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(
 crates/senseid/src/tasks/handlers/scan.rs	R1	.unwrap_or_default();	NOT-A-DEFAULT	.unwrap_or_default() — documented: not written when empty	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/scan.rs	R1	.unwrap_or_else(|_| abs_path.clone());	PARSE-DEFAULT	.unwrap_or_else( — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/scan.rs	R2	.ok()?;	PARSE-DEFAULT	.ok() — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan.rs	R6	let Ok(output) = std::process::Command::new("git")	NOT-A-DEFAULT	let Ok( — documented: not written when empty	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan_logic.rs	R1	let cargo = std::fs::read_to_string(path.join("Cargo.toml")).ok();	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan_logic.rs	R1	let pkg = std::fs::read_to_string(path.join("package.json")).ok();	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan_logic.rs	R6	let Ok(content) = std::fs::read_to_string(path.join(filename)) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan_logic.rs	R6	let Ok(entries) = std::fs::read_dir(dir) else {	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/handlers/scan_logic.rs	R6	let Ok(entries) = std::fs::read_dir(path) else {	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/indexer/scan_logic.rs	R1	let cargo = std::fs::read_to_string(path.join("Cargo.toml")).ok();	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/indexer/scan_logic.rs	R1	let pkg = std::fs::read_to_string(path.join("package.json")).ok();	GENUINE-EMPTY	.ok() — pure Option/collection absence	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/indexer/scan_logic.rs	R6	let Ok(content) = std::fs::read_to_string(path.join(filename)) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/indexer/scan_logic.rs	R6	let Ok(entries) = std::fs::read_dir(dir) else {	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/indexer/scan_logic.rs	R6	let Ok(entries) = std::fs::read_dir(path) else {	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/session_process.rs	R3	Ok(_) | Err(_) => {	NOT-A-DEFAULT	Err(_) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/handlers/session_process.rs	R5	let root: serde_json::Value = serde_json::from_str(&output[start..=end]).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/library_update_scheduler.rs	R1	let applied = pg.get_library_docs_applied(lib_id).await.ok().flatten();	NOT-A-DEFAULT	.ok() — fail-safe reindex	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/library_update_scheduler.rs	R1	let cached = pg.get_library_latest_cache(lib_id).await.ok().flatten();	NOT-A-DEFAULT	.ok() — fail-safe refetch	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/library_update_scheduler.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/processors/metadata/external_links.rs	R6	let Ok(content) = std::fs::read_to_string(&path) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/adapters/external_links.rs	R6	let Ok(content) = std::fs::read_to_string(&path) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/processors/metadata/icons.rs	R2	let entries = std::fs::read_dir(&scan_dir).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/processors/metadata/summary.rs	R6	let Ok(content) = std::fs::read_to_string(repo_path.join(filename)) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/progress_emitter.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
@@ -515,3 +514,4 @@ crates/senseid/src/tasks/handlers/publish_run.rs	R1	update.assistant = ctx.pg().
 crates/senseid/src/toggles.rs	R5	let signed: sensei_bootstrap::toggles::SignedManifest = serde_json::from_str(text).ok()?;	PARSE-DEFAULT	.ok()? — unparseable manifest fails closed to last-good/off	#549 slice 1, for reviewer	2026-11-29
 dojo/src/lib/server/toggles-data.ts	T3	return (data ?? []) as T[];	GENUINE-EMPTY	?? [] — error-gated: query error throws above; null data is genuinely no rows	#549 slice 2, for reviewer	2026-11-29
 crates/senseid/src/dojo_client/repository_rulings.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — error-detail extract from a refusal body; None makes the caller name the status (or treat a bare 404 as an outage), never a value	#445 review	2026-11-30
+crates/senseid/src/git.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — read_git_remotes logs the git failure; no-remote empty is its documented contract	layering step 4	2026-12-01

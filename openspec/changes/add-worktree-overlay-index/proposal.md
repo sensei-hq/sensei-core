@@ -29,7 +29,7 @@ The copy also degrades reads, and a worktree loses its branch:
 3. **A worktree's branch switch is never seen.** The watcher reconciles on `<repo>/.git/HEAD`
    (`branch_switch_reconcile_target`, `root_watcher.rs:226`; `is_branch_switch`, `:740`). A worktree's HEAD lives
    at `<common>/.git/worktrees/<name>/HEAD`, which that shape check rejects.
-4. **Nothing links checkouts that share a repository store.** `is_checkout` (`tasks/handlers/scan_logic.rs:27-30`)
+4. **Nothing links checkouts that share a repository store.** `is_checkout` (`indexer/scan_logic.rs:27-30`)
    accepts a `.git` file or directory alike and never reads the gitlink. Only `repository_id` connects checkouts, and
    two separate clones of one remote share that too.
 

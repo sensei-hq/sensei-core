@@ -413,7 +413,7 @@ crates/senseid/src/tasks/handlers/corrections.rs	245	LOW	let pruned = ctx.pg().d
 crates/senseid/src/tasks/handlers/generate.rs	231	LOW	.unwrap_or(serde_json::Value::Array(Vec::new())),
 crates/senseid/src/tasks/handlers/generate.rs	247	LOW	.unwrap_or(false)
 crates/senseid/src/tasks/handlers/generate.rs	286	LOW	if ctx.pg().memory_exists_with_source(&pattern_id).await.unwrap_or(false) {
-crates/senseid/src/tasks/handlers/helpers.rs	66	LOW	Err(_) => return Some(ScanSkipReason::BinaryContent), // unreadable → skippable
+crates/senseid/src/fsutil.rs	66	LOW	Err(_) => return Some(ScanSkipReason::BinaryContent), // unreadable → skippable
 crates/senseid/src/tasks/handlers/metrics/churn.rs	309	LOW	let Ok(out) = crate::git::run_bytes(std::path::Path::new(root), &args) else {
 crates/senseid/src/tasks/handlers/metrics/churn.rs	312	LOW	let Ok(commits) = crate::indexer::git_history::parse_log(&out) else {
 crates/senseid/src/tasks/handlers/metrics/coverage.rs	87	LOW	Err(e) => {
