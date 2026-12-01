@@ -160,16 +160,30 @@ What has to happen first, by module:
     resolvers.
   - Step 4 removes `indexer → tasks`.
   - `adapters` is half of a two-way pair with the indexer, so it moves into the same crate.
-  - The indexer's 18 uses of `db` become a narrow store trait that the indexer crate declares and `senseid`'s `db`
-    implements, so the 85k-line store does not have to move with it.
+  - **The crate never touches the store** (user, 2026-12-01). It takes data in and returns data. The worker that
+    runs it reads its inputs from the database and writes its results back. All of the indexer's store use is in
+    five files, about 9k of its 66k lines, and those files are worker code that move to `tasks`:
+    - `persist.rs` (3.9k): nodes, edges, call sites;
+    - `pipeline.rs` (2.1k): folder, library and manifest upserts;
+    - `reconcile.rs` (1.5k): stale-row drops;
+    - `ef_core.rs` (0.9k);
+    - `community.rs` (0.6k).
+
+    The parsers, resolvers and facts already take no store.
+  - **The crate may read the checkout and run compilers.** That is its job: `compiler_session.rs` (2k) spawns `rustc`
+    and `tsc`, and the parsers read source files. Only the database is out of bounds.
 - **`transcript`.** The same pattern at a smaller size.
 - **`assistants`.** Mostly a catalogue that the API reads. Once step 3 moves its types and step 6 moves the assembly,
   little is left that needs a crate. Leave it a module.
 
 The payoff is largest for the indexer. Today it is 66k of `senseid`'s 354k lines (about a fifth) and is rebuilt on
 every daemon change. As a crate it is not rebuilt when the rest of the daemon changes, and its tests run without
-compiling the daemon. An edit inside it still rebuilds `senseid` above it. The cost is the store trait, which is the
-same narrow-capability design as step 5 applied to the store.
+compiling the daemon. An edit inside it still rebuilds `senseid` above it. The cost is moving the five store files
+into the worker layer, so that each worker reads, calls the crate, and writes.
+
+**Separate repositories, later.** A pure indexer core (and a pure assistant core) can live in its own repository, as
+the gateway does. Move it only once its interface stops changing weekly. Until then, the ratchets and most indexer fixes
+touch both sides, and two repositories would turn each fix into two pull requests and a version bump.
 
 **Per-language crates, after that.** `indexer/lang` is 31k lines over 12 languages: Rust 7.1k, JavaScript and TypeScript
 5.6k, then 1.3k–2.7k each. Once an indexer core crate exists, a language can be peeled into its own crate behind the
