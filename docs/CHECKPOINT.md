@@ -1,32 +1,17 @@
-# Checkpoint — 2026-11-24 (pause; #531 #532 #430 done)
+# CHECKPOINT — develop: toggles (#549) landed 2026-11-30
 
-**Slice:** 4–5h prioritized batch.
-**Branch:** `develop` (in sync, pushed).
+Slice: release toggles + vouchers, all 3 slices, merged lane → develop.
+Done: toggle registry + signed manifest + daemon/MCP enforcement; dojo
+push-down + app/dojo nav gating + local override UX; voucher batches/
+redeem/billing access read + daemon upgrade hint + evaluation status.
+Verify: senseid 5359, app 4130, dojo 2599, SQL 109, template, clippy,
+fmt, fabrication all green. Follow-ups: redeem form UI; release-key
+provisioning (CI secret + SENSEI_RELEASE_PUBKEY); CI down on billing.
 
-## Done
-- #531: repo lists sort by activity (new
-  `repository_activity` fn + gated tests); recency
-  shown from the same key; dojo 2533, DB 84 green.
-- #532: per-repo screen (header, metric cards,
-  diagrams link, branch preserved); shared loader
-  context + `RepoMetricCards`; dojo 2549 green.
-- #430: churn excludes the creation Write; new
-  files never flag as rework. Suites green.
-- #246/#312/#433/#299 closed (confirmed).
+Also in flight (index-fixes lane): queue-backlog fixes installed +
+verified; #584 needs the user's decision; branch_switch None-swallow
+(scan.rs:720); overlay phases 3–5, #548, #550; release 0.28.3.
 
-## Remaining (post-travel)
-- #513/#512/#444/#393/#268/#531/#532/#430 close
-  on the next main merge (release cut).
-- #292 → verify stale vs #536, link or close.
-- Next candidates: #522 (relay-dōjō chain start),
-  #533 (workspace screen), #301/#283 (sync).
+Next command: decide #584 (scheduler bands), or start overlay phase 3.
 
-## Next command
-None — paused for travel. Resume: pick from Remaining.
-
-## Open questions
-- 6 process.rs fmt spots: local toolchains flag what CI stable
-  accepts. Left untouched.
-
-## Known-broken
-- None.
+Known-broken: none.

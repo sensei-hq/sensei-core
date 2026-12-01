@@ -18,6 +18,9 @@ create table if not exists delivery_withdrawals (
 , primary key (board_key, tenant_id, persona_id)
 );
 
+create index if not exists delivery_withdrawals_persona_id_idx
+    on delivery_withdrawals(persona_id);
+
 comment on table delivery_withdrawals is
 'Boards this install reported to a dōjō and must withdraw (B13): the tracker was deleted, or its workspace lost consent. Outlives the tracker by design — the board key is all the DELETE needs. Signing out queues nothing; a persona removed drops its queue (it can no longer sign the request).';
 

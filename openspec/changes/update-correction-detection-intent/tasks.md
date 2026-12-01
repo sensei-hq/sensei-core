@@ -7,4 +7,4 @@
 ## 3. Metrics
 - [x] 3.1 Per-turn flag, FTR, outcomes, correction-prone, recurring corrections read the label; backfill
 ## 4. Verification
-- [ ] 4.1 Floors met on the labelled set (NOT met pooled: 0.84 / 0.77 — shipped by Q3, tuning in #485); live run on real sessions compared with the phrase baseline; `openspec validate update-correction-detection-intent --strict` (passes)
+- [x] 4.1 Floors met on the labelled set: v3 stage 2 pooled 0.80 / 0.86 over 640 turns (fourth-set validation 0.72 / 0.81, no precision regression vs v2, recall held — #485 closed); live run on real sessions compared with the phrase baseline; `openspec validate update-correction-detection-intent --strict` (passes)

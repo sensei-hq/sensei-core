@@ -17,6 +17,7 @@ create table if not exists folders (
 , props                    jsonb         not null default '{}'
 , tags                     text[]        not null default '{}'
 , branch                   text
+, git_common_dir           text
 , modified_at              timestamptz   not null default now()
 );
 
@@ -173,5 +174,7 @@ NULL only while the scanner has not yet resolved the owning repository.
 ON DELETE SET NULL.';
 comment on column folders.branch
      is 'The checked-out branch for this checkout folder (develop vs main = two folders, one repository). Metrics-only seam — does NOT make the code graph branch-aware.';
+comment on column folders.git_common_dir
+     is 'The canonical git common dir (repository store) this checkout reads from. A main checkout and every linked worktree of it share one value; a separate clone of the same remote has its own. NULL for a folder that is not a checkout, or before its first scan.';
 comment on column folders.modified_at
      is 'Timestamp of the last modification to this row.';

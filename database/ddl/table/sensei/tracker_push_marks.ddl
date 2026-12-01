@@ -17,6 +17,9 @@ create table if not exists tracker_push_marks (
 , primary key (tracker_id, persona_id, tenant_id, part)
 );
 
+create index if not exists tracker_push_marks_persona_id_idx
+    on tracker_push_marks(persona_id);
+
 comment on table tracker_push_marks is
 'The re-push watermark of a tracker board''s delivery part, per persona and dōjō tenant. Written BEFORE a push (attempted_at), so a push the dōjō committed but whose answer was lost still leaves a row a withdrawal can find; acknowledged (hash, pushed_at) on accepted or stale; a refusal records failed_hash, failed_at and error. A part is sent when its hash differs or its mark is older than 6 hours, unless that very hash was refused within the hour.';
 

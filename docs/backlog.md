@@ -40,7 +40,7 @@ week; `—` means no lane holds it yet. Per-module status and its evidence:
 | Trackers / sprints | ~40% | Jira, GitLab and GitHub Projects (daemon, D91, D92), boards per level (D40), sprints, Tickets screen | ADO adapter, dōjō-owned connections (D49, behind #310); tracker-ownership conflict; epics unread | L7 |
 | Teams / viewers | ~70% | roles, teams, invites, viewers, lead view | no viewer shell (D68); leads have no menu of their own; A4 writable workspaces | L4 |
 | Billing / plans | ~15% | `billing_accounts`, `seats`, `ScrBilling` | no provider, no subscription table; D46 entitlement is WP8; price to be announced (D75) | L4 (screen), L1 (WP8) |
-| Relay — local crews (2026-11-12) | ~80% daemon · ~30% screen | lanes, leases, the autonomous queue (FCFS claims, floating reviews, claim-early, checkpoints), sprint runs + Task 0, the deterministic merge gate — `plan/2026-11-10-relay-autonomous-queue/` (#399 #400 #401 #402 #403 #404 #405 closed by it; #415 narrowed to the slash command, landed after) | **the screen rebuild to mockup r1 + the e2e run from the app**: `design/2026-11-12-relay-screen-rebuild.md` → #418 #419 (daemon), #420 #421 #422 #423 #424 #425 (app), #426 (the run e2e), #427 (dōjō epic), #428 (shell epic); then #389; #398 close with dead-lease lanes; host health / janitor / shared build (design §10.1–10.3) → #444; the dōjō-plane relay unverified (#314) | next lane: #397 then #418/#419 and #420 in parallel |
+| Relay — local crews (2026-11-12) | ~80% daemon · ~30% screen | lanes, leases, the autonomous queue (FCFS claims, floating reviews, claim-early, checkpoints), sprint runs + Task 0, the deterministic merge gate — `plan/2026-11-10-relay-autonomous-queue/` (#399 #400 #401 #402 #403 #404 #405 closed by it; #415 narrowed to the slash command, landed after) | **the screen rebuild to mockup r1 + the e2e run from the app**: `design/2026-11-12-relay-screen-rebuild.md` → #418 #419 (daemon), #420 #421 #422 #423 #424 #425 (app), #426 (the run e2e), #427 (dōjō epic), #428 (shell epic — all 4 slices merged to develop, PR #547 open); then #389; #398 close with dead-lease lanes; host health / janitor / shared build (design §10.1–10.3) → #444; the dōjō-plane relay unverified (#314) | next lane: #397 then #418/#419 and #420 in parallel |
 
 ## Issues this week's plan depends on
 
@@ -107,7 +107,10 @@ status — open or closed is GitHub's answer.
 
 - **Drop `sensei.repositories.visibility` and `repo_visibility` (WP8, 2026-11-04).** WP8 retires the column as a gate; nothing
   reads it after L2's daemon side lands. **Trigger:** the desktop app's sync toggle reads `configurable_by_me` (L2, WP8 daemon
-  side). Then drop the column and the enum in one dbd reconcile, deploying twice.
+  side). Then drop the column and the enum in one dbd reconcile, deploying twice. **Trigger met (#445):** the switch reads
+  `configurable_by_me` and `PATCH /api/repositories/{key}` writes the dōjō's election, not the column. What still touches
+  it: `PgStore::set_repository_visibility` / `shared_repositories` and their tests (no production caller), and the
+  `dojo_sync` / `pg_store` test fixtures that seed it.
 
 One-liners with prior context: [`history/backlog/writeups.md`](history/backlog/writeups.md). This list is
 a **2026-10-13 snapshot and has not been re-checked**; check the code before filing anything from it,
