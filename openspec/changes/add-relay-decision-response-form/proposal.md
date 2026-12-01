@@ -53,7 +53,7 @@ Not breaking: every existing field keeps its meaning; new fields are optional on
   - `database/ddl/view/relay/now.ddl` (open_asked payload), `database/tests/relay/relay_now.sql`
   - `crates/senseid/src/relay/mod.rs` (validate_props), new `crates/senseid/src/relay/decision_schema.rs`
     (the closed-subset checker: `validate_response` / `validate_values`)
-  - `crates/senseid/src/db/pg_store/relay.rs` (ask/answer inputs, store, `now_decision_json`, the
+  - `crates/senseid/src/db/pg_store/relay/` (ask/answer inputs, store, `now_decision_json`, the
     `relay_task_view` decision, history, envelope answers), `crates/senseid/src/relay/envelope.rs`
   - `crates/senseid/src/api/handlers/relay.rs` (AskBody, LaneAnswerBody, PersonAnswerBody)
   - `crates/mcp/src/lib.rs` (tool schemas + forwarded keys)

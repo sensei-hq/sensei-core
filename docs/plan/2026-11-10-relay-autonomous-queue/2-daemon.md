@@ -4,7 +4,7 @@
 
 **Goal:** The broker coordinates: lanes pull work and reviews atomically, reads never mutate, reviews float, reports are gated on dependencies, the person mints sprint runs whose Task 0 is a peer-reviewed plan that unpacks into the queue, the sweeper heals every abandoned claim and completes runs, and the deterministic gate merges approved work. F01–F12 close with pins.
 
-**Architecture:** Pure rules in `crates/senseid/src/relay/mod.rs` (vocabulary, state machine, props allowlists, guidance v2) and a new `crates/senseid/src/relay/plan.rs` (plan JSON parse + DAG validation, DB-free). Store ops in `crates/senseid/src/db/pg_store/relay.rs` (one transaction per op, `FOR UPDATE SKIP LOCKED` for claims). Handlers in `crates/senseid/src/api/handlers/relay.rs`, routes in `crates/senseid/src/api/routes.rs`, events in `crates/senseid/src/api/events.rs`. Sweeper in `crates/senseid/src/tasks/relay_lease_sweep.rs` (same 60 s `relay_lease` schedule; the broker-task runner rides the same tick). Gate subprocesses behind a trait in a new `crates/senseid/src/relay/gate.rs` (like `relay_drivers/trait_def.rs`), resolved with `sensei_bootstrap::util::command_for` (launchd PATH).
+**Architecture:** Pure rules in `crates/senseid/src/relay/mod.rs` (vocabulary, state machine, props allowlists, guidance v2) and a new `crates/senseid/src/relay/plan.rs` (plan JSON parse + DAG validation, DB-free). Store ops in `crates/senseid/src/db/pg_store/relay/` (one transaction per op, `FOR UPDATE SKIP LOCKED` for claims). Handlers in `crates/senseid/src/api/handlers/relay.rs`, routes in `crates/senseid/src/api/routes.rs`, events in `crates/senseid/src/api/events.rs`. Sweeper in `crates/senseid/src/tasks/relay_lease_sweep.rs` (same 60 s `relay_lease` schedule; the broker-task runner rides the same tick). Gate subprocesses behind a trait in a new `crates/senseid/src/relay/gate.rs` (like `relay_drivers/trait_def.rs`), resolved with `sensei_bootstrap::util::command_for` (launchd PATH).
 
 **Branch:** `lane/relay-autonomous-queue` off `develop`; reds committed with `#[ignore = "pending: relay-queue"]` per the coord protocol, un-ignored when green; merged to develop only fully green.
 
@@ -12,38 +12,38 @@
 
 | Test | File |
 |---|---|
-| `claim_next_prioritizes_floating_reviews_over_ready_tasks` | `pg_store/relay.rs` tests |
-| `claim_next_never_offers_an_author_its_own_review` | `pg_store/relay.rs` |
-| `claim_next_offers_unblocked_before_claim_early` | `pg_store/relay.rs` |
-| `claim_next_skips_locked_rows_under_two_concurrent_claims` | `pg_store/relay.rs` (two tasks racing on one pool row) |
+| `claim_next_prioritizes_floating_reviews_over_ready_tasks` | `pg_store/relay/tasks.rs` tests |
+| `claim_next_never_offers_an_author_its_own_review` | `pg_store/relay/tasks.rs` |
+| `claim_next_offers_unblocked_before_claim_early` | `pg_store/relay/tasks.rs` |
+| `claim_next_skips_locked_rows_under_two_concurrent_claims` | `pg_store/relay/tasks.rs` (two tasks racing on one pool row) |
 | `claim_early_task_checkpoints_but_report_is_409_until_deps_done` | `handlers/relay.rs` |
 | `get_tasks_and_wait_leave_task_state_unchanged` (F01) | `handlers/relay.rs` |
-| `heartbeat_preserves_a_limit_pause_with_unknown_resume` (F03) | `pg_store/relay.rs` |
-| `sweeper_ends_a_pause_at_resumes_at` | `pg_store/relay.rs` |
+| `heartbeat_preserves_a_limit_pause_with_unknown_resume` (F03) | `pg_store/relay/lanes.rs` |
+| `sweeper_ends_a_pause_at_resumes_at` | `pg_store/relay/` |
 | `limit_resume_clears_the_pause` | `handlers/relay.rs` |
 | `report_md_with_a_secret_is_422_kinds_only` (F04) | `handlers/relay.rs` |
 | `review_finding_text_with_a_secret_is_422` (F04) | `handlers/relay.rs` |
-| `reregister_resumes_an_interrupted_task_to_working` (F05) | `pg_store/relay.rs` |
+| `reregister_resumes_an_interrupted_task_to_working` (F05) | `pg_store/relay/lanes.rs` |
 | `wait_registers_a_waiter_row_and_clears_it_on_answer` (F06) | `handlers/relay.rs` |
-| `sweeper_evicts_waiters_whose_lease_lapsed` (F06/F10) | `pg_store/relay.rs` |
-| `sweeper_nudges_everyone_once_per_window_for_an_old_floating_review` | `pg_store/relay.rs` |
+| `sweeper_evicts_waiters_whose_lease_lapsed` (F06/F10) | `pg_store/relay/` |
+| `sweeper_nudges_everyone_once_per_window_for_an_old_floating_review` | `pg_store/relay/` |
 | `checkpoint_merges_into_the_task_and_moves_nothing` (F07) | `handlers/relay.rs` |
-| `lane_message_to_a_lane_in_another_crew_is_404` (F08) | `pg_store/relay.rs` |
-| `envelope_messages_are_crew_scoped` (F08) | `pg_store/relay.rs` |
+| `lane_message_to_a_lane_in_another_crew_is_404` (F08) | `pg_store/relay/messages.rs` |
+| `envelope_messages_are_crew_scoped` (F08) | `pg_store/relay/messages.rs` |
 | `telemetry_family_version_model_are_accepted` (F09) | `relay/mod.rs` tests |
-| `grant_next_waiter_skips_a_dead_lane` (F10) | `pg_store/relay.rs` |
+| `grant_next_waiter_skips_a_dead_lane` (F10) | `pg_store/relay/resources.rs` |
 | `wait_query_rejects_unknown_params_and_accepts_timeout_seconds` (F11, #404) | `handlers/relay.rs` |
-| `report_and_review_never_touch_the_lane_lease` (F12) | `pg_store/relay.rs` |
-| `sweeper_clears_a_review_claim_whose_lane_lapsed_60s_ago` | `pg_store/relay.rs` |
-| `sweeper_reoffers_an_interrupted_task_to_the_pool` | `pg_store/relay.rs` |
+| `report_and_review_never_touch_the_lane_lease` (F12) | `pg_store/relay/` |
+| `sweeper_clears_a_review_claim_whose_lane_lapsed_60s_ago` | `pg_store/relay/` |
+| `sweeper_reoffers_an_interrupted_task_to_the_pool` | `pg_store/relay/` |
 | `create_run_mints_task0_in_the_pool_and_plans_its_items` | `handlers/relay.rs` |
-| `approving_task0_unpacks_the_plan_and_activates_the_run` | `pg_store/relay.rs` |
-| `rejecting_task0_sends_it_to_rework_with_the_critique` | `pg_store/relay.rs` |
+| `approving_task0_unpacks_the_plan_and_activates_the_run` | `pg_store/relay/runs.rs` |
+| `rejecting_task0_sends_it_to_rework_with_the_critique` | `pg_store/relay/runs.rs` |
 | `plan_parse_rejects_cycles_unknown_deps_duplicate_keys_bad_phase` | `relay/plan.rs` tests |
-| `run_completes_when_every_task_is_done` | `pg_store/relay.rs` |
+| `run_completes_when_every_task_is_done` | `pg_store/relay/runs.rs` |
 | `register_defaults_to_contributor_and_joins_the_single_active_crew` (#402) | `handlers/relay.rs` |
 | `register_with_zero_or_two_active_crews_is_409_with_a_code` | `handlers/relay.rs` |
-| `approval_inserts_a_broker_gate_task_and_the_gate_marks_done_on_pass` | `pg_store/relay.rs` + `relay/gate.rs` (fake runner) |
+| `approval_inserts_a_broker_gate_task_and_the_gate_marks_done_on_pass` | `pg_store/relay/` + `relay/gate.rs` (fake runner) |
 | `gate_failure_moves_the_task_to_rework_with_a_build_failure_finding` | `relay/gate.rs` |
 | `release_returns_a_task_to_the_pool_and_a_review_to_the_float` | `handlers/relay.rs` |
 | `sweep_events_name_released_reviews_resumed_lanes_evicted_waiters_completed_runs` | `tasks/relay_lease_sweep.rs` |
@@ -52,7 +52,7 @@
 
 ## Task 2.1: DDL cutover (the destructive half) + rename blast radius
 
-**Files:** `database/ddl/table/relay/tasks.ddl`, `database/ddl/view/relay/now.ddl`, `database/tests/relay/relay_tasks.sql`, `relay_now.sql`, `relay_task_queue.sql`, `relay_tasks_cutover.sql.pending → .sql`, `database/tests/fixtures/relay_apply.ddl` (unchanged list), every `reviewer_lane_id` / `reviewer_lane` reference (`crates/senseid/src/db/pg_store/relay.rs` ×39, `crates/senseid/src/api/handlers/relay.rs` ×8, `crates/mcp/src/lib.rs` ×2, `app/e2e/tests/relay-timeline.spec.ts` ×1).
+**Files:** `database/ddl/table/relay/tasks.ddl`, `database/ddl/view/relay/now.ddl`, `database/tests/relay/relay_tasks.sql`, `relay_now.sql`, `relay_task_queue.sql`, `relay_tasks_cutover.sql.pending → .sql`, `database/tests/fixtures/relay_apply.ddl` (unchanged list), every `reviewer_lane_id` / `reviewer_lane` reference (`crates/senseid/src/db/pg_store/relay/` ×39, `crates/senseid/src/api/handlers/relay.rs` ×8, `crates/mcp/src/lib.rs` ×2, `app/e2e/tests/relay-timeline.spec.ts` ×1).
 
 DDL: drop `reviewer_lane_id`, `tasks_reviewer_fk`, `tasks_no_self_review`; rename `tasks_no_self_review_claim` → keep as the one self-review check; `state … default 'ready'`; `assigned_at timestamptz` (nullable, no default); add `constraint tasks_ready_lane_coherence check ((state = 'ready') = (lane_id is null))`; replace `tasks_one_active_per_lane` with:
 ```sql

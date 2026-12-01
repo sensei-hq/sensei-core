@@ -10,13 +10,13 @@ to 40/42 GB, killing a reviewer mid-run (§10.1).
 
 ## What is already on develop
 - Disk and swap readings: `disk_free_gb()` (statvfs on `/`) and `swap_free_gb()` (macOS `vm.swapusage`)
-  at `crates/senseid/src/db/pg_store/relay.rs:1078-1119`.
+  at `crates/senseid/src/db/pg_store/relay/mod.rs`.
 - Resource leases: `POST /api/relay/resources/request|release` (`crates/senseid/src/api/routes.rs:131-132`,
-  store `relay_request_resource` at `pg_store/relay.rs:2080`). One grant per resource, a FIFO queue, a 3600 s
+  store `relay_request_resource` in `pg_store/relay/resources.rs`). One grant per resource, a FIFO queue, a 3600 s
   TTL, and a grant refused below `DISK_FLOOR_GB = 25` / `SWAP_FLOOR_GB = 1` (`crates/senseid/src/relay/mod.rs:1108-1156`).
   The MCP tool `relay_request_resource` names slots like `rust-build` and `e2e` (`crates/mcp/src/lib.rs:1782`).
 - The Relay footer already shows the build holder, disk free and swap free from `GET /relay/now`
-  `resources` (`pg_store/relay.rs:7495-7505`, `app/src/lib/relay/relay-shell.ts:239-268`).
+  `resources` (`pg_store/relay/rows.rs`, `app/src/lib/relay/relay-shell.ts:239-268`).
 
 So the serialized build slot of §10.3 item 1 exists. What is missing: any periodic probe, any watermark,
 any claim throttling, any cleanup, broker-executed builds, and a shared build cache.
@@ -41,7 +41,7 @@ any claim throttling, any cleanup, broker-executed builds, and a shared build ca
 ## Impact
 - Specs: new capability `relay-host-ops`.
 - Code: `crates/senseid/src/relay/` (new `health.rs`, `janitor.rs`, `execute.rs`), `tasks/` (two new
-  schedules), `api/handlers/relay.rs` (claim guards, execute route), `pg_store/relay.rs` (now `resources`,
+  schedules), `api/handlers/relay.rs` (claim guards, execute route), `pg_store/relay/` (now `resources`,
   janitor/execute records), `adapters/manifest/` (Makefile target parsing), `crates/mcp` (one tool + pins),
   `packages/state/relay/types.ts`, `app/src/lib/relay/relay-shell.ts`.
 - Data: `database/import/staging/schedules.jsonl` (two rows); no table changes — runs are recorded in

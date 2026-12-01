@@ -1376,7 +1376,7 @@ When a peer review approves a task (`POST /api/relay/tasks/{id}/review` with `ve
 6. Update `database/ddl/view/relay/now.ddl`.
 
 ### Phase 2: Domain Engine & Store Updates (`crates/senseid`)
-1. Implement `claim_next`, `claim_task`, `claim_review`, and `release_task` in `crates/senseid/src/db/pg_store/relay.rs`.
+1. Implement `claim_next`, `claim_task`, `claim_review`, and `release_task` in `crates/senseid/src/db/pg_store/relay/`.
 2. Decouple `GET /api/relay/tasks` from state mutation (pure read-only).
 3. Implement `checkpoint_task` endpoint in `crates/senseid/src/api/handlers/relay.rs`.
 4. Add `scrub_secrets()` checks to `report` and `review` payload handlers.

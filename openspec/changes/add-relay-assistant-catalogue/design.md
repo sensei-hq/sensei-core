@@ -39,8 +39,8 @@ Where things stand on develop (`c25d1a930`):
   `handle_call_tool(params, client, cwd, base)` (`main.rs:200-205`) has no client info. The register body is
   built by the pure `relay_claim_request(tool, args)` (`lib.rs:473`), which forwards `host` among its keys
   (`lib.rs:479-503`). The daemon takes `RegisterBody.host` (`crates/senseid/src/api/handlers/relay.rs:195-202`)
-  into `RelayRegisterInput.host` (`crates/senseid/src/db/pg_store/relay.rs:58-60`), trims it, and refuses one
-  over `HOST_MAX_CHARS` = 64 (`relay.rs:64`, `:1600-1606`). Re-register takes only `lane_id`
+  into `RelayRegisterInput.host` (`crates/senseid/src/db/pg_store/relay/mod.rs`), trims it, and refuses one
+  over `HOST_MAX_CHARS` = 64 (`pg_store/relay/lanes.rs`). Re-register takes only `lane_id`
   (`api/handlers/relay.rs:1103-1116`), so the host is set once, at register.
 - Only the MCP process sees the client: it is the process the client starts, on stdio, with the client's
   environment. The daemon is a background service with its own environment.
@@ -118,11 +118,11 @@ Where things stand on develop (`c25d1a930`):
   Claude Desktop"), never the family id's own row (review of PR #506).
   `assistantLabel` is fed from four relay reads, not one, and each must carry the served name before
   `FAMILY_NAMES` can go:
-  - the Now lane (`now_lane_json`, `crates/senseid/src/db/pg_store/relay.rs:1497-1531`): `family_name` and
+  - the Now lane (`now_lane_json`, `crates/senseid/src/db/pg_store/relay/rows.rs`): `family_name` and
     `host_name` (plus `family_kind` / `host_kind`);
-  - the Now run task's `lane` and `reviewer` (`relay.rs:7213-7218`, built in SQL): `family_name`;
-  - the run detail `members` (`relay.rs:4885-4895`): `family_name`;
-  - the task view `lane` (`relay.rs:7700-7712`): `family_name`.
+  - the Now run task's `lane` and `reviewer` (`pg_store/relay/rows.rs`, built in SQL): `family_name`;
+  - the run detail `members` (`pg_store/relay/runs.rs`): `family_name`;
+  - the task view `lane` (`pg_store/relay/queue.rs`): `family_name`.
 
   One Rust helper, `CatalogueNames`, loads `assistant_catalogue_words` once per read (one query) and fills them
   (the SQL-built run task lanes are post-processed, like `now_lane_json`). A catalogue read failure fails the

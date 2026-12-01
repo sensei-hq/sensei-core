@@ -3,8 +3,8 @@
 ## Why
 Ended runs and closed crews stay in the live `relay` schema forever. Every broker poll, sweep and
 screen read scans them. Today a completed run keeps its `relay.runs` row, its tasks and every
-action on them (`crates/senseid/src/db/pg_store/relay.rs:5008` only flips `state`); a closed crew
-keeps its crew, lanes, leases and messages (`relay.rs:6024`, `relay.rs:6082` only set
+action on them (`crates/senseid/src/db/pg_store/relay/runs.rs` `relay_complete_runs` only flips `state`); a closed crew
+keeps its crew, lanes, leases and messages (`pg_store/relay/lanes.rs` `relay_close_crew`, `relay_person_close_crew` only set
 `status = 'closed'`).
 
 The app already promises the missing half. The past-run banner says "Deleted 30 days after it
@@ -39,7 +39,7 @@ completed, by a daily job" (`packages/state/relay/crew-selectors.ts:200-201`), a
   `database/apply/before/` (one new idempotent hook), `database/import/staging/schedules.jsonl`,
   `database/tests/relay/{relay_archive_schema,relay_fk_loosened}.sql` (new),
   `database/tests/relay/relay_task_queue.sql`, `database/ddl/view/relay/task_queue.ddl`,
-  `database/policies/relay_archive/*` (new), `crates/senseid/src/db/pg_store/relay.rs`,
+  `database/policies/relay_archive/*` (new), `crates/senseid/src/db/pg_store/relay/`,
   `crates/senseid/src/tasks/relay_lease_sweep.rs`, `crates/senseid/src/tasks/relay_purge.rs` (new),
   `crates/senseid/src/tasks/schedule.rs`, `crates/senseid/src/api/handlers/scheduled_tasks.rs`,
   `crates/senseid/src/api/server.rs`, `app/e2e/tests/relay-archive.spec.ts` (new),

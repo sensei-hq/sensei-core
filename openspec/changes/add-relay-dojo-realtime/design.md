@@ -25,7 +25,7 @@ The issue (and design §4.4) maps `postgres_changes` `new` straight to the strea
 selectors do not change". That holds only if the dōjō rows have the stream's shape. They do not, if we copy the base
 tables: a Now lane row nests its task, lease, step counters and last nudge (`database/ddl/view/relay/now.ddl:11-40`);
 decisions and person messages are derived from `relay.actions`; and `relay_now` adds crews, facets, run tasks and
-receipt writes in Rust (`crates/senseid/src/db/pg_store/relay.rs:7092-7510`). Copying base tables would force a second
+receipt writes in Rust (`crates/senseid/src/db/pg_store/relay/`). Copying base tables would force a second
 shaper in TypeScript on the Worker, duplicating ~300 lines of Rust with side effects (the project's DRY hard rule) and
 drifting from the desktop.
 
@@ -83,7 +83,7 @@ flowchart LR
    desktop serves to `packages/state/relay/fixtures/dojo-rows.contract.json`; the TS test asserts
    `assembleNow(rows)` deep-equals that `RelayNow`. Either side drifting fails a test.
 7. **Shaping without side effects.** `relay_now` writes `delivered`/`read` receipts while reading
-   (`crates/senseid/src/db/pg_store/relay.rs` person-message loop). It is split: `relay_now_shape` (read only) and the
+   (`crates/senseid/src/db/pg_store/relay/rows.rs` person-message loop). It is split: `relay_now_shape` (read only) and the
    receipt step, which the HTTP handler keeps. The publisher calls the shape only.
 8. **Membership routing.** Same rule as runs (`resolve_run_memberships`,
    `crates/senseid/src/tasks/handlers/publish_run.rs:231`): the crew's workspace membership
