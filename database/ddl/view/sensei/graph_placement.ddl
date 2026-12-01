@@ -8,7 +8,7 @@ with e as (
        , ed.resolved_via
        , ed.unresolved_reason
     from sensei.edges           ed
-    join sensei.folder_workspaces fp on fp.folder_id = ed.folder_id
+    join sensei.workspace_code_folders fp on fp.folder_id = ed.folder_id
 )
 select e.workspace
      , e.workspace_id

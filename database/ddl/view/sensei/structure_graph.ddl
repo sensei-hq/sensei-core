@@ -9,7 +9,7 @@ with sym as (
        , split_part(n.fqn, '·', 3)     as module
        , n.language
     from sensei.nodes            n
-    join sensei.folder_workspaces  fp on fp.folder_id = n.folder_id
+    join sensei.workspace_code_folders  fp on fp.folder_id = n.folder_id
    where n.file_id is not null
      and n.fqn     is not null
 )
