@@ -10,11 +10,15 @@
 # with a negative, so a probe that never runs cannot pass.
 set -uo pipefail
 
+# Hooks export GIT_DIR; the fixtures must see only their own temp repos.
+unset GIT_DIR GIT_WORK_TREE
+
 cd "$(dirname "$0")" || exit 1
 UNDER_TEST="./lane-db-url.sh"
 failed=0
 workdir=""
-trap '[ -n "$workdir" ] && rm -rf "$workdir"' EXIT
+empty=""
+trap '[ -n "$workdir" ] && rm -rf "$workdir"; [ -n "$empty" ] && rm -rf "$empty"' EXIT
 pass() { echo "self-test-lane-db-url: ok: $1"; }
 fail() { echo "self-test-lane-db-url: FAIL: $1" >&2; failed=$((failed + 1)); }
 
@@ -39,15 +43,24 @@ expect_out() {
 
 # A branch with a lane/ prefix, capitals and punctuation pins the
 # sanitization exactly: strip, lowercase, non-alnum to _.
-workdir="$(mktemp -d)"
+workdir="$(mktemp -d)" || { echo "self-test-lane-db-url: mktemp failed" >&2; exit 1; }
+[ -d "$workdir" ] || { echo "self-test-lane-db-url: no workdir" >&2; exit 1; }
 (
     cd "$workdir" || exit 1
+    # Never init where we started: `cd ""` stays put with exit 0, which once
+    # switched this very checkout onto the fixture branch. Inside a work
+    # tree here means the cd failed — abort before git touches anything.
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo "self-test-lane-db-url: workdir is inside a repo, refusing" >&2
+        exit 1
+    fi
     git init -q .
     git config user.email t@t.t
     git config user.name t
-    git commit -q --allow-empty -m seed
-    git checkout -q -b 'Lane/WHAT-ever'
-) >/dev/null 2>&1
+    # No hooks in the fixture repo: a global core.hooksPath must not reach it.
+    git -c core.hooksPath= commit -q --allow-empty -m seed
+    git checkout -q -b 'lane/WHAT-ever'
+) >/dev/null 2>&1 || { echo "self-test-lane-db-url: fixture setup failed" >&2; exit 1; }
 repo="$workdir"
 script_abs="$PWD/$UNDER_TEST"
 
@@ -59,9 +72,10 @@ expect_out "lane branch --dbname" \
     in_dir "$repo" "$script_abs" --dbname
 
 # Outside any repo the lane cannot be derived: the shared template, not a
-# failure — detached HEADs and bare checkouts keep today's behavior.
-empty="$workdir/empty"
-mkdir -p "$empty"
+# failure — detached HEADs and bare checkouts keep today's behavior. Its
+# own temp dir: beside the fixture repo, never inside it.
+empty="$(mktemp -d)" || { echo "self-test-lane-db-url: mktemp failed" >&2; exit 1; }
+[ -d "$empty" ] || { echo "self-test-lane-db-url: no emptydir" >&2; exit 1; }
 expect_out "fallback URL outside git" \
     "postgresql://localhost:5432/sensei_test" \
     in_dir "$empty" "$script_abs"
