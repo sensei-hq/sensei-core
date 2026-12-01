@@ -698,7 +698,7 @@ with a stub Dōjō; **sql** = pgTAP or the dojo SQL test harness against `sensei
 | C7 | `/trackers` carries `sdlc_project`; `tokens_per_ticket`, `prompts_per_ticket` are session-derived | `trackers.rs:80,108`; `sprint_replay.rs:340-348` | CONFIRMED (corrected) |
 | C8 | Lane row is `data-sdlc-lane` from `sdlcRow` | `TicketsScreen.svelte:167-169` | CONFIRMED |
 | C9 | No model or network call in the figures | rg over `sdlc/`, `tracker_history.rs`, `usage.rs` | CONFIRMED |
-| C10 | `sensei.trackers` unique `(kind, base_url, board_ref)`; `base_url` canonical | `trackers.ddl:33`; `tracker/http.rs:22` | CONFIRMED |
+| C10 | `sensei.trackers` unique `(kind, base_url, board_ref)`; `base_url` canonical | `trackers.ddl:33`; `model/tracker/http.rs:22` | CONFIRMED |
 | C11 | The sync marks every item the Dōjō did not reject (not all-or-nothing); graph push follows metrics | `dojo_sync.rs:1006-1028, 651-653`; test `a_partial_acceptance_marks_only_what_was_not_refused` | CONFIRMED (corrected) |
 | C12 | The Dōjō stamps the person from the session | `dojo_sync.rs:44-51`; `metrics-ingest.ts:68` | CONFIRMED |
 | C13 | Workspaces are `(tenant_id, slug)`, created by `file_repository_workspace` **and** `map_forge_unit` | `workspaces.ddl:13`; `map_forge_unit.ddl:105` | CONFIRMED (corrected) |

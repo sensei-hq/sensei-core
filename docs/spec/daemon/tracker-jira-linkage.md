@@ -253,7 +253,7 @@ scope `excludes: [dojo, …]`. None of these tables reach the Dōjō DB.
 
 ### R4 · Transport (shared) and the Jira adapter
 
-**Shared, provider-neutral (`tracker/http.rs`):**
+**Shared, provider-neutral (`model/tracker/http.rs`):**
 
 - Base-URL policy common to every adapter, `tracker::http::normalize_base_url(raw,
   host_rule)`. It **builds on the existing `api::util::require_secure_url`** (parse +
