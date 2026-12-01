@@ -63,7 +63,7 @@ external as (
   select fp.workspace_id
        , sensei.module_of(split_part(sn.fqn, '·', 2), split_part(sn.fqn, '·', 3)) as component
        , count(distinct split_part(tn.fqn, '·', 2))                        as ce_external
-    from sensei.workspace_code_folders fp
+    from sensei.workspace_code_checkouts fp
     cross join lateral (
       -- The same LATERAL + fence `structure_edges` documents: without it the
       -- planner reads all of `edges` instead of this workspace's slice.

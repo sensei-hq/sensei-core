@@ -34,7 +34,7 @@ with e as (
     -- nothing else in the database depends on this view (checked via pg_depend
     -- 2026-10-02). A future consumer wanting the whole corpus at once should
     -- read `sensei.edges` directly rather than make this view serve both.
-    from sensei.workspace_code_folders fp
+    from sensei.workspace_code_checkouts fp
     cross join lateral (
       select e2.kind, e2.source_id, e2.target_id
         from sensei.edges e2
