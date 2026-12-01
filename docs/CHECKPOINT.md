@@ -1,19 +1,27 @@
-# CHECKPOINT — develop 2cfa792c8 (2026-12-01)
+# CHECKPOINT — develop 052465c4b (2026-12-01)
 
-**Per-lane test-template DBs LANDED** — `make test-template` and
-the Rust suite default to `sensei_test_<lane>`; shared
-`sensei_test` keeps serving explicit URLs, CI and old lanes.
-Lane removed. Suite + clippy + fabrication green at landing.
+**Architecture layering step 1 LANDED + installed** —
+`senseid/src/architecture.rs` declares 72 modules' layers; guards
+`every_module_has_a_declared_layer` + `upward_references_only_go_down`
+(ceiling 190). relay.rs split (`pg_store/relay/`) merged; dangling-refs
+ratchet 1,195. Live DB: `build_core` + #569 columns applied (diff = 0).
 
-**#569 learnings epic landed** (9034826b2); **toggles (#549)**
-landed 11-30 (follow-ups: redeem UI, release-key provisioning,
-CI down on billing).
+**Also on develop:** per-lane test-template DBs (`sensei_test_<lane>`);
+#569 learnings epic; toggles (#549, follow-ups: redeem UI, release-key
+provisioning).
 
-Develop background: index freshness (two-phase placement),
-karpathy-guidelines default-on, overlay 3.1–3.2, relay refactor
-lanes active. Main checkout is bare; land via temp worktrees.
+**Decided, docs only:** analysis steps 2–8 (pure crates, workers own the
+store, per-language indexer crates); `docs/plan/2026-12-01-private-core-
+public-shell.md` (`sensei`→`sensei-core` private; new public shell; dōjō
+stays in core). Rename / new repo: ASK FIRST.
 
-Next: next roadmap slice per audit.
+Remaining: layering steps 2–7; overlay 3.4–3.9, phases 4–5 (BuildCore
+not triggered); #586, #587; branch_switch swallow; #548, #550; 0.28.3.
+
+Next: `rg -n "api::util" crates/senseid/src --no-ignore -g '!target'`
+(layering step 2: `api::util` → an L0 util module).
 Open questions: none.
 
-Known-broken: none. test-db env-blocked (Docker down).
+Known-broken: none. Flake: `rust_references_are_placed_by_rust_analyzer`
+(rustup 60 s timeout under full-suite load; passes alone). Repo
+`sensei-hq/sensei` is PRIVATE; CI billing still blocked.
