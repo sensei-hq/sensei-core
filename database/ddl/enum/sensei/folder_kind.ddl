@@ -14,6 +14,9 @@ set search_path to sensei, extensions;
 --   folder      an ordinary directory inside a repo, holding no manifest.
 --               Written by heal_nested_standalone_roots when a directory
 --               wrongly registered as its own root is demoted back.
+--   core        the index of one active branch's commit (main, develop),
+--               extracted by sensei under ~/.sensei/cores/; checkouts are
+--               layers on it (overlay design D2, D3).
 --
 -- `sibling` WAS here, meaning "a non-git directory sitting beside git
 -- folders". Removed: v2's `folders` holds repo roots and manifest-bearing
@@ -30,4 +33,4 @@ set search_path to sensei, extensions;
 -- Cargo.toml declares members and there is no root package.json, which is an
 -- accident of layout and not a rule.
 create type folder_kind
-    as enum ('git', 'module', 'subtree', 'standalone', 'folder');
+    as enum ('git', 'module', 'subtree', 'standalone', 'folder', 'core');

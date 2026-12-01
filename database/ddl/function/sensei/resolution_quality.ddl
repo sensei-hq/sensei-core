@@ -48,7 +48,7 @@ as $fn$
          , ed.kind::text                      as edge_kind
          , ed.resolved_via
          , ed.unresolved_reason
-      from sensei.folder_workspaces fp
+      from sensei.workspace_code_folders fp
       cross join lateral (
         -- The LATERAL + fence `structure_edges` documents. Without it the
         -- planner reads all 3.3M edges instead of this workspace's slice.
