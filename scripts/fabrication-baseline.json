@@ -20,6 +20,10 @@
   "crates/senseid/src/dojo_client/user_plane.rs": 1,
   "crates/senseid/src/indexer/community.rs": 1,
   "crates/senseid/src/indexer/index.rs": 1,
+  "crates/senseid/src/model/transcript/claude.rs": 1,
+  "crates/senseid/src/model/transcript/copilot_cli.rs": 1,
+  "crates/senseid/src/model/transcript/cursor.rs": 1,
+  "crates/senseid/src/model/transcript/vscode.rs": 1,
   "crates/senseid/src/tasks/handlers/advance_run.rs": 1,
   "crates/senseid/src/tasks/handlers/consolidate.rs": 1,
   "crates/senseid/src/tasks/handlers/corrections.rs": 4,
@@ -33,11 +37,7 @@
   "crates/senseid/src/tasks/handlers/warm_narration_cache.rs": 1,
   "crates/senseid/src/tasks/library_update_scheduler.rs": 2,
   "crates/senseid/src/tasks/reconcile_scheduler.rs": 1,
-  "crates/senseid/src/tool_discovery.rs": 4,
-  "crates/senseid/src/transcript/claude.rs": 1,
-  "crates/senseid/src/transcript/copilot_cli.rs": 1,
-  "crates/senseid/src/transcript/cursor.rs": 1,
-  "crates/senseid/src/transcript/vscode.rs": 1
+  "crates/senseid/src/tool_discovery.rs": 4
  },
  "R2": {
   "crates/bootstrap/src/hardware.rs": 2,
@@ -46,12 +46,12 @@
   "crates/senseid/src/indexer/pipeline.rs": 2,
   "crates/senseid/src/libraries/advisory.rs": 2,
   "crates/senseid/src/libraries/registry.rs": 2,
+  "crates/senseid/src/model/transcript/copilot_cli.rs": 3,
+  "crates/senseid/src/model/transcript/vscode.rs": 2,
+  "crates/senseid/src/model/transcript/zed.rs": 2,
   "crates/senseid/src/qlty.rs": 1,
   "crates/senseid/src/tasks/mcp_discovery.rs": 1,
-  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1,
-  "crates/senseid/src/transcript/copilot_cli.rs": 3,
-  "crates/senseid/src/transcript/vscode.rs": 2,
-  "crates/senseid/src/transcript/zed.rs": 2
+  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1
  },
  "R3": {
   "crates/mcp/src/main.rs": 2,
@@ -69,6 +69,11 @@
   "crates/senseid/src/indexer/lib_indexer.rs": 1,
   "crates/senseid/src/indexer/pipeline.rs": 1,
   "crates/senseid/src/libraries/mod.rs": 3,
+  "crates/senseid/src/model/transcript/copilot_cli.rs": 5,
+  "crates/senseid/src/model/transcript/cursor.rs": 2,
+  "crates/senseid/src/model/transcript/opencode.rs": 1,
+  "crates/senseid/src/model/transcript/vscode.rs": 4,
+  "crates/senseid/src/model/transcript/zed.rs": 1,
   "crates/senseid/src/tasks/analyzer_scheduler.rs": 1,
   "crates/senseid/src/tasks/contribute_scheduler.rs": 1,
   "crates/senseid/src/tasks/dojo_sync.rs": 2,
@@ -77,22 +82,17 @@
   "crates/senseid/src/tasks/handlers/metrics/coverage.rs": 2,
   "crates/senseid/src/tasks/handlers/scan.rs": 4,
   "crates/senseid/src/tasks/metrics_scheduler.rs": 2,
-  "crates/senseid/src/transcript/copilot_cli.rs": 5,
-  "crates/senseid/src/transcript/cursor.rs": 2,
-  "crates/senseid/src/transcript/mod.rs": 2,
-  "crates/senseid/src/transcript/opencode.rs": 1,
-  "crates/senseid/src/transcript/vscode.rs": 4,
-  "crates/senseid/src/transcript/zed.rs": 1
+  "crates/senseid/src/transcript/mod.rs": 2
  },
  "R4": {
   "crates/senseid/src/api/handlers/observatory.rs": 1,
   "crates/senseid/src/dojo/relay_project.rs": 1,
   "crates/senseid/src/indexer/llms_indexer.rs": 2,
   "crates/senseid/src/indexer/pipeline.rs": 1,
+  "crates/senseid/src/model/transcript/copilot_cli.rs": 2,
+  "crates/senseid/src/model/transcript/vscode.rs": 2,
   "crates/senseid/src/tasks/handlers/tool_insights.rs": 1,
-  "crates/senseid/src/tool_discovery.rs": 1,
-  "crates/senseid/src/transcript/copilot_cli.rs": 2,
-  "crates/senseid/src/transcript/vscode.rs": 2
+  "crates/senseid/src/tool_discovery.rs": 1
  },
  "R5": {
   "crates/bootstrap/src/config.rs": 2,
@@ -123,12 +123,12 @@
   "crates/senseid/src/libraries/dependencies.rs": 2,
   "crates/senseid/src/libraries/mod.rs": 1,
   "crates/senseid/src/libraries/registry.rs": 1,
+  "crates/senseid/src/model/transcript/claude.rs": 1,
+  "crates/senseid/src/model/transcript/copilot_cli.rs": 2,
+  "crates/senseid/src/model/transcript/opencode.rs": 3,
+  "crates/senseid/src/model/transcript/vscode.rs": 1,
+  "crates/senseid/src/model/transcript/zed.rs": 1,
   "crates/senseid/src/tasks/handlers/process.rs": 1,
-  "crates/senseid/src/transcript/claude.rs": 1,
-  "crates/senseid/src/transcript/copilot_cli.rs": 2,
-  "crates/senseid/src/transcript/opencode.rs": 3,
-  "crates/senseid/src/transcript/vscode.rs": 1,
-  "crates/senseid/src/transcript/zed.rs": 1,
   "crates/transcript-formats/src/journal.rs": 1
  },
  "S1": {

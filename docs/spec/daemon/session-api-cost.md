@@ -22,7 +22,7 @@ the screens label this figure **API cost**, never "spent" or "billed".
 
 - **Tokens are double-counted today.** Claude Code writes one JSONL line per content block
   of a response, each repeating the response's `message.usage`. `merge_facts`
-  (`transcript/mod.rs`) and `claude_tokens_of` (`transcript/claude.rs`) add every line. On
+  (`transcript/mod.rs`) and `claude_tokens_of` (`model/transcript/claude.rs`) add every line. On
   one real transcript: output ×2.1, cache reads ×1.9, cache writes ×1.9. Across 30
   transcripts, 1748 of 2264 messages repeat, and **no repeat differs** from its first line.
 - **Thinking is inside output.** `usage.output_tokens` includes thinking, reported as
