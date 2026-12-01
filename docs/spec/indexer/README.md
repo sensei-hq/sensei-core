@@ -233,7 +233,7 @@ One section per stage in the graph above.
   trailing `index` — so a hardcoded language mints the wrong fqn for every
   symbol in the file.
 - **A file it cannot PLACE is not indexed.** No fallback: `languages/fqn.rs` and
-  `indexer/fqn.rs` mint different identities, so a graph holding both could
+  `model/code_graph/fqn.rs` mint different identities, so a graph holding both could
   never join them.
 
 ## Files are not nodes
