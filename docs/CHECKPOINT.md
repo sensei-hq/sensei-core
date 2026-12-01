@@ -1,19 +1,12 @@
-# CHECKPOINT — lane/per-lane-test-db, verification running
+# CHECKPOINT — lane/per-lane-test-db, landing
 
-Lane `lane/per-lane-test-db`: per-lane Rust test-template DBs.
-Red + hardening + green committed (TDD, hooks green). Shell
-self-test 6/6; harness proven to target
-`sensei_test_per_lane_test_db` (refusal names it with shared
-present+stamped); `make test-template` stamps the lane DB and
-leaves shared `sensei_test` untouched; override path green.
-
-Remain: full suite + clippy + fabrication gate → merge to
+Lane `lane/per-lane-test-db`: per-lane Rust test-template DBs,
+verified (suite + clippy + fabrication green on the lane
+template; shared `sensei_test` untouched). Landing: merge to
 develop → push → remove lane worktree.
 
-Next command: on suite green, merge lane in the develop checkout,
-push, remove the lane.
-
+Next command: merge lane to develop, push, remove the lane.
 Open questions: none.
 
-Known-broken: none. test-db env-blocked (Docker down).
-Other session active in the develop checkout — coordinate landing.
+Known state: main checkout is now bare (land via temp worktree).
+Other session on relay/index lanes. test-db env-blocked (Docker).
