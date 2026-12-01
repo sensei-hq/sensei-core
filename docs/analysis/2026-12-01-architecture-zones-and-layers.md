@@ -166,9 +166,23 @@ What has to happen first, by module:
 - **`assistants`.** Mostly a catalogue that the API reads. Once step 3 moves its types and step 6 moves the assembly,
   little is left that needs a crate. Leave it a module.
 
-The payoff is largest for the indexer. Today it is 66k of `senseid`'s 354k lines (about a fifth) and is rebuilt on every daemon change.
-As a crate it compiles once and is tested without the daemon. The cost is the store trait, which is the same
-narrow-capability design as step 5 applied to the store.
+The payoff is largest for the indexer. Today it is 66k of `senseid`'s 354k lines (about a fifth) and is rebuilt on
+every daemon change. As a crate it is not rebuilt when the rest of the daemon changes, and its tests run without
+compiling the daemon. An edit inside it still rebuilds `senseid` above it. The cost is the store trait, which is the
+same narrow-capability design as step 5 applied to the store.
+
+**Per-language crates, after that.** `indexer/lang` is 31k lines over 12 languages: Rust 7.1k, JavaScript and TypeScript
+5.6k, then 1.3k–2.7k each. Once an indexer core crate exists, a language can be peeled into its own crate behind the
+core's language trait. Then `cargo test -p` on that language compiles the core and that language only. Language work is
+where most indexer iteration happens (the per-language resolvers and the ratchets), so that is the win.
+
+- Peel Rust first, then the JS family (`javascript`, `ts_compiler`, `svelte`, `vue` as one crate, since they share a
+  compiler).
+- Measure the edit-test loop before and after. Peel the rest only if Rust's measured loop is clearly shorter.
+
+**Assistants stay modules.** `assistants` is 4.8k lines in total (`claude_code` 1.4k, `muse` 0.5k) behind an existing
+trait. A crate per assistant saves no measurable build time and adds a manifest per adapter. Revisit when one adapter
+brings a heavy dependency of its own, which is the case where a crate (or a cargo feature) pays.
 
 Steps 2–4 are pure moves, re-exported for one release so callers can follow, the same way the `relay.rs` split was
 done. Step 5 is the only design change; it is also the one that matters most for testability, since a worker built on
