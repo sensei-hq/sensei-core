@@ -29,7 +29,10 @@ looping back to a provisional parse.
 ## D3 — What the provisional pass writes
 
 The file's nodes (functions, types, their positions) exactly as the walk mints them; every call site an unresolved
-edge with reason `placement_pending`. The placement pass replaces them through the normal per-file re-index, which
+edge with reason `placement_pending`. The file's `parsed_at` stays unset: `CompileProjects` compiles the packages of
+unparsed files, and live on 2026-11-30 a provisional parse marked parsed left the compile with nothing to compile
+(9 ms) and the placement pass with no compile, so the call ended `engine_not_run`. Unset, reads also keep the file
+pending until the placement pass marks it. The placement pass replaces them through the normal per-file re-index, which
 prunes the file's vanished nodes and replaces its out-edges.
 
 ## Assumptions
