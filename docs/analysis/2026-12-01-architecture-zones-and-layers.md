@@ -140,6 +140,36 @@ carry.
 | 6 | **Take logic out of the data layer.** `db` returns rows; callers in L2 assemble catalogues, filter inboxes, classify and parse. | ~15 |
 | 7 | **Re-measure.** Re-run the cycle analysis; the 30-module tangle should break into layers, and the remaining upward references are the deliberate exceptions, each named in the layer map. | — |
 
+| 8 | **Split the big domains into crates**, once 2–6 have removed their cycles: a bottom `sensei-model` crate first (every split needs it), then `sensei-indexer` (with `adapters`), then `transcript`. A crate boundary turns the layering from a ratcheted test into a compile error, and cuts rebuilds. | makes the layering permanent |
+
+### Step 8 in detail: crates
+
+Cargo refuses a dependency cycle between crates, so a module can become a crate only when nothing it uses points back at
+it. Measured on 2026-12-01 (production references):
+
+| Module | Lines | Uses | Used by | Cycles blocking a crate |
+|---|---|---|---|---|
+| `indexer` | 65,799 | `db` 18, `ir` 11, `tasks` 10, `adapters` 7 | `tasks` 64, `adapters` 13, `db` 9, `api` 5 | `db` ↔ `indexer`, `tasks` ↔ `indexer`, `adapters` ↔ `indexer` |
+| `transcript` | 8,908 | `db` 15, `tasks` 9, `paths` 5 | `db` 9, `tasks` 7, `api` 6 | `db` ↔ `transcript`, `tasks` ↔ `transcript` |
+| `assistants` | 4,838 | `db` 6, `paths` 4, `api` 1 | `api` 27, `db` 12 | `db` ↔ `assistants` |
+
+What has to happen first, by module:
+
+- **`indexer`.**
+  - Steps 3 and 6 remove `db → indexer`: the code-graph model moves to L0, and the store stops calling the indexer's
+    resolvers.
+  - Step 4 removes `indexer → tasks`.
+  - `adapters` is half of a two-way pair with the indexer, so it moves into the same crate.
+  - The indexer's 18 uses of `db` become a narrow store trait that the indexer crate declares and `senseid`'s `db`
+    implements, so the 85k-line store does not have to move with it.
+- **`transcript`.** The same pattern at a smaller size.
+- **`assistants`.** Mostly a catalogue that the API reads. Once step 3 moves its types and step 6 moves the assembly,
+  little is left that needs a crate. Leave it a module.
+
+The payoff is largest for the indexer. Today it is 66k of `senseid`'s 354k lines (about a fifth) and is rebuilt on every daemon change.
+As a crate it compiles once and is tested without the daemon. The cost is the store trait, which is the same
+narrow-capability design as step 5 applied to the store.
+
 Steps 2–4 are pure moves, re-exported for one release so callers can follow, the same way the `relay.rs` split was
 done. Step 5 is the only design change; it is also the one that matters most for testability, since a worker built on
 narrow capabilities can be tested without a daemon.
