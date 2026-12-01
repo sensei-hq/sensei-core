@@ -1,17 +1,22 @@
-# CHECKPOINT — develop: toggles (#549) landed 2026-11-30
+# CHECKPOINT — learn-loop lane, #569 slices 1–2 done
 
-Slice: release toggles + vouchers, all 3 slices, merged lane → develop.
-Done: toggle registry + signed manifest + daemon/MCP enforcement; dojo
-push-down + app/dojo nav gating + local override UX; voucher batches/
-redeem/billing access read + daemon upgrade hint + evaluation status.
-Verify: senseid 5359, app 4130, dojo 2599, SQL 109, template, clippy,
-fmt, fabrication all green. Follow-ups: redeem form UI; release-key
-provisioning (CI secret + SENSEI_RELEASE_PUBKEY); CI down on billing.
+Branch `lane/learn-loop`. #569 evidence re-verified; slice 1 (scope
+rungs + overlay read) and slice 2 (Share verb, skill kind, deprecations,
+verdict-driven reinforce/retire + Retire offer) committed.
 
-Also in flight (index-fixes lane): queue-backlog fixes installed +
-verified; #584 needs the user's decision; branch_switch None-swallow
-(scan.rs:720); overlay phases 3–5, #548, #550; release 0.28.3.
+Slice 3 design (grounded, not yet implemented): NO new tables — map
+report_memory_use onto memory_outcomes (followed→applied,
+skipped→ignored, violated→violated; existing trigger applies
+counts/transitions); report_learning proposes via share path with
+origin=reported; skipped-streak (5 ignored loads) emits a
+retire_memory recommendation from the analyzer tick. New: two daemon
+routes + two MCP tools + analyzer rule + tests.
 
-Next command: decide #584 (scheduler bands), or start overlay phase 3.
+Next command: RED route tests for POST memories/use-reports, then
+implement slice 3; then slice 4 (status filter, toggle flip,
+CHANGELOG); verify; merge; push; clean up lane.
 
-Known-broken: none.
+Open questions: none. Minting/runbook n/a here.
+
+Known-broken: none. Sibling suites + clippy/fmt/fabrication green at
+slice 2 commit.
