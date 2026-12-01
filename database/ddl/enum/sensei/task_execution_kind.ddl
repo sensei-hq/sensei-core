@@ -53,6 +53,9 @@ create type task_execution_kind as enum (
   -- one `process_file` per supported file.
 , 'process_repo_files'
 , 'compile_projects'
+  -- Extract an active branch's commit into ~/.sensei/cores/ and index it as a
+  -- `core` folder (openspec add-worktree-overlay-index, D3).
+, 'build_core'
 , 'delete_file'
 , 'delete_folder'
 , 'branch_switch'
