@@ -1,19 +1,22 @@
-# CHECKPOINT — learn-loop lane landing on develop @ b0d971a04
+# CHECKPOINT — develop 9034826b2 (2026-12-01)
 
-Lane `lane/learn-loop`: all #569 slices done, fallout fixed
-(covering index, verdict typed row, ratchet 1202, fmt). Merged
-origin/develop (index-freshness work). Remain: full suite on the
-merge → merge lane → push → close #569 → remove lane.
+**#569 learnings epic LANDED** — all 4 slices on develop, lane
+removed: scope rungs + overlay read; Share verb (alias +
+deprecate), skill kind, verdict-driven reinforce/retire; report
+endpoints/MCP tools, retire analyzer; status validation +
+CHANGELOG. Full senseid suite green at landing. Landing bumped
+the dangling-refs ratchet to 1203 with split attribution
+(develop's own process_file +1 from 229cc1580 was red at head).
 
-Next command: `cargo test -p senseid` in the lane.
-Open questions: none.
+**Toggles (#549) landed 2026-11-30** — follow-ups: redeem form
+UI; release-key provisioning; CI down on billing.
 
 Develop background: index freshness (two-phase placement, queue
-bands), karpathy-guidelines opt-in, overlay 3.1–3.2 done. Toggles
-(#549) landed 11-30; follow-ups: redeem UI, release-key
-provisioning, CI down on billing. Not filed: 180 s parse budget
-shortfalls, branch_switch swallow, #548/#550/0.28.3.
+bands), karpathy-guidelines adopted by default at general,
+overlay 3.1–3.2. Not filed: 180 s parse shortfalls,
+branch_switch swallow, #548/#550/0.28.3.
 
-Known-broken: none on the lane. test-db env-blocked (Docker
-down); live-DB sync is develop's checkpoint claim, not verified
-from here.
+Next: next roadmap slice per audit (M8 quality bar continues).
+Open questions: none.
+
+Known-broken: none. test-db env-blocked (Docker down).
