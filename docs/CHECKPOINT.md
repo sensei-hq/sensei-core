@@ -1,22 +1,15 @@
-# CHECKPOINT — learn-loop lane, #569 slices 1–2 done
+# CHECKPOINT — learn-loop lane, #569 slices 1–4 done, verifying
 
-Branch `lane/learn-loop`. #569 evidence re-verified; slice 1 (scope
-rungs + overlay read) and slice 2 (Share verb, skill kind, deprecations,
-verdict-driven reinforce/retire + Retire offer) committed.
+Branch `lane/learn-loop`. All 4 epic slices committed + pushed:
+rungs/overlay, Share verbs + skill + verdict drive, report loop,
+status filter + CHANGELOG.
+Remain: full senseid green → merge to develop → push → close #569 →
+remove lane worktree.
 
-Slice 3 design (grounded, not yet implemented): NO new tables — map
-report_memory_use onto memory_outcomes (followed→applied,
-skipped→ignored, violated→violated; existing trigger applies
-counts/transitions); report_learning proposes via share path with
-origin=reported; skipped-streak (5 ignored loads) emits a
-retire_memory recommendation from the analyzer tick. New: two daemon
-routes + two MCP tools + analyzer rule + tests.
+Next command: on suite green, merge lane in the develop checkout,
+push, close the issue with evidence, remove the lane.
 
-Next command: RED route tests for POST memories/use-reports, then
-implement slice 3; then slice 4 (status filter, toggle flip,
-CHANGELOG); verify; merge; push; clean up lane.
+Open questions: none.
 
-Open questions: none. Minting/runbook n/a here.
-
-Known-broken: none. Sibling suites + clippy/fmt/fabrication green at
-slice 2 commit.
+Known-broken: none. test-db env-blocked (Docker down → no
+Supabase); additive-only DDL with no SQL-test coverage either way.

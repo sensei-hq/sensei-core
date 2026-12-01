@@ -26,6 +26,9 @@ create table if not exists impact_verdicts (
 create index if not exists impact_verdicts_workspace_idx
     on impact_verdicts(workspace_id, created_at desc);
 
+create index if not exists impact_verdicts_memory_id_idx
+    on impact_verdicts(memory_id);
+
 create index if not exists impact_verdicts_verdict_idx
     on impact_verdicts(workspace_id, verdict, created_at desc)
  where verdict <> 'pending';
