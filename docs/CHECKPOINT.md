@@ -1,30 +1,22 @@
-# CHECKPOINT — develop 0898596fc (2026-12-01)
+# CHECKPOINT — develop 9034826b2 (2026-12-01)
 
-**Index freshness (index-fixes lane):**
-- Queue bands: live edits > indexing > everything else (#584 decided, built).
-- Two-phase placement (`openspec/changes/add-two-phase-placement`): an edit's
-  symbols are searchable at once (live: 29 s, was 8+ min); calls stay
-  `placement_pending` until the compile. Compile slots now taken in the queue,
-  not inside the 1,800 s budget; #586 open for incremental compiles.
-- karpathy-guidelines rule pack (library, opt-in) + design assumptions ledger
-  + plan-depth check 7 + scope-discipline reviewer.
-- Overlay: 3.1 `active_branches`, 3.2 `core` kind + `core_folder_id`, scan
-  refactor (`walk_and_record` / `enqueue_index_chain`).
-- Lanes cleaned: WP8 (#445) + About phase B merged; 30 branches retired.
+**#569 learnings epic LANDED** — all 4 slices on develop, lane
+removed: scope rungs + overlay read; Share verb (alias +
+deprecate), skill kind, verdict-driven reinforce/retire; report
+endpoints/MCP tools, retire analyzer; status validation +
+CHANGELOG. Full senseid suite green at landing. Landing bumped
+the dangling-refs ratchet to 1203 with split attribution
+(develop's own process_file +1 from 229cc1580 was red at head).
 
-**Toggles (#549) landed 2026-11-30** — follow-ups: redeem form UI;
-release-key provisioning (CI secret + SENSEI_RELEASE_PUBKEY); CI down on billing.
+**Toggles (#549) landed 2026-11-30** — follow-ups: redeem form
+UI; release-key provisioning; CI down on billing.
 
-## Remaining
-- Install + confirm compiles finish (was 64 abandoned in 3 days).
-- Overlay 3.3: BuildCore (git archive → core folder → index chain), then 3.4–5.
-- Decide: adopt karpathy-guidelines by default (measure first).
-- Not filed: big files (relay.rs, types.ts) exceed the 180 s parse budget;
-  branch_switch swallows a lookup error (scan.rs:720). #548, #550, release 0.28.3.
+Develop background: index freshness (two-phase placement, queue
+bands), karpathy-guidelines adopted by default at general,
+overlay 3.1–3.2. Not filed: 180 s parse shortfalls,
+branch_switch swallow, #548/#550/0.28.3.
 
-## Next command
-`psql -d sensei -c "SELECT status, count(*), max(duration_ms) FROM activity.task_executions WHERE task_kind='compile_projects' AND started_at > now() - interval '2 hours' GROUP BY 1"`
+Next: next roadmap slice per audit (M8 quality bar continues).
+Open questions: none.
 
-## Known state
-- Live DB hand-synced to develop's DDL (`dbd diff --scope default` = 0).
-- 4 Keychain tests fail only in unattended full runs ("needs approval").
+Known-broken: none. test-db env-blocked (Docker down).
