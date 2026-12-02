@@ -92,7 +92,7 @@ current and surfaces what it's doing. Full task-system overview:
 
 ## Background-task visibility
 
-- SSE progress: `crates/senseid/src/model/task/progress.rs` defines `TaskEvent`
+- SSE progress: `crates/sensei-model/src/model/task/progress.rs` defines `TaskEvent`
   (`Queued`/`Started`/`Completed`/`Failed`/`FolderQueued`) broadcast off
   `TaskQueue::sender()`; `progress_emitter.rs` translates per-file
   `TaskEvent::Completed` into `StateEvent::folder_update` /

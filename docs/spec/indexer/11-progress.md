@@ -19,7 +19,7 @@ subscribes to, so a running scan can be watched rather than waited on.
 
 ## 2. What already exists — read this before writing anything
 
-`crates/senseid/src/model/task/progress.rs`:
+`crates/sensei-model/src/model/task/progress.rs`:
 
     pub enum TaskEvent {              // SSE, tagged "event", snake_case
         Queued      { task_id },

@@ -11,7 +11,7 @@ The app already promises the missing half. The past-run banner says "Deleted 30 
 completed, by a daily job" (`packages/state/relay/crew-selectors.ts:200-201`), and
 `relay.run_list` computes `delete_after = completed_at + 30 days`
 (`database/ddl/view/relay/run_list.ddl:20-21`). No job deletes anything. `RunChange::Archived` and
-`RunChange::Deleted` exist (`crates/senseid/src/model/events.rs:218-219`) but nothing emits them.
+`RunChange::Deleted` exist (`crates/sensei-model/src/model/events.rs:218-219`) but nothing emits them.
 
 ## What Changes
 - **New schema `relay_archive`** (dbd DDL files, default scope only — never the dōjō). One table per

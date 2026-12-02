@@ -1,7 +1,7 @@
 # Part F v1/v2 — Scheduled Library-Maintenance Automation
 
 > Status: DESIGN ONLY (blueprint). Builds on F v0 (commit `8e78c344`): the pure policy core
-> (`crates/senseid/src/model/libraries/version.rs`), version resolution
+> (`crates/sensei-model/src/model/libraries/version.rs`), version resolution
 > (`crates/senseid/src/libraries/registry.rs`), and the daily detect+notify tick
 > (`crates/senseid/src/tasks/library_update_scheduler.rs`). v0 added ZERO DDL; v1/v2 hold that bar.
 >

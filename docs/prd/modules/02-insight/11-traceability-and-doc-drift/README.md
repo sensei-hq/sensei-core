@@ -149,4 +149,4 @@ psql -A -t -c "select status, count(*)
   section status.
 - [prd/02-objectives.md](../../../02-objectives.md) · [prd/01-vision.md §The core loop](../../../01-vision.md#the-core-loop).
 - Crate: `crates/senseid/src/db/pg_store/graph.rs` (`scan_project_doc_drift`),
-  `crates/senseid/src/model/analysis/doc_drift.rs`.
+  `crates/sensei-model/src/model/analysis/doc_drift.rs`.
