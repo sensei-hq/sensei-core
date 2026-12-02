@@ -38,7 +38,7 @@ in a project; this says how the model, the graph, and the window mechanics work.
 - DDL: `database/ddl/table/sensei/nodes.ddl` + `edges.ddl`; kind enums
   `enum/sensei/node_kind.ddl`, `enum/sensei/edge_kind.ddl`,
   `enum/sensei/edge_confidence.ddl`.
-- Rust mirror: `crates/senseid/src/types.rs` — `NodeKind` (`Package`/`Module`/
+- Rust mirror: `crates/model/src/types.rs` — `NodeKind` (`Package`/`Module`/
   `Function`/`Method`/`Class`/`Struct`/`Interface`/`Enum`/`Const`/`Type`/
   `Component`/`Hook`/`File`/`Doc`/`Extension` — 16 kinds spanning code +
   documentation + marketplace-extension hierarchies) and `ParsedEdge`
@@ -50,7 +50,7 @@ in a project; this says how the model, the graph, and the window mechanics work.
   `crates/senseid/src/tasks/processors/code.rs` walks a repo and builds the
   hierarchy; `crates/senseid/src/indexer/cross_repo.rs` links symbols across
   repo boundaries (imports/monorepo members).
-- Language-specific parsing: `crates/senseid/src/languages/*` (tree-sitter
+- Language-specific parsing: `crates/model/src/languages/*` (tree-sitter
   adapters); manifest/command discovery per-folder:
   `crates/senseid/src/adapters/manifest/*` (e.g. `pyproject.rs`).
 - Incremental keep-current: `crates/senseid/src/watcher/root_watcher.rs` +

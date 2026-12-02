@@ -14,8 +14,11 @@ async-trait = "0.1"
 chrono = { workspace = true, features = ["serde"] }
 dirs = "6"
 dojo-protocol = { path = "../dojo-protocol" }
+encoding_rs = "0.8"
+globset = "0.4"
 gateway = { package = "sensei-gateway", git = "https://github.com/sensei-hq/gateway.git", tag = "v0.7.0", features = ["cloud"] }
 hex = "0.4"
+ignore = "0.4"
 regex = "1"
 reqwest = { workspace = true, features = ["blocking", "stream"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
