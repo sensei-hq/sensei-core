@@ -62,8 +62,8 @@ crates/senseid/src/tasks/handlers/repo_scan.rs	742	HIGH	.ok()
 crates/senseid/src/tasks/handlers/repo_scan.rs	745	HIGH	.unwrap_or_else(|| parent_repo.to_string()),
 crates/senseid/src/tasks/handlers/tool_insights.rs	30	HIGH	raw_rows.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
 crates/senseid/src/tasks/library_update_scheduler.rs	231	HIGH	let advs = vuln.advisories(ecosystem, name).await.unwrap_or_default();
-crates/senseid/src/adapters/metadata/frontmatter.rs	144	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(&rest[..idx]).unwrap_or_default();
-crates/senseid/src/adapters/metadata/frontmatter.rs	148	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(stripped).unwrap_or_default();
+crates/indexer/src/adapters/metadata/frontmatter.rs	144	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(&rest[..idx]).unwrap_or_default();
+crates/indexer/src/adapters/metadata/frontmatter.rs	148	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(stripped).unwrap_or_default();
 crates/senseid/src/tool_discovery.rs	258	HIGH	let builtins = pg.distinct_builtin_tool_names().await.unwrap_or_default();
 crates/senseid/src/tool_discovery.rs	275	HIGH	let servers = pg.list_mcp_servers(None).await.unwrap_or_default();
 database/ddl/procedure/staging/import_assistant_events.ddl	31	HIGH	, coalesce(stg.family, 'claude')::sensei.assistant_family as family
@@ -127,27 +127,27 @@ crates/senseid/src/assistants/helpers.rs	24	MEDIUM	.ok()
 crates/senseid/src/assistants/helpers.rs	25	MEDIUM	.and_then(|s| json5::from_str::<serde_json::Value>(&s).ok())
 crates/senseid/src/assistants/helpers.rs	27	MEDIUM	.unwrap_or(false)
 crates/senseid/src/db/pg_store/metrics.rs	223	MEDIUM	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
-crates/senseid/src/indexer/doc_indexer.rs	53	MEDIUM	serde_yaml::from_str(yaml).unwrap_or_default()
-crates/senseid/src/indexer/lib_indexer.rs	892	MEDIUM	Err(e) => {
-crates/senseid/src/indexer/lib_indexer.rs	913	MEDIUM	Err(e) => {
-crates/senseid/src/indexer/lib_indexer.rs	988	MEDIUM	Err(e) => {
-crates/senseid/src/indexer/lib_indexer.rs	1062	MEDIUM	Err(e) => {
-crates/senseid/src/indexer/lib_indexer.rs	1069	MEDIUM	Err(e) => {
+crates/indexer/src/doc_indexer.rs	53	MEDIUM	serde_yaml::from_str(yaml).unwrap_or_default()
+crates/indexer/src/lib_indexer.rs	892	MEDIUM	Err(e) => {
+crates/indexer/src/lib_indexer.rs	913	MEDIUM	Err(e) => {
+crates/indexer/src/lib_indexer.rs	988	MEDIUM	Err(e) => {
+crates/indexer/src/lib_indexer.rs	1062	MEDIUM	Err(e) => {
+crates/indexer/src/lib_indexer.rs	1069	MEDIUM	Err(e) => {
 crates/senseid/src/tasks/code_index/pipeline.rs	450	MEDIUM	let content = std::fs::read_to_string(&lock).ok()?;
 crates/senseid/src/tasks/code_index/pipeline.rs	453	MEDIUM	.unwrap_or_default();
 crates/senseid/src/tasks/code_index/pipeline.rs	627	MEDIUM	let content = std::fs::read_to_string(p).ok()?;
-crates/senseid/src/indexer/placement_on_disk.rs	51	MEDIUM	.filter_map(Result::ok)
-crates/senseid/src/indexer/placement_on_disk.rs	63	MEDIUM	Err(_) => Vec::new(),
-crates/senseid/src/indexer/placement_on_disk.rs	67	MEDIUM	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
-crates/senseid/src/libraries/advisory.rs	189	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
-crates/senseid/src/libraries/advisory.rs	197	MEDIUM	.ok()?;
-crates/senseid/src/libraries/advisory.rs	201	MEDIUM	let body = resp.text().await.ok()?;
+crates/indexer/src/placement_on_disk.rs	51	MEDIUM	.filter_map(Result::ok)
+crates/indexer/src/placement_on_disk.rs	63	MEDIUM	Err(_) => Vec::new(),
+crates/indexer/src/placement_on_disk.rs	67	MEDIUM	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
+crates/indexer/src/libraries/advisory.rs	189	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
+crates/indexer/src/libraries/advisory.rs	197	MEDIUM	.ok()?;
+crates/indexer/src/libraries/advisory.rs	201	MEDIUM	let body = resp.text().await.ok()?;
 crates/senseid/src/tasks/code_index/libraries.rs	44	MEDIUM	Err(e) => {
 crates/senseid/src/tasks/code_index/libraries.rs	59	MEDIUM	Err(e) => {
-crates/senseid/src/libraries/mod.rs	104	MEDIUM	Err(e) => {
-crates/senseid/src/libraries/registry.rs	262	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
-crates/senseid/src/libraries/registry.rs	263	MEDIUM	let resp = client.get(&url).header("User-Agent", "sensei-daemon").send().await.ok()?;
-crates/senseid/src/libraries/registry.rs	267	MEDIUM	let body = resp.text().await.ok()?;
+crates/indexer/src/libraries/mod.rs	104	MEDIUM	Err(e) => {
+crates/indexer/src/libraries/registry.rs	262	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
+crates/indexer/src/libraries/registry.rs	263	MEDIUM	let resp = client.get(&url).header("User-Agent", "sensei-daemon").send().await.ok()?;
+crates/indexer/src/libraries/registry.rs	267	MEDIUM	let body = resp.text().await.ok()?;
 crates/senseid/src/qlty.rs	36	MEDIUM	let out = cmd.args(args).current_dir(dir).output().ok()?;
 crates/senseid/src/tasks/activity_pruner.rs	101	MEDIUM	let days = parse_retention(pg.get_config("activity.retention_days").await.ok().flatten());
 crates/senseid/src/tasks/activity_pruner.rs	103	MEDIUM	parse_backstop(pg.get_config("activity.capture_backstop_days").await.ok().flatten(), days);
@@ -186,7 +186,7 @@ crates/senseid/src/tasks/index_audit.rs	354	MEDIUM	let all = pg.list_watch_roots
 crates/senseid/src/tasks/log_pruner.rs	43	MEDIUM	let days = parse_retention(pg.get_config("logs.retention_days").await.ok().flatten());
 crates/senseid/src/tool_discovery/mcp_discovery.rs	108	MEDIUM	let s = std::fs::read_to_string(path).ok()?;
 crates/senseid/src/tool_discovery/mcp_discovery.rs	109	MEDIUM	json5::from_str::<Value>(&s).ok()
-crates/senseid/src/adapters/metadata/frontmatter.rs	52	MEDIUM	let v: serde_json::Value = serde_yaml::from_str(&yaml).ok()?;
+crates/indexer/src/adapters/metadata/frontmatter.rs	52	MEDIUM	let v: serde_json::Value = serde_yaml::from_str(&yaml).ok()?;
 crates/senseid/src/tool_discovery.rs	221	MEDIUM	let repos = pg.get_workspace_repos(&pid).await.unwrap_or_default();
 crates/senseid/src/tool_discovery.rs	274	MEDIUM	let usage_prefixes = pg.usage_mcp_prefix_tools().await.unwrap_or_default();
 crates/senseid/src/tool_discovery.rs	317	MEDIUM	let _ = pg.set_mcp_server_connection_state(&id, "connected").await;
@@ -252,32 +252,32 @@ crates/mcp/src/main.rs	129	LOW	Err(_) => continue,
 crates/mcp/src/main.rs	344	LOW	let duration = data["total_duration_ms"].as_u64().unwrap_or(0);
 crates/mcp/src/main.rs	360	LOW	Ok(resp) => {
 crates/mcp/src/main.rs	521	LOW	Err(e) => {
-crates/senseid/src/adapters/config/json.rs	17	LOW	let Ok(val) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/config/toml_adapter.rs	21	LOW	let Ok(val) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/config/yaml.rs	22	LOW	let Ok(val) = serde_yaml::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/cargo.rs	37	LOW	let Ok(lock) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/manifest/cargo.rs	64	LOW	let Ok(cargo) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/manifest/cargo.rs	75	LOW	let Ok(cargo) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/manifest/cargo.rs	127	LOW	&& let Ok(toml_val) = content.parse::<toml::Value>()
-crates/senseid/src/adapters/manifest/composer.rs	21	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/composer.rs	54	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/composer.rs	72	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/dbd.rs	51	LOW	dbd_core::config::parse(content).ok()
-crates/senseid/src/adapters/manifest/dotnet.rs	130	LOW	let Ok(entries) = std::fs::read_dir(repo_root) else {
-crates/senseid/src/adapters/manifest/dotnet.rs	141	LOW	let Ok(content) = std::fs::read_to_string(&sln_path) else {
-crates/senseid/src/adapters/manifest/dotnet.rs	166	LOW	let pom = std::fs::read_to_string(&child).unwrap_or_default();
-crates/senseid/src/adapters/manifest/gradle.rs	110	LOW	let script = std::fs::read_to_string(&build).unwrap_or_default();
-crates/senseid/src/adapters/manifest/maven.rs	181	LOW	let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
-crates/senseid/src/adapters/manifest/npm.rs	51	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/npm.rs	73	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/npm.rs	148	LOW	&& let Ok(json) = serde_json::from_str::<serde_json::Value>(&content)
-crates/senseid/src/adapters/manifest/npm.rs	162	LOW	&& let Ok(yaml) = serde_yaml::from_str::<serde_json::Value>(&content)
-crates/senseid/src/adapters/manifest/npm.rs	186	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else { return Vec::new() };
-crates/senseid/src/adapters/manifest/npm.rs	528	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(&jsonc_to_json(content)) else {
-crates/senseid/src/adapters/manifest/npm.rs	554	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(content) else {
-crates/senseid/src/adapters/manifest/pyproject.rs	27	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/manifest/pyproject.rs	54	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
-crates/senseid/src/adapters/manifest/pyproject.rs	92	LOW	let Ok(pyp) = content.parse::<toml::Value>() else { return Vec::new() };
+crates/indexer/src/adapters/config/json.rs	17	LOW	let Ok(val) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/config/toml_adapter.rs	21	LOW	let Ok(val) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/config/yaml.rs	22	LOW	let Ok(val) = serde_yaml::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/cargo.rs	37	LOW	let Ok(lock) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/manifest/cargo.rs	64	LOW	let Ok(cargo) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/manifest/cargo.rs	75	LOW	let Ok(cargo) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/manifest/cargo.rs	127	LOW	&& let Ok(toml_val) = content.parse::<toml::Value>()
+crates/indexer/src/adapters/manifest/composer.rs	21	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/composer.rs	54	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/composer.rs	72	LOW	let Ok(json) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/dbd.rs	51	LOW	dbd_core::config::parse(content).ok()
+crates/indexer/src/adapters/manifest/dotnet.rs	130	LOW	let Ok(entries) = std::fs::read_dir(repo_root) else {
+crates/indexer/src/adapters/manifest/dotnet.rs	141	LOW	let Ok(content) = std::fs::read_to_string(&sln_path) else {
+crates/indexer/src/adapters/manifest/dotnet.rs	166	LOW	let pom = std::fs::read_to_string(&child).unwrap_or_default();
+crates/indexer/src/adapters/manifest/gradle.rs	110	LOW	let script = std::fs::read_to_string(&build).unwrap_or_default();
+crates/indexer/src/adapters/manifest/maven.rs	181	LOW	let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
+crates/indexer/src/adapters/manifest/npm.rs	51	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/npm.rs	73	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/npm.rs	148	LOW	&& let Ok(json) = serde_json::from_str::<serde_json::Value>(&content)
+crates/indexer/src/adapters/manifest/npm.rs	162	LOW	&& let Ok(yaml) = serde_yaml::from_str::<serde_json::Value>(&content)
+crates/indexer/src/adapters/manifest/npm.rs	186	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(content) else { return Vec::new() };
+crates/indexer/src/adapters/manifest/npm.rs	528	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(&jsonc_to_json(content)) else {
+crates/indexer/src/adapters/manifest/npm.rs	554	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(content) else {
+crates/indexer/src/adapters/manifest/pyproject.rs	27	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/manifest/pyproject.rs	54	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
+crates/indexer/src/adapters/manifest/pyproject.rs	92	LOW	let Ok(pyp) = content.parse::<toml::Value>() else { return Vec::new() };
 crates/senseid/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
 crates/senseid/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
 crates/senseid/src/api/handlers/auth.rs	1015	LOW	let email = usable.as_ref().ok().and_then(|v| v["email"].as_str().map(String::from));
@@ -343,59 +343,59 @@ crates/senseid/src/dojo_client/glyph_sync.rs	34	LOW	p.glyphs_set_at.as_deref().a
 crates/senseid/src/dojo_client/user_plane.rs	239	LOW	let text = r.text().await.unwrap_or_default();
 crates/senseid/src/git_identity.rs	61	LOW	Command::new("git").args(["config", "--global", "--get", "user.email"]).output().ok()?;
 crates/senseid/src/git_identity.rs	77	LOW	.ok()?;
-crates/senseid/src/indexer/index.rs	299	LOW	.ok()
-crates/senseid/src/indexer/lang/c/walk.rs	644	LOW	.ok()?;
-crates/senseid/src/indexer/lang/c/walk.rs	647	LOW	let callable = self.declare(scope, name, linkage, Reach::Item).ok()?;
-crates/senseid/src/indexer/lang/c/walk.rs	686	LOW	if let Ok(arm) = fqn::define(&Form::Member {
-crates/senseid/src/indexer/lang/c/walk.rs	783	LOW	let Ok(fqn) = self.push(
-crates/senseid/src/indexer/lang/c/walk.rs	933	LOW	&& let Ok(already) = self.declare(scope, name, linkage, Reach::Item)
-crates/senseid/src/indexer/lang/c/walk.rs	1037	LOW	let Ok(fqn) = self.declare(scope, bound_to, self.no_linkage(), Reach::Item) else {
-crates/senseid/src/indexer/lang/c/walk.rs	1099	LOW	let Ok(fqn) = self.push(
-crates/senseid/src/indexer/lang/csharp/walk.rs	477	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/csharp/walk.rs	607	LOW	let Ok(member) = self.declare(&inner, pname, Reach::Field) else { continue };
-crates/senseid/src/indexer/lang/csharp/walk.rs	690	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
-crates/senseid/src/indexer/lang/csharp/walk.rs	779	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/csharp/walk.rs	846	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
-crates/senseid/src/indexer/lang/csharp/walk.rs	893	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
-crates/senseid/src/indexer/lang/csharp/walk.rs	913	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/java/walk.rs	359	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
-crates/senseid/src/indexer/lang/java/walk.rs	375	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/java/walk.rs	543	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
-crates/senseid/src/indexer/lang/java/walk.rs	591	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/java/walk.rs	680	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
-crates/senseid/src/indexer/lang/javascript.rs	1550	LOW	&& let Ok(owner) = fqn::define(&Form::Item {
-crates/senseid/src/indexer/lang/javascript.rs	1576	LOW	Err(_) => scope.clone(),
-crates/senseid/src/indexer/lang/kotlin/walk.rs	339	LOW	let Ok(fqn) = self.declare(scope, &name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/kotlin/walk.rs	421	LOW	let Ok(member) = self.declare(&inner, pname, Reach::Field) else { continue };
-crates/senseid/src/indexer/lang/kotlin/walk.rs	478	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
-crates/senseid/src/indexer/lang/kotlin/walk.rs	520	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/kotlin/walk.rs	613	LOW	if let Ok(fqn) = self.declare(scope, name, Reach::Field) {
-crates/senseid/src/indexer/lang/kotlin/walk.rs	642	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/php/walk.rs	398	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/php/walk.rs	502	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/php/walk.rs	543	LOW	&& let Ok(prop) = self.declare(scope, pname, Reach::Field)
-crates/senseid/src/indexer/lang/php/walk.rs	592	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
-crates/senseid/src/indexer/lang/php/walk.rs	634	LOW	let Ok(fqn) = self.declare(scope, name, reach) else { continue };
-crates/senseid/src/indexer/lang/php/walk.rs	659	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
-crates/senseid/src/indexer/lang/python/walk.rs	341	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/python/walk.rs	387	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
-crates/senseid/src/indexer/lang/python/walk.rs	524	LOW	&& let Ok(fqn) = self.declare(scope, self.text(left), Reach::Field)
-crates/senseid/src/indexer/lang/rust/mod.rs	72	LOW	let Ok(from) = self.file_fqn(&facts.package, &facts.module, &facts.path) else {
-crates/senseid/src/indexer/lang/rust/walk.rs	1135	LOW	Err(_) => scope.clone(),
-crates/senseid/src/indexer/lang/rust/walk.rs	1739	LOW	if let Ok(owner) = fqn::define(&Form::Item {
-crates/senseid/src/indexer/lang/sql/facts.rs	295	LOW	let Ok(fqn) = self.identity(module, &object) else {
-crates/senseid/src/indexer/lib_indexer.rs	44	LOW	let Ok(content) = std::fs::read_to_string(repo.join(filename)) else {
-crates/senseid/src/indexer/lib_indexer.rs	959	LOW	&& let Ok(full) = fetch_lib_url_with_timeout(&full_url, 15).await
-crates/senseid/src/indexer/llms_indexer.rs	43	LOW	for entry in WalkDir::new(dir).max_depth(3).into_iter().filter_map(|e| e.ok()) {
-crates/senseid/src/indexer/llms_indexer.rs	67	LOW	for entry in WalkDir::new(repo).max_depth(6).into_iter().filter_map(|e| e.ok()) {
+crates/indexer/src/index.rs	299	LOW	.ok()
+crates/indexer/src/lang/c/walk.rs	644	LOW	.ok()?;
+crates/indexer/src/lang/c/walk.rs	647	LOW	let callable = self.declare(scope, name, linkage, Reach::Item).ok()?;
+crates/indexer/src/lang/c/walk.rs	686	LOW	if let Ok(arm) = fqn::define(&Form::Member {
+crates/indexer/src/lang/c/walk.rs	783	LOW	let Ok(fqn) = self.push(
+crates/indexer/src/lang/c/walk.rs	933	LOW	&& let Ok(already) = self.declare(scope, name, linkage, Reach::Item)
+crates/indexer/src/lang/c/walk.rs	1037	LOW	let Ok(fqn) = self.declare(scope, bound_to, self.no_linkage(), Reach::Item) else {
+crates/indexer/src/lang/c/walk.rs	1099	LOW	let Ok(fqn) = self.push(
+crates/indexer/src/lang/csharp/walk.rs	477	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/csharp/walk.rs	607	LOW	let Ok(member) = self.declare(&inner, pname, Reach::Field) else { continue };
+crates/indexer/src/lang/csharp/walk.rs	690	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
+crates/indexer/src/lang/csharp/walk.rs	779	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/csharp/walk.rs	846	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
+crates/indexer/src/lang/csharp/walk.rs	893	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
+crates/indexer/src/lang/csharp/walk.rs	913	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/java/walk.rs	359	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
+crates/indexer/src/lang/java/walk.rs	375	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/java/walk.rs	543	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
+crates/indexer/src/lang/java/walk.rs	591	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/java/walk.rs	680	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
+crates/indexer/src/lang/javascript.rs	1550	LOW	&& let Ok(owner) = fqn::define(&Form::Item {
+crates/indexer/src/lang/javascript.rs	1576	LOW	Err(_) => scope.clone(),
+crates/indexer/src/lang/kotlin/walk.rs	339	LOW	let Ok(fqn) = self.declare(scope, &name, Reach::Item) else { return };
+crates/indexer/src/lang/kotlin/walk.rs	421	LOW	let Ok(member) = self.declare(&inner, pname, Reach::Field) else { continue };
+crates/indexer/src/lang/kotlin/walk.rs	478	LOW	let Ok(arm) = fqn::define(&Form::MemberVariant {
+crates/indexer/src/lang/kotlin/walk.rs	520	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/kotlin/walk.rs	613	LOW	if let Ok(fqn) = self.declare(scope, name, Reach::Field) {
+crates/indexer/src/lang/kotlin/walk.rs	642	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/php/walk.rs	398	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/php/walk.rs	502	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/php/walk.rs	543	LOW	&& let Ok(prop) = self.declare(scope, pname, Reach::Field)
+crates/indexer/src/lang/php/walk.rs	592	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { continue };
+crates/indexer/src/lang/php/walk.rs	634	LOW	let Ok(fqn) = self.declare(scope, name, reach) else { continue };
+crates/indexer/src/lang/php/walk.rs	659	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Field) else { return };
+crates/indexer/src/lang/python/walk.rs	341	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/python/walk.rs	387	LOW	let Ok(fqn) = self.declare(scope, name, Reach::Item) else { return };
+crates/indexer/src/lang/python/walk.rs	524	LOW	&& let Ok(fqn) = self.declare(scope, self.text(left), Reach::Field)
+crates/indexer/src/lang/rust/mod.rs	72	LOW	let Ok(from) = self.file_fqn(&facts.package, &facts.module, &facts.path) else {
+crates/indexer/src/lang/rust/walk.rs	1135	LOW	Err(_) => scope.clone(),
+crates/indexer/src/lang/rust/walk.rs	1739	LOW	if let Ok(owner) = fqn::define(&Form::Item {
+crates/indexer/src/lang/sql/facts.rs	295	LOW	let Ok(fqn) = self.identity(module, &object) else {
+crates/indexer/src/lib_indexer.rs	44	LOW	let Ok(content) = std::fs::read_to_string(repo.join(filename)) else {
+crates/indexer/src/lib_indexer.rs	959	LOW	&& let Ok(full) = fetch_lib_url_with_timeout(&full_url, 15).await
+crates/indexer/src/llms_indexer.rs	43	LOW	for entry in WalkDir::new(dir).max_depth(3).into_iter().filter_map(|e| e.ok()) {
+crates/indexer/src/llms_indexer.rs	67	LOW	for entry in WalkDir::new(repo).max_depth(6).into_iter().filter_map(|e| e.ok()) {
 crates/senseid/src/tasks/code_index/pipeline.rs	280	LOW	if let Ok(text) = std::fs::read_to_string(root.join(".gitmodules")) {
-crates/senseid/src/indexer/scan_repo.rs	373	LOW	let Ok(entry) = entry else {
+crates/indexer/src/scan_repo.rs	373	LOW	let Ok(entry) = entry else {
 crates/senseid/src/installer/install.rs	137	LOW	if let Ok(entries) = fs::read_dir(&live_dir) {
 crates/senseid/src/installer/install.rs	155	LOW	if let Ok(entries) = fs::read_dir(&disabled_dir) {
-crates/senseid/src/libraries/dependencies.rs	132	LOW	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
-crates/senseid/src/libraries/dependencies.rs	133	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-crates/senseid/src/libraries/mod.rs	76	LOW	let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-crates/senseid/src/libraries/registry.rs	182	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
+crates/indexer/src/libraries/dependencies.rs	132	LOW	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
+crates/indexer/src/libraries/dependencies.rs	133	LOW	let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+crates/indexer/src/libraries/mod.rs	76	LOW	let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+crates/indexer/src/libraries/registry.rs	182	LOW	let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
 crates/senseid/src/tasks/analyzer_scheduler.rs	170	LOW	Err(e) => {
 crates/senseid/src/tasks/analyzer_scheduler.rs	185	LOW	Err(e) => {
 crates/senseid/src/tasks/capture_drain.rs	77	LOW	session_id: payload["session_id"].as_str().unwrap_or(""),
@@ -430,7 +430,7 @@ crates/senseid/src/tasks/index_audit.rs	191	LOW	let indexed = pg.list_indexed_fi
 crates/senseid/src/tasks/library_update_scheduler.rs	168	LOW	let ttl = parse_ttl(pg.get_config("library.check_ttl_secs").await.ok().flatten());
 crates/senseid/src/tasks/metrics_scheduler.rs	191	LOW	Err(e) => {
 crates/senseid/src/tasks/metrics_scheduler.rs	241	LOW	Err(e) => {
-crates/senseid/src/adapters/metadata/frontmatter.rs	203	LOW	let content = std::fs::read_to_string(find_readme(repo_path)?).ok()?;
+crates/indexer/src/adapters/metadata/frontmatter.rs	203	LOW	let content = std::fs::read_to_string(find_readme(repo_path)?).ok()?;
 crates/senseid/src/tasks/reconcile_scheduler.rs	213	LOW	let stall_ms = parse_stall_secs(pg.get_config(WATCHER_STALL_KEY).await.ok().flatten()) * 1000;
 crates/senseid/src/tool_discovery.rs	160	LOW	for entry in walkdir::WalkDir::new(&cache).max_depth(6).into_iter().filter_map(|e| e.ok()) {
 crates/senseid/src/tool_discovery.rs	252	LOW	let _ = pg.prune_stale_mcp_servers(scan_start).await;

@@ -181,6 +181,15 @@ every daemon change. As a crate it is not rebuilt when the rest of the daemon ch
 compiling the daemon. An edit inside it still rebuilds `senseid` above it. The cost is moving the five store files
 into the worker layer, so that each worker reads, calls the crate, and writes.
 
+**Progress (2026-12-02).** `crates/model` (`sensei-model`) holds the model and the pure helpers the indexer reads
+source with (`languages`, `classifiers`, `fsutil`, `ir`, `types`, `net::addr`). `crates/indexer` (`sensei-indexer`)
+holds `indexer`, `adapters`, `libraries`, the TypeScript driver and the vendored Kotlin and Swift grammars. The store
+code moved to the worker as planned (`tasks::code_index`: `persist`, `reconcile`, `pipeline`, `workspace`, `community`,
+`ef_core`, and the libraries' writes); `ef_core` and `community` moved whole, because `ef_core`'s derivation reads
+`persist`'s row types and both are passes over the stored graph. What the indexer itself used stayed in it: `TellFile`
+(filled from the store by `pipeline::shared_world`) and the manifest climb (`placement_on_disk`). Module cycles: 2 → 1
+(`tasks`/`watcher`). `transcript` is next.
+
 **Separate repositories, later.** A pure indexer core (and a pure assistant core) can live in its own repository, as
 the gateway does. Move it only once its interface stops changing weekly. Until then, the ratchets and most indexer fixes
 touch both sides, and two repositories would turn each fix into two pull requests and a version bump.

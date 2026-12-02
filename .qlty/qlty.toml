@@ -17,7 +17,7 @@ exclude_patterns = [
   # Mockups are prototype JSX we don't control the quality of (design source of truth).
   "docs/mockups/**",
   # Vendored tree-sitter parsers (generated scanner.c/parser.c/parser.h) — not our code.
-  "crates/senseid/grammars/**",
+  "crates/indexer/grammars/**",
   "*_min.*",
   "*-min.*",
   "*.min.*",
