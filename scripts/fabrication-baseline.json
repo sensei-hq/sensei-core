@@ -100,7 +100,7 @@
   "crates/mcp/src/lib.rs": 1,
   "crates/model/src/model/dojo/gate.rs": 1,
   "crates/indexer/src/adapters/metadata/frontmatter.rs": 1,
-  "crates/senseid/src/api/gateway_config_loader.rs": 2,
+  "crates/senseid/src/gateway_setup/config_loader.rs": 2,
   "crates/senseid/src/api/handlers/workspace.rs": 2,
   "crates/senseid/src/assistants/helpers.rs": 2,
   "crates/store/src/pg_store/mod.rs": 1,

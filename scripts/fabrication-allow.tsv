@@ -79,7 +79,7 @@ crates/indexer/src/adapters/manifest/npm.rs	R5	.and_then(|c| serde_json::from_st
 crates/indexer/src/adapters/manifest/pyproject.rs	R5	.ok()	PARSE-DEFAULT	.ok() — workspace probe on bad toml → false	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/analysis/narration_cache.rs	R5	let v: serde_json::Value = serde_json::from_str(&content[start..=end]).ok()?;	PARSE-DEFAULT	.ok() — LLM output parse → None	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/analysis/workspace_icon.rs	R2	let bytes = std::fs::read(&path).ok()?;	GENUINE-EMPTY	.ok() — icon file unreadable → no icon	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/api/gateway_init.rs	R1	.unwrap_or(false)	GENUINE-EMPTY	.unwrap_or( — probe failure = not reachable	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/gateway_setup/init.rs	R1	.unwrap_or(false)	GENUINE-EMPTY	.unwrap_or( — probe failure = not reachable	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/api/handlers/auth.rs	R1	let body = r.text().await.unwrap_or_default();	NOT-A-DEFAULT	.unwrap_or_default() — error already surfaced; detail best-effort	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/api/handlers/knowledge.rs	R3	Err(_) => {	NOT-A-DEFAULT	Err(_) => — gateway failure -> 503	audit 2026-11-03 App. C	2026-11-03
 crates/model/src/model/collective/generalise.rs	R5	let v: serde_json::Value = serde_json::from_str(&content[start..=end]).ok()?;	PARSE-DEFAULT	.ok() — LLM text parse -> 503 upstream	audit 2026-11-03 App. C	2026-11-03

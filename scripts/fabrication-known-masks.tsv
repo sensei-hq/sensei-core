@@ -99,8 +99,8 @@ crates/cli/src/tracker.rs	611	MEDIUM	let list = tasks.as_array().map(Vec::as_sli
 crates/mcp/src/lib.rs	301	MEDIUM	let outcomes: Value = serde_json::from_str(args["outcomes"].as_str().unwrap_or("[]"))
 crates/mcp/src/lib.rs	302	MEDIUM	.unwrap_or_else(|_| json!([]));
 crates/mcp/src/lib.rs	1199	MEDIUM	let id = p["id"].as_str().unwrap_or_default().to_string();
-crates/senseid/src/api/gateway_config_loader.rs	267	MEDIUM	default_headers: serde_json::from_str(&headers).unwrap_or(serde_json::Value::Null),
-crates/senseid/src/api/gateway_config_loader.rs	268	MEDIUM	config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
+crates/senseid/src/gateway_setup/config_loader.rs	267	MEDIUM	default_headers: serde_json::from_str(&headers).unwrap_or(serde_json::Value::Null),
+crates/senseid/src/gateway_setup/config_loader.rs	268	MEDIUM	config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
 crates/senseid/src/api/handlers/identity.rs	50	MEDIUM	Err(e) => {
 crates/senseid/src/api/handlers/libraries.rs	283	MEDIUM	&& let Ok(content) = std::fs::read_to_string(&pkg_json)
 crates/senseid/src/api/handlers/libraries.rs	284	MEDIUM	&& let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&content)
