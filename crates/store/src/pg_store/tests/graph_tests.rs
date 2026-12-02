@@ -2094,10 +2094,10 @@ async fn node_return_type_survives_the_stub_then_definition_merge() {
 
     // 3. The return type is stamped, VERBATIM — the module path is what says
     //    which `PgStore` is meant, so normalising here would throw it away.
-    s.set_node_return_type(&stub, "&crate::pg_store::PgStore").await.unwrap();
+    s.set_node_return_type(&stub, "&crate::db::pg_store::PgStore").await.unwrap();
     assert_eq!(
         s.node_return_type(&stub).await.unwrap().as_deref(),
-        Some("&crate::pg_store::PgStore"),
+        Some("&crate::db::pg_store::PgStore"),
         "the return type round-trips verbatim"
     );
 
@@ -2115,7 +2115,7 @@ async fn node_return_type_survives_the_stub_then_definition_merge() {
     assert_eq!(marker.as_deref(), Some("pre-existing"), "the merge must not drop other props");
     assert_eq!(
         s.node_return_type(&node).await.unwrap().as_deref(),
-        Some("&crate::pg_store::PgStore"),
+        Some("&crate::db::pg_store::PgStore"),
         "the definition merge must not clobber the return type"
     );
 
@@ -2123,7 +2123,7 @@ async fn node_return_type_survives_the_stub_then_definition_merge() {
     s.seed_node_by_fqn(&fid, fqn, "method", "pg", Some("rust"), None).await.unwrap();
     assert_eq!(
         s.node_return_type(&node).await.unwrap().as_deref(),
-        Some("&crate::pg_store::PgStore"),
+        Some("&crate::db::pg_store::PgStore"),
         "a reference must not clear the definition's return type"
     );
 
@@ -2158,7 +2158,7 @@ async fn set_node_return_type_clears_the_key_when_the_function_returns_nothing()
 
     let node = s.seed_node_by_fqn(&fid, fqn, "method", "reset", Some("rust"), None).await.unwrap();
     s.set_node_props(&node, &serde_json::json!({"marker": "pre-existing"})).await.unwrap();
-    s.set_node_return_type(&node, "&crate::pg_store::PgStore").await.unwrap();
+    s.set_node_return_type(&node, "&crate::db::pg_store::PgStore").await.unwrap();
 
     for gone in ["()", "", "   "] {
         s.set_node_return_type(&node, gone).await.unwrap();

@@ -107,7 +107,7 @@ async fn a_receiver_hint_resolves_through_the_hinted_methods_return_type() {
         "before the return type is known the hop MISSES — a hint is not a licence to guess"
     );
 
-    s.set_node_return_type(&pg, "&crate::pg_store::PgStore").await.unwrap();
+    s.set_node_return_type(&pg, "&crate::db::pg_store::PgStore").await.unwrap();
 
     assert_eq!(
         resolve_one(
@@ -118,7 +118,7 @@ async fn a_receiver_hint_resolves_through_the_hinted_methods_return_type() {
         )
         .await,
         Some(count),
-        "the chain closes: pg → &crate::pg_store::PgStore → PgStore → count_edges"
+        "the chain closes: pg → &crate::db::pg_store::PgStore → PgStore → count_edges"
     );
 }
 
@@ -363,11 +363,11 @@ async fn a_module_qualified_return_type_picks_its_own_type_out_of_two() {
     assert_ne!(shadow_count, count, "the fixture must really hold TWO count_edges");
     let hint = || ReceiverHint::ReturnOf("rust·recv·executor·TaskContext·pg·item".into());
 
-    s.set_node_return_type(&pg, "&crate::pg_store::PgStore").await.unwrap();
+    s.set_node_return_type(&pg, "&crate::db::pg_store::PgStore").await.unwrap();
     assert_eq!(
         resolve_one(&s, &fid, hint(), "count_edges").await,
         Some(count),
-        "`crate::pg_store::PgStore` names one of the two exactly"
+        "`crate::db::pg_store::PgStore` names one of the two exactly"
     );
 
     s.set_node_return_type(&pg, "crate::shadow::PgStore").await.unwrap();
