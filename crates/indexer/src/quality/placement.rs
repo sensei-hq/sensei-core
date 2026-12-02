@@ -28,12 +28,13 @@ use sensei_model::model::code_graph::facts::{RefKind, Resolution};
 const FLOOR: f64 = 0.90;
 
 /// What the walk and ladder place with NO compile may not fall below this
-/// share (#588). Qualitative, not measured: before the ungag every one of
-/// these cells read 0% (all `engine_not_run`), so anything above noise
-/// proves the ladder climbs unaided. Tightened to measured-minus-margin
-/// once the ungag lands; per-cell parity with the floor is the later slice
-/// that closes the receiver/ambiguity gap.
-const PARSER_FLOOR: f64 = 0.05;
+/// share (#588). Ratcheted at measured-minus-margin: the ungag landed at
+/// 47.47% over this repository (179,982 of 379,162), and 45% keeps
+/// corpus-mix drift from failing the run while any real regression —
+/// a reintroduced gag reads 0% — fails loudly. Raised toward per-cell
+/// parity with the floor by the later slices that close the
+/// receiver/ambiguity gap.
+const PARSER_FLOOR: f64 = 0.45;
 
 #[derive(Default)]
 struct Cell {
