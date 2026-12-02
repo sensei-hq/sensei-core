@@ -20,6 +20,7 @@
   "crates/senseid/src/dojo_client/user_plane.rs": 1,
   "crates/senseid/src/indexer/community.rs": 1,
   "crates/senseid/src/indexer/index.rs": 1,
+  "crates/senseid/src/indexer/workspace.rs": 2,
   "crates/senseid/src/model/transcript/claude.rs": 1,
   "crates/senseid/src/model/transcript/copilot_cli.rs": 1,
   "crates/senseid/src/model/transcript/cursor.rs": 1,
@@ -32,7 +33,6 @@
   "crates/senseid/src/tasks/handlers/model_insight.rs": 1,
   "crates/senseid/src/tasks/handlers/process.rs": 6,
   "crates/senseid/src/tasks/handlers/publish_run.rs": 3,
-  "crates/senseid/src/tasks/handlers/repo_scan.rs": 2,
   "crates/senseid/src/tasks/handlers/session_process.rs": 1,
   "crates/senseid/src/tasks/handlers/warm_narration_cache.rs": 1,
   "crates/senseid/src/tasks/library_update_scheduler.rs": 2,
@@ -41,6 +41,7 @@
  },
  "R2": {
   "crates/bootstrap/src/hardware.rs": 2,
+  "crates/senseid/src/adapters/metadata/frontmatter.rs": 1,
   "crates/senseid/src/api/handlers/workspace_detail.rs": 2,
   "crates/senseid/src/git_identity.rs": 2,
   "crates/senseid/src/indexer/pipeline.rs": 2,
@@ -50,7 +51,6 @@
   "crates/senseid/src/model/transcript/vscode.rs": 2,
   "crates/senseid/src/model/transcript/zed.rs": 2,
   "crates/senseid/src/qlty.rs": 1,
-  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1,
   "crates/senseid/src/tool_discovery/mcp_discovery.rs": 1
  },
  "R3": {
@@ -97,6 +97,7 @@
  "R5": {
   "crates/bootstrap/src/config.rs": 2,
   "crates/mcp/src/lib.rs": 1,
+  "crates/senseid/src/adapters/metadata/frontmatter.rs": 1,
   "crates/senseid/src/api/gateway_config_loader.rs": 2,
   "crates/senseid/src/api/handlers/workspace.rs": 2,
   "crates/senseid/src/assistants/helpers.rs": 2,
@@ -104,7 +105,6 @@
   "crates/senseid/src/indexer/doc_indexer.rs": 1,
   "crates/senseid/src/model/dojo/gate.rs": 1,
   "crates/senseid/src/tasks/handlers/generate.rs": 1,
-  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1,
   "crates/senseid/src/tool_discovery/mcp_discovery.rs": 1,
   "crates/transcript-formats/src/paths.rs": 1
  },

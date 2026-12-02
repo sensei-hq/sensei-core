@@ -169,8 +169,8 @@ crates/senseid/src/tasks/library_update_scheduler.rs	R1	let applied = pg.get_lib
 crates/senseid/src/tasks/library_update_scheduler.rs	R1	let cached = pg.get_library_latest_cache(lib_id).await.ok().flatten();	NOT-A-DEFAULT	.ok() — fail-safe refetch	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/library_update_scheduler.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/adapters/external_links.rs	R6	let Ok(content) = std::fs::read_to_string(&path) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/processors/metadata/icons.rs	R2	let entries = std::fs::read_dir(&scan_dir).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/tasks/processors/metadata/summary.rs	R6	let Ok(content) = std::fs::read_to_string(repo_path.join(filename)) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/adapters/metadata/icons.rs	R2	let entries = std::fs::read_dir(&scan_dir).ok()?;	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/adapters/metadata/summary.rs	R6	let Ok(content) = std::fs::read_to_string(repo_path.join(filename)) else { continue };	NOT-A-DEFAULT	let Ok( — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/progress_emitter.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/reconcile_scheduler.rs	R3	Err(_) => {	NOT-A-DEFAULT	Err(_) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/tasks/reconcile_scheduler.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
