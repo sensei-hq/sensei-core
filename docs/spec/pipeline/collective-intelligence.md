@@ -2,7 +2,7 @@
 
 **Owner files:**
 - Federation transport: `crates/hive-mind/` + `crates/hive-protocol/`
-- Anonymisation: `crates/senseid/src/collective/anonymize.rs`
+- Anonymisation: `crates/senseid/src/model/collective/anonymize.rs`
 - Community promotion: `crates/senseid/src/collective/promote.rs`
 - Inbox: `crates/senseid/src/collective/inbox.rs`
 
