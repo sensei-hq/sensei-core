@@ -72,7 +72,7 @@
   "crates/senseid/src/db/pg_store/graph.rs": 1,
   "crates/senseid/src/db/pg_store/patterns.rs": 2,
   "crates/senseid/src/indexer/lib_indexer.rs": 1,
-  "crates/senseid/src/libraries/mod.rs": 3,
+  "crates/senseid/src/libraries/mod.rs": 1,
   "crates/senseid/src/tasks/analyzer_scheduler.rs": 1,
   "crates/senseid/src/tasks/contribute_scheduler.rs": 1,
   "crates/senseid/src/tasks/dojo_sync.rs": 2,
@@ -82,7 +82,8 @@
   "crates/senseid/src/tasks/handlers/scan.rs": 4,
   "crates/senseid/src/tasks/metrics_scheduler.rs": 2,
   "crates/senseid/src/transcript/mod.rs": 2,
-  "crates/senseid/src/indexer/placement_on_disk.rs": 1
+  "crates/senseid/src/indexer/placement_on_disk.rs": 1,
+  "crates/senseid/src/tasks/code_index/libraries.rs": 2
  },
  "R4": {
   "crates/model/src/model/transcript/copilot_cli.rs": 2,

@@ -142,9 +142,9 @@ crates/senseid/src/indexer/placement_on_disk.rs	67	MEDIUM	let Ok(text) = std::fs
 crates/senseid/src/libraries/advisory.rs	189	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
 crates/senseid/src/libraries/advisory.rs	197	MEDIUM	.ok()?;
 crates/senseid/src/libraries/advisory.rs	201	MEDIUM	let body = resp.text().await.ok()?;
-crates/senseid/src/libraries/mod.rs	130	MEDIUM	Err(e) => {
-crates/senseid/src/libraries/mod.rs	145	MEDIUM	Err(e) => {
-crates/senseid/src/libraries/mod.rs	173	MEDIUM	Err(e) => {
+crates/senseid/src/tasks/code_index/libraries.rs	44	MEDIUM	Err(e) => {
+crates/senseid/src/tasks/code_index/libraries.rs	59	MEDIUM	Err(e) => {
+crates/senseid/src/libraries/mod.rs	104	MEDIUM	Err(e) => {
 crates/senseid/src/libraries/registry.rs	262	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
 crates/senseid/src/libraries/registry.rs	263	MEDIUM	let resp = client.get(&url).header("User-Agent", "sensei-daemon").send().await.ok()?;
 crates/senseid/src/libraries/registry.rs	267	MEDIUM	let body = resp.text().await.ok()?;
