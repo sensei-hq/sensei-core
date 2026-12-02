@@ -322,7 +322,9 @@ impl Targets for EngineTargets<'_> {
 
 /// The compiler step for one file of a language that HAS an engine: every call
 /// placed through it — or, when the task layer compiled nothing for this file's
-/// project, every call [`Reason::EngineNotRun`].
+/// project, the walk's references untouched, so the ladder climbs what the
+/// source alone proves (#588). A compile that lands later still refines them;
+/// until then the parser places what it can instead of nothing at all.
 pub fn place_with(
     engine: &dyn CompilerEngine,
     compiled: Option<&Compiled<'_>>,
@@ -335,14 +337,15 @@ pub fn place_with(
             let targets = EngineTargets { engine, index: c.index, declarations: c.declarations };
             place_references(references, Some(&answers), &targets)
         }
-        None => unplaced(references, Reason::EngineNotRun),
+        None => references,
     }
 }
 
 /// Every reference left unplaced for `reason`: the compiler step's answer when
-/// there is no compile to place with — it did not run (`engine_not_run`), or
-/// the file was parsed ahead of it (`placement_pending`). The walk never
-/// places a compiled language's call in its stead.
+/// the file was parsed ahead of its compile (`placement_pending`) — a
+/// placement pass follows the compile, so the ladder stands down until it
+/// lands. A file with NO compile coming takes the other arm of `place_with`,
+/// where the walk's references reach the ladder unstamped.
 pub fn unplaced(references: Vec<Reference>, reason: Reason) -> Vec<Reference> {
     struct Missing(Reason);
     impl Targets for Missing {

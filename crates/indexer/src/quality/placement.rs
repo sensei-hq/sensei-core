@@ -176,9 +176,8 @@ async fn placement_never_falls_below_the_floor() {
         let Indexed::Read(pfacts) = uncompiled.indexed else { continue };
         for reference in &pfacts.references {
             let Some(kind) = edge_kind_of(reference.kind) else { continue };
-            let cell = pcells
-                .entry((language_of(rel), placement.package.clone(), kind))
-                .or_default();
+            let cell =
+                pcells.entry((language_of(rel), placement.package.clone(), kind)).or_default();
             match &reference.target {
                 Resolution::Resolved { .. } => cell.placed += 1,
                 Resolution::Unresolved { reason, .. } => {
