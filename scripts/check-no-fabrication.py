@@ -878,7 +878,7 @@ def self_test() -> int:
     parts = len(res.counted) + len(res.allowed) + len(scan.test_hits)
     check(raw == parts, f"conservation: raw {raw} != counted {len(res.counted)} + allowed "
                         f"{len(res.allowed)} + test {len(scan.test_hits)}")
-    check(len(scan.test_hits) == 8, f"expected 8 test-exempt hits, got {len(scan.test_hits)}")
+    check(len(scan.test_hits) == 9, f"expected 9 test-exempt hits, got {len(scan.test_hits)}")
 
     # The ratchet.
     base = {"R1": {"a.rs": 2}, "S1": {"v.ddl": 1}}

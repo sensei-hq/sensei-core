@@ -29,7 +29,14 @@ import re
 TEST_FILE_SUFFIXES = ("/tests.rs", "_tests.rs", "/test_support.rs", "/test_db.rs")
 TEST_DIR_PARTS = ("/tests/",)
 
-_CFG_TEST = re.compile(r"^[ \t]*#\[cfg\(test\)\]", re.M)
+# `#[cfg(test)]`, and `#[cfg(any(test, feature = "test-support"))]`: the gate on
+# a crate's test helpers that another crate's tests use. `test-support` is a
+# feature only a dev-dependency turns on, so what it gates is test code too.
+# Any other feature gates production code. Matched on the SOURCE, because the
+# mask blanks the feature name; the mask then confirms it is a real attribute.
+_CFG_TEST = re.compile(
+    r'^[ \t]*#\[cfg\((?:test|any\(\s*test\s*,\s*feature\s*=\s*"test-support"\s*\))\)\]', re.M
+)
 _MOD_DECL = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
 _SKIPPABLE = re.compile(r"^\s*(?:$|//|#\[)")
 
@@ -125,7 +132,8 @@ def _line_starts(text: str) -> list[int]:
 
 def _declared_module(lines: list[str], i: int) -> str | None:
     """The `x` of a `mod x;` gated by the `#[cfg(test)]` on line index `i`."""
-    rest = lines[i].split("#[cfg(test)]", 1)[-1]
+    m = _CFG_TEST.match(lines[i])
+    rest = lines[i][m.end():] if m else ""
     for nxt in [rest] + lines[i + 1:]:
         m = _MOD_DECL.match(nxt)
         if m:
@@ -151,12 +159,20 @@ def _item_end(mask: str, start: int) -> int:
     return len(mask)
 
 
-def cfg_test_ranges(mask: str) -> list[tuple[int, int]]:
-    """Inclusive (first, last) line numbers of every `#[cfg(test)]` item in a lexed file."""
+def cfg_test_ranges(mask: str, source: str | None = None) -> list[tuple[int, int]]:
+    """Inclusive (first, last) line numbers of every test-gated item in a lexed file.
+
+    `source` is the file's text (the mask with its strings and comments intact);
+    without it only `#[cfg(test)]` is seen, since the mask blanks a feature name.
+    """
+    source = mask if source is None else source
     starts = _line_starts(mask)
-    lines = mask.split("\n")
+    lines = source.split("\n")
     out = []
-    for m in _CFG_TEST.finditer(mask):
+    for m in _CFG_TEST.finditer(source):
+        # An attribute in the mask, not one spelled inside a string or comment.
+        if not mask[m.start():m.end()].lstrip().startswith("#[cfg("):
+            continue
         first = bisect.bisect_right(starts, m.start())
         if _declared_module(lines, first - 1):
             continue
@@ -219,7 +235,8 @@ class TestCode:
         if self.is_test_file(path):
             return True
         if path not in self._ranges:
+            source = path.read_text(errors="replace")
             if mask is None:
-                mask = lex_rust(path.read_text(errors="replace"))[1]
-            self._ranges[path] = cfg_test_ranges(mask)
+                mask = lex_rust(source)[1]
+            self._ranges[path] = cfg_test_ranges(mask, source)
         return any(a <= lineno <= b for a, b in self._ranges[path])
