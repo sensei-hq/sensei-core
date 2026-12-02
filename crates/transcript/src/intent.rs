@@ -1,5 +1,5 @@
 //! What a developer's message to an agent was: its class, and where the
-//! label came from. Classifying is [`crate::tasks::handlers::prompt_classify`].
+//! label came from. Classifying is the daemon's `tasks::handlers::prompt_classify`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptClass {

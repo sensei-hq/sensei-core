@@ -470,7 +470,7 @@ mod tests {
 
     fn fixture_text() -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../senseid/tests/fixtures/transcripts/muse/session-basic.jsonl");
+            .join("tests/fixtures/transcripts/muse/session-basic.jsonl");
         std::fs::read_to_string(&p).unwrap()
     }
 

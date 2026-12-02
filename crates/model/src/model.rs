@@ -15,4 +15,3 @@ pub mod sdlc;
 pub mod task;
 pub mod tool_signals;
 pub mod tracker;
-pub mod transcript;

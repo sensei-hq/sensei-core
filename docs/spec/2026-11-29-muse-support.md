@@ -91,7 +91,7 @@ dispatch (no agents slot). `sensei init` project scope writes
 
 ## Layer D — transcript adapter (slice 4, #348)
 
-New `crates/model/src/model/transcript/muse.rs` on the `TranscriptAdapter`
+New `crates/transcript/src/muse.rs` on the `TranscriptAdapter`
 seam, behind `transcripts.consent.muse` (`SOURCES` += `("muse",
 "Muse")`; the adapters↔SOURCES count test pins registration):
 

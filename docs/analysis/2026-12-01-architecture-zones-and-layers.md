@@ -188,7 +188,8 @@ code moved to the worker as planned (`tasks::code_index`: `persist`, `reconcile`
 `ef_core`, and the libraries' writes); `ef_core` and `community` moved whole, because `ef_core`'s derivation reads
 `persist`'s row types and both are passes over the stored graph. What the indexer itself used stayed in it: `TellFile`
 (filled from the store by `pipeline::shared_world`) and the manifest climb (`placement_on_disk`). Module cycles: 2 → 1
-(`tasks`/`watcher`). `transcript` is next.
+(`tasks`/`watcher`). `crates/transcript` (`sensei-transcript`) holds the assistant transcript parsers and their
+fixtures, out of the model; the daemon's `transcript` module keeps the ingest that writes their output.
 
 **Separate repositories, later.** A pure indexer core (and a pure assistant core) can live in its own repository, as
 the gateway does. Move it only once its interface stops changing weekly. Until then, the ratchets and most indexer fixes

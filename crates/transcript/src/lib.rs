@@ -1,7 +1,7 @@
-//! Transcript's pure half: the turn, message and session types, the shared
-//! parsing helpers, each assistant's transcript parser, and where each
-//! assistant keeps its transcripts. Ingesting them into the store is
-//! [`crate::transcript`].
+//! The sensei transcript parsers: the turn, message and session types, the
+//! shared parsing helpers, each assistant's transcript parser, and where each
+//! assistant keeps its transcripts. Reads an assistant's files and returns
+//! data; ingesting it into the store is the daemon's `transcript` module.
 
 pub mod claude;
 pub mod copilot_cli;
@@ -238,7 +238,7 @@ pub struct TranscriptTurn {
     pub facts: TurnFacts,
     /// The stored intent label (#447): read from the database, never set by an adapter —
     /// the classifier writes it after ingest. `None` until labelled.
-    pub intent: Option<crate::model::transcript::intent::TurnIntent>,
+    pub intent: Option<crate::intent::TurnIntent>,
 }
 
 impl Default for TranscriptTurn {
@@ -479,7 +479,7 @@ pub fn transcript_test_root() -> Option<PathBuf> {
 /// real home otherwise. Every adapter root below joins onto this, so test
 /// mode redirects ALL sources with one switch.
 pub fn transcript_home() -> PathBuf {
-    transcript_test_root().unwrap_or_else(crate::paths::home)
+    transcript_test_root().unwrap_or_else(sensei_model::paths::home)
 }
 
 pub fn claude_root() -> PathBuf {
@@ -505,11 +505,13 @@ pub fn vscode_user_root(variant: &str) -> Option<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
-        Some(crate::paths::home().join(format!("Library/Application Support/{variant}/User")))
+        Some(
+            sensei_model::paths::home().join(format!("Library/Application Support/{variant}/User")),
+        )
     }
     #[cfg(target_os = "linux")]
     {
-        Some(crate::paths::home().join(format!(".config/{variant}/User")))
+        Some(sensei_model::paths::home().join(format!(".config/{variant}/User")))
     }
     #[cfg(target_os = "windows")]
     {
@@ -525,7 +527,7 @@ pub fn copilot_home() -> PathBuf {
     }
     std::env::var("COPILOT_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| crate::paths::home().join(".copilot"))
+        .unwrap_or_else(|_| sensei_model::paths::home().join(".copilot"))
 }
 
 /// Muse session logs: `$XDG_DATA_HOME/muse/sessions` (the CLI honors
@@ -537,7 +539,7 @@ pub fn muse_sessions_root() -> PathBuf {
     }
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| crate::paths::home().join(".local/share"))
+        .unwrap_or_else(|| sensei_model::paths::home().join(".local/share"))
         .join("muse/sessions")
 }
 

@@ -29,7 +29,7 @@ emits.
 | tier | lives | used by | committed |
 |---|---|---|---|
 | 1 — inline literals | in the `#[cfg(test)]` module beside the adapter | parser edge cases, error paths | yes |
-| 2 — anonymised fixtures | `crates/senseid/tests/fixtures/transcripts/<family>/` | shape conformance against a real capture | yes |
+| 2 — anonymised fixtures | `crates/transcript/tests/fixtures/transcripts/<family>/` | shape conformance against a real capture | yes |
 | 3 — raw corpus | outside the repo, `$SENSEI_TRANSCRIPT_CORPUS` | integration runs over volume and variety | **never** |
 
 ### Tier 1 — keep it
