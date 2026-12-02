@@ -79,7 +79,10 @@ the container are checked under Postgres, the credentials under Database, and Gi
 Sensei (its hooks run under Git's `sh`).
 
 Docker Desktop's licence terms apply to large companies; Rancher Desktop and Podman
-run the same image and pass the same checks (they answer `docker` CLI calls).
+run the same image and pass the same checks. The engine CLI is `docker` when one is on PATH (Docker
+Desktop, Rancher Desktop, or Podman's `docker` alias), else `podman` — Podman for Windows installs no
+`docker` command by default (`pg_container::engine_cli`). The image name is fully qualified
+(`docker.io/…`) because Podman will not resolve a short name without a prompt.
 
 ### D4. Distribution: GitHub release assets, unsigned
 `release.yml` adds a `windows-latest` job for `x86_64-pc-windows-msvc`: `sensei-windows-x86_64.zip`
