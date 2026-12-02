@@ -224,6 +224,39 @@ pub fn run_text(dir: &Path, args: &[&str]) -> Result<String, GitError> {
     decode_utf8(run_bytes(dir, args)?)
 }
 
+/// The variables that point git at a particular repository, exactly the set
+/// `git rev-parse --local-env-vars` names. Git exports them to its hooks, so a
+/// `git` spawned from inside a hook (a test run by the pre-commit hook, or the
+/// daemon's CLI called from one) would act on the HOOK'S repository and index
+/// instead of the directory it was pointed at. Measured: a fixture's
+/// `git add a.txt` in a temporary directory replaced this repository's whole
+/// index with that one file.
+pub const REPOSITORY_ENV: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+];
+
+/// A `git` command that runs in `dir` and in nothing the caller's environment
+/// points at. Every git this crate spawns starts here.
+pub fn command(dir: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(dir);
+    command
+}
+
 /// The one place a git subprocess is actually spawned.
 ///
 /// Parameterised on `program` purely as a testability seam: the error
@@ -324,6 +357,37 @@ pub fn read_git_remotes(repo_path: &str) -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A spawned git never inherits the caller's repository.
+    ///
+    /// Breaking mutation: drop the `env_remove` loop in `command`.
+    #[test]
+    fn a_git_command_drops_the_callers_repository_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let command = super::command(dir.path());
+        let removed: std::collections::BTreeSet<String> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(key, _)| key.to_string_lossy().into_owned())
+            .collect();
+        for var in super::REPOSITORY_ENV {
+            assert!(removed.contains(*var), "{var} would leak into the spawned git");
+        }
+    }
+
+    /// The list is git's own, so a variable a newer git adds is noticed.
+    #[test]
+    fn the_repository_environment_is_the_set_git_names() {
+        let out = std::process::Command::new("git")
+            .args(["rev-parse", "--local-env-vars"])
+            .output()
+            .expect("git runs");
+        let named: std::collections::BTreeSet<String> =
+            String::from_utf8(out.stdout).unwrap().lines().map(str::to_string).collect();
+        let ours: std::collections::BTreeSet<String> =
+            super::REPOSITORY_ENV.iter().map(|v| v.to_string()).collect();
+        assert_eq!(ours, named);
+    }
 
     /// A program name no `PATH` can resolve, for the spawn-failure tests.
     const NO_SUCH_PROGRAM: &str = "sensei-no-such-program-224";
