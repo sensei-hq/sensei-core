@@ -794,9 +794,10 @@ impl PgStore {
 mod tests {
     use super::*;
     use crate::pg_store::relay::test_support::{
-        archived_task_state, close_commits, close_holding_crew, count, fx_crew, fx_floating_review,
-        fx_lane, fx_lease, fx_run, fx_task, fx_two_crews, fxid, h, kind_count, lane_is_paused,
-        some_session_waits_on_a_lock, t0, task_state, u1, v7, write_racing_a_task_move,
+        ActionFx, archived_task_state, close_commits, close_holding_crew, count, fx_action,
+        fx_crew, fx_floating_review, fx_lane, fx_lease, fx_run, fx_task, fx_two_crews, fxid, h,
+        kind_count, lane_is_paused, some_session_waits_on_a_lock, t0, task_state, u1, v7,
+        write_racing_a_task_move,
     };
     use serde_json::json;
 
@@ -1714,5 +1715,126 @@ mod tests {
         // the archive, and no interrupt was written anywhere.
         assert_eq!(archived_task_state(&pg, t).await, "cancelled");
         assert_eq!(kind_count(&pg, t, "interrupted").await, 0);
+    }
+
+    // ── #589: the person close archives a crew whose tasks carry actions ──
+
+    async fn live_crew_rows(pg: &PgStore, crew: Uuid) -> (i64, i64, i64) {
+        let tasks: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay.tasks where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        let actions: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay.actions where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        let runs: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay.runs where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        (tasks, actions, runs)
+    }
+
+    async fn archived_crew_rows(pg: &PgStore, crew: Uuid) -> (i64, i64, i64) {
+        let tasks: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay_archive.tasks where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        let actions: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay_archive.actions where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        let runs: i64 = sqlx_core::query_scalar::query_scalar(
+            "select count(*) from relay_archive.runs where crew_id = $1",
+        )
+        .bind(crew)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        (tasks, actions, runs)
+    }
+
+    /// The person closes a crew whose pool task carries a report action:
+    /// the close succeeds and the archive holds the task and its action.
+    #[tokio::test]
+    async fn person_close_archives_pool_tasks_and_their_actions() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, a1, a2, _, _) = fx_two_crews(&pg).await;
+        let t = v7(0xe1);
+        fx_task(&pg, u1(), t, c1, None, "ready", "impl", 1).await;
+        fx_action(
+            &pg,
+            u1(),
+            c1,
+            ActionFx {
+                task: Some(t),
+                lane: Some(a2),
+                kind: "reported",
+                round: Some(1),
+                phase: Some("impl"),
+                ..Default::default()
+            },
+        )
+        .await;
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        assert_eq!(out.crew_id, c1);
+        assert_eq!(out.released, vec![(a1, None), (a2, None)]);
+        assert_eq!(live_crew_rows(&pg, c1).await, (0, 0, 0));
+        assert_eq!(archived_crew_rows(&pg, c1).await, (1, 1, 0));
+    }
+
+    /// The person closes a crew with a completed run whose tasks carry
+    /// actions: the run archiver takes the run's rows first, then the
+    /// crew's, and nothing live is left behind.
+    #[tokio::test]
+    async fn person_close_archives_a_run_whose_tasks_carry_actions() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, _, a2, _, _) = fx_two_crews(&pg).await;
+        let r = v7(0xe2);
+        fx_run(&pg, u1(), r, c1, "completed").await;
+        let t = v7(0xe3);
+        fx_task(&pg, u1(), t, c1, Some(a2), "done", "impl", 2).await;
+        sqlx_core::query::query("update relay.tasks set run_id = $1 where id = $2")
+            .bind(r)
+            .bind(t)
+            .execute(pg.pool())
+            .await
+            .unwrap();
+        for round in [1, 2] {
+            fx_action(
+                &pg,
+                u1(),
+                c1,
+                ActionFx {
+                    task: Some(t),
+                    lane: Some(a2),
+                    kind: "reported",
+                    round: Some(round),
+                    phase: Some("impl"),
+                    ..Default::default()
+                },
+            )
+            .await;
+        }
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        assert_eq!(live_crew_rows(&pg, c1).await, (0, 0, 0));
+        assert_eq!(archived_crew_rows(&pg, c1).await, (1, 2, 1));
     }
 }

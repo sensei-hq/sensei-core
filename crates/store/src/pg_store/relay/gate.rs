@@ -280,7 +280,8 @@ impl PgStore {
 mod tests {
     use super::*;
     use crate::pg_store::relay::test_support::{
-        fx_branched_review, fx_gate, fx_run, fx_two_crews, review_input, t0, task_state, u1, v7,
+        close_holding_crew, fx_branched_review, fx_gate, fx_run, fx_two_crews, review_input,
+        some_session_waits_on_a_lock, t0, task_state, u1, v7,
     };
     use serde_json::json;
 
@@ -556,5 +557,37 @@ mod tests {
         assert_eq!(task_state(&pg, t).await, "approved");
         let rep = pg.relay_sweep_leases(t0()).await.unwrap();
         assert!(rep.gate_tasks.is_empty());
+    }
+
+    // ── #589: the gate outcome holds the crew row first ──
+
+    /// A gate outcome racing a close waits on the crew row instead of
+    /// writing its merged row between the close's action delete and its
+    /// task delete (the `actions_task_fk` 500). Once the close lets go,
+    /// the outcome lands, and the real close archives it with the task.
+    #[tokio::test]
+    async fn gate_outcome_racing_a_close_waits_and_lands_for_the_archive() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, _, a2, _, _) = fx_two_crews(&pg).await;
+        let (t, g) = (v7(0xf5), v7(0xf6));
+        fx_gate(&pg, c1, a2, t, g).await;
+        let close = close_holding_crew(&pg, c1).await;
+        let store = pg.clone();
+        let merged = GateOutcome::Merged { sha: "abc123".into() };
+        let write = tokio::spawn(async move { store.relay_gate_outcome(g, &merged, t0()).await });
+        assert!(some_session_waits_on_a_lock(&pg).await, "the outcome never waited on the close");
+        drop(close);
+        write.await.unwrap().unwrap();
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        let (live, archived): (i64, i64) = sqlx_core::query_as::query_as(
+            "select (select count(*) from relay.actions where task_id = $1 and kind = 'merged'),
+                    (select count(*) from relay_archive.actions where task_id = $1 and kind = 'merged')",
+        )
+        .bind(t)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        assert_eq!((live, archived), (0, 1));
     }
 }

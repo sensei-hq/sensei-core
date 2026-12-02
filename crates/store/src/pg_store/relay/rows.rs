@@ -319,7 +319,7 @@ impl PgStore {
              where user_id = $1
                and ($2::text is null or repo_key = $2)
                and ($3::uuid is null or workspace_id = $3)
-             order by started_at, id",
+             order by coalesce(heartbeat_at, started_at) desc, started_at desc, id",
         )
         .bind(user_id)
         .bind(filter.repo_key.as_deref())
@@ -333,7 +333,9 @@ impl PgStore {
         let open_ids: Vec<Uuid> = crews.iter().filter(|c| c.4 != "closed").map(|c| c.0).collect();
         // A closed crew still scopes what it did today (completed, today's counts),
         // but it is not a crew on the screen (#426): the screen takes the first crew
-        // as its own, and a closed one would take runs it can never start.
+        // as its own, and a closed one would take runs it can never start. First
+        // is most-recently-active (#589): the select orders by last activity,
+        // so a crew left open never hides the live one.
         let crews_json: Vec<serde_json::Value> = crews
             .iter()
             .filter(|c| c.4 != "closed")
@@ -721,8 +723,9 @@ impl PgStore {
 mod tests {
     use super::*;
     use crate::pg_store::relay::test_support::{
-        ActionFx, fx_action, fx_crew, fx_floating_review, fx_item, fx_live_lane, fx_run, fx_task,
-        fx_two_crews, no_filter, t0, u1, v7,
+        ActionFx, close_holding_crew, fx_action, fx_crew, fx_floating_review, fx_item,
+        fx_live_lane, fx_run, fx_second_crew, fx_task, fx_two_crews, no_filter,
+        some_session_waits_on_a_lock, t0, u1, v7,
     };
     use serde_json::json;
 
@@ -805,11 +808,23 @@ mod tests {
         // A repo-less crew (Q6): Q18-REC reads repo_key null, honestly.
         let c2 = v7(0xe4);
         fx_crew(&pg, u1(), c2).await;
+        // Pinned starts: the founded crew is older, neither ever beat.
+        for (crew, at) in [(c1, t0()), (c2, t0() + chrono::Duration::hours(1))] {
+            sqlx_core::query::query("update relay.crews set started_at = $1 where id = $2")
+                .bind(at)
+                .bind(crew)
+                .execute(pg.pool())
+                .await
+                .unwrap();
+        }
         let now = pg.relay_now(u1(), no_filter()).await.unwrap();
-        // Crews: the founded one reads fully…
+        // Crews: most-recently-active first (#589) — the repo-less crew was
+        // founded last and neither ever beat, so it reads first…
         let crews = now["crews"].as_array().unwrap();
         assert_eq!(crews.len(), 2);
-        let crew = &crews[0];
+        assert_eq!(crews[0]["id"], c2.to_string());
+        assert_eq!(crews[0]["repo_key"], serde_json::Value::Null, "Q18-REC");
+        let crew = &crews[1];
         assert_eq!(crew["id"], c1.to_string());
         assert_eq!(crew["repo_key"], "github.com/o/r");
         assert_eq!(crew["workspace_id"], ws.to_string());
@@ -817,7 +832,6 @@ mod tests {
         assert_eq!(crew["status"], "active");
         assert!(crew["started_at"].is_string());
         assert!(crew["heartbeat_at"].is_null());
-        assert_eq!(crews[1]["repo_key"], serde_json::Value::Null, "Q18-REC");
         // …facets name the filter band…
         assert_eq!(now["facets"]["repos"], json!(["github.com/o/r"]));
         assert_eq!(now["facets"]["workspaces"][0]["name"], "_test:relay-now");
@@ -1261,5 +1275,87 @@ mod tests {
             .collect();
         assert!(done.contains(&t_in.to_string().as_str()), "{done:?}");
         assert!(!done.contains(&t_out.to_string().as_str()), "{done:?}");
+    }
+
+    // ── #589: the Now read holds the crew rows first ──
+
+    /// A Now read racing a close waits on the crew row: reading writes
+    /// delivered receipts for the person's unread messages, and a receipt
+    /// for a task message would 500 the close the same way a send does.
+    /// Once the close lets go, the read lands with its receipt, and the
+    /// real close archives both with everything else.
+    #[tokio::test]
+    async fn now_racing_a_close_waits_and_receipts_archive() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, _, a2, _, _) = fx_two_crews(&pg).await;
+        let t = v7(0xf4);
+        fx_task(&pg, u1(), t, c1, None, "ready", "impl", 1).await;
+        pg.relay_send_message(
+            u1(),
+            RelayCaller::Lane { lane_id: a2 },
+            RelayMessageInput {
+                to: RelayMessageTo::Person,
+                task_id: Some(t),
+                text: "Look".into(),
+                nudge: None,
+            },
+        )
+        .await
+        .unwrap();
+        let close = close_holding_crew(&pg, c1).await;
+        let store = pg.clone();
+        let read = tokio::spawn(async move { store.relay_now(u1(), no_filter()).await });
+        assert!(some_session_waits_on_a_lock(&pg).await, "the now read never waited on the close");
+        drop(close);
+        let now = read.await.unwrap().unwrap();
+        assert_eq!(now["crews"].as_array().unwrap().len(), 1);
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        let (live, archived): (i64, i64) = sqlx_core::query_as::query_as(
+            "select (select count(*) from relay.actions where task_id = $1),
+                    (select count(*) from relay_archive.actions where task_id = $1)",
+        )
+        .bind(t)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        assert_eq!((live, archived), (0, 2));
+    }
+
+    // ── #589: Now lists crews most-recently-active first ──
+
+    /// The screen opens `crews[0]`, so Now orders crews by last activity —
+    /// latest heartbeat, else latest start — and a crew left open never
+    /// hides the live one.
+    #[tokio::test]
+    async fn now_lists_crews_most_recently_active_first() {
+        let pg = PgStore::test_store().await;
+        let (stale, _, _, _, _, _) = fx_two_crews(&pg).await;
+        let (fresh, _) = fx_second_crew(&pg).await;
+        let live = v7(0xe9);
+        fx_crew(&pg, u1(), live).await;
+        for (crew, started, beaten) in [
+            (stale, t0(), Some(t0() + chrono::Duration::minutes(10))),
+            (fresh, t0() + chrono::Duration::hours(1), None),
+            (live, t0(), Some(t0() + chrono::Duration::hours(2))),
+        ] {
+            sqlx_core::query::query(
+                "update relay.crews set started_at = $1, heartbeat_at = $2 where id = $3",
+            )
+            .bind(started)
+            .bind(beaten)
+            .bind(crew)
+            .execute(pg.pool())
+            .await
+            .unwrap();
+        }
+        let now = pg.relay_now(u1(), no_filter()).await.unwrap();
+        let ids: Vec<&str> =
+            now["crews"].as_array().unwrap().iter().filter_map(|c| c["id"].as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![live.to_string(), fresh.to_string(), stale.to_string()],
+            "latest heartbeat first, then latest start"
+        );
     }
 }

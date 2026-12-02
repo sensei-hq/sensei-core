@@ -1670,9 +1670,9 @@ impl PgStore {
 mod tests {
     use super::*;
     use crate::pg_store::relay::test_support::{
-        count, fx_floating_review, fx_item, fx_lane, fx_lease, fx_task, fx_two_crews, kind_count,
-        lane_write_racing_a_close, release, report_input, secret_summary, t0, task_state, u1, u2,
-        v7, write_racing_a_task_move,
+        close_holding_crew, count, fx_floating_review, fx_item, fx_lane, fx_lease, fx_task,
+        fx_two_crews, kind_count, lane_write_racing_a_close, release, report_input, secret_summary,
+        some_session_waits_on_a_lock, t0, task_state, u1, u2, v7, write_racing_a_task_move,
     };
     use serde_json::json;
 
@@ -2842,5 +2842,37 @@ mod tests {
         assert!(matches!(&out, Err(RelayError::Conflict(_))), "{:?}", out.map(|_| ()));
         assert_eq!(task_state(&pg, t).await, "cancelled");
         assert_eq!(kind_count(&pg, t, "assigned").await, 0);
+    }
+
+    // ── #589: the merge holds the crew row first ──
+
+    /// A merge racing a close waits on the crew row instead of writing
+    /// its merged row between the close's action delete and its task
+    /// delete (the `actions_task_fk` 500). Once the close lets go, the
+    /// merge lands, and the real close archives it with everything else.
+    #[tokio::test]
+    async fn merge_racing_a_close_waits_and_lands_for_the_archive() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, a1, a2, _, _) = fx_two_crews(&pg).await;
+        let t = v7(0xf9);
+        fx_task(&pg, u1(), t, c1, Some(a2), "approved", "tests", 1).await;
+        let close = close_holding_crew(&pg, c1).await;
+        let store = pg.clone();
+        let input = merge_input();
+        let merge = tokio::spawn(async move { store.relay_merge_task(u1(), a1, t, input).await });
+        assert!(some_session_waits_on_a_lock(&pg).await, "the merge never waited on the close");
+        drop(close);
+        merge.await.unwrap().unwrap();
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        let (live, archived): (i64, i64) = sqlx_core::query_as::query_as(
+            "select (select count(*) from relay.actions where task_id = $1 and kind = 'merged'),
+                    (select count(*) from relay_archive.actions where task_id = $1 and kind = 'merged')",
+        )
+        .bind(t)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        assert_eq!((live, archived), (0, 1));
     }
 }

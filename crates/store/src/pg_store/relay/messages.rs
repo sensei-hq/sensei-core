@@ -489,8 +489,8 @@ impl PgStore {
 mod tests {
     use super::*;
     use crate::pg_store::relay::test_support::{
-        ActionFx, ask_input, count, fx_action, fx_second_crew, fx_task, fx_two_crews,
-        secret_summary, t0, task_state, u1, v7,
+        ActionFx, ask_input, close_holding_crew, count, fx_action, fx_second_crew, fx_task,
+        fx_two_crews, secret_summary, some_session_waits_on_a_lock, t0, task_state, u1, v7,
     };
     use serde_json::json;
 
@@ -899,5 +899,91 @@ mod tests {
         assert_eq!(env.answers[0].option.as_deref(), Some("db"));
         assert_eq!(env.answers[0].values, None);
         assert_eq!(env.answers[0].task_id.as_deref(), Some(&*w.to_string()));
+    }
+
+    // ── #589: message writes hold the crew row first ──
+
+    /// A task message racing a close waits on the crew row instead of
+    /// landing between the close's action delete and its task delete
+    /// (the `actions_task_fk` 500). Once the close lets go, the message
+    /// lands, and the real close archives it with everything else.
+    #[tokio::test]
+    async fn send_message_racing_a_close_waits_and_lands_for_the_archive() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, _, a2, _, _) = fx_two_crews(&pg).await;
+        let t = v7(0xf1);
+        fx_task(&pg, u1(), t, c1, None, "ready", "impl", 1).await;
+        let close = close_holding_crew(&pg, c1).await;
+        let store = pg.clone();
+        let send = tokio::spawn(async move {
+            store
+                .relay_send_message(
+                    u1(),
+                    RelayCaller::Person { surface: RelaySurface::Desktop },
+                    RelayMessageInput {
+                        to: RelayMessageTo::Lane { lane_id: a2 },
+                        task_id: Some(t),
+                        text: "Heads up".into(),
+                        nudge: None,
+                    },
+                )
+                .await
+        });
+        assert!(some_session_waits_on_a_lock(&pg).await, "the send never waited on the close");
+        drop(close);
+        let sent = send.await.unwrap().unwrap();
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        let (live, archived): (i64, i64) = sqlx_core::query_as::query_as(
+            "select (select count(*) from relay.actions where id = $1),
+                    (select count(*) from relay_archive.actions where id = $1)",
+        )
+        .bind(sent.message_id)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        assert_eq!((live, archived), (0, 1));
+    }
+
+    /// An envelope read racing a close waits on the crew row: its
+    /// delivered receipts carry the messages' tasks and would 500 the
+    /// close the same way. Once the close lets go, the receipts land,
+    /// and the real close archives them with everything else.
+    #[tokio::test]
+    async fn envelope_racing_a_close_waits_and_receipts_archive() {
+        let pg = PgStore::test_store().await;
+        let (c1, _, _, a2, _, _) = fx_two_crews(&pg).await;
+        let t = v7(0xf3);
+        fx_task(&pg, u1(), t, c1, None, "ready", "impl", 1).await;
+        pg.relay_send_message(
+            u1(),
+            RelayCaller::Person { surface: RelaySurface::Desktop },
+            RelayMessageInput {
+                to: RelayMessageTo::Lane { lane_id: a2 },
+                task_id: Some(t),
+                text: "Ping".into(),
+                nudge: None,
+            },
+        )
+        .await
+        .unwrap();
+        let close = close_holding_crew(&pg, c1).await;
+        let store = pg.clone();
+        let read = tokio::spawn(async move { store.relay_envelope(u1(), a2).await });
+        assert!(some_session_waits_on_a_lock(&pg).await, "the envelope never waited on the close");
+        drop(close);
+        let env = read.await.unwrap().unwrap();
+        assert_eq!(env.messages.len(), 1);
+        let out = pg.relay_person_close_crew(u1(), c1).await.unwrap();
+        assert!(out.closed_now);
+        let (live, archived): (i64, i64) = sqlx_core::query_as::query_as(
+            "select (select count(*) from relay.actions where task_id = $1),
+                    (select count(*) from relay_archive.actions where task_id = $1)",
+        )
+        .bind(t)
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        assert_eq!((live, archived), (0, 2));
     }
 }
