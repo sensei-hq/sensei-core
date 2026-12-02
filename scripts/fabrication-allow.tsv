@@ -515,3 +515,4 @@ crates/senseid/src/toggles.rs	R5	let signed: sensei_bootstrap::toggles::SignedMa
 dojo/src/lib/server/toggles-data.ts	T3	return (data ?? []) as T[];	GENUINE-EMPTY	?? [] — error-gated: query error throws above; null data is genuinely no rows	#549 slice 2, for reviewer	2026-11-29
 crates/senseid/src/dojo_client/repository_rulings.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — error-detail extract from a refusal body; None makes the caller name the status (or treat a bare 404 as an outage), never a value	#445 review	2026-11-30
 crates/senseid/src/git.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — read_git_remotes logs the git failure; no-remote empty is its documented contract	layering step 4	2026-12-01
+crates/senseid/src/tasks/federation_pull.rs	R3	Err(e) => {	PARSE-DEFAULT	Err(e) => — a failed source listing logs and retries next tick, no fabricated value	layering step 5 (moved from federation/mod.rs)	2026-12-01
