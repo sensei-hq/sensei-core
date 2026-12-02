@@ -12,12 +12,7 @@ pub fn git_init_repo(dir: &std::path::Path) {
         &["config", "user.name", "Sensei Test"][..],
         &["config", "commit.gpgsign", "false"][..],
     ] {
-        let ok = std::process::Command::new("git")
-            .args(args)
-            .current_dir(dir)
-            .status()
-            .unwrap()
-            .success();
+        let ok = crate::git::command(dir).args(args).status().unwrap().success();
         assert!(ok, "git {args:?} failed initializing the churn fixture repo");
     }
 }
@@ -31,13 +26,11 @@ pub fn git_commit_on_day(dir: &std::path::Path, day: &str, files: &[(&str, &str)
     for (name, content) in files {
         std::fs::write(dir.join(name), content).unwrap();
     }
-    let add =
-        std::process::Command::new("git").args(["add", "-A"]).current_dir(dir).status().unwrap();
+    let add = crate::git::command(dir).args(["add", "-A"]).status().unwrap();
     assert!(add.success(), "git add -A failed in the churn fixture repo");
     let stamp = format!("{day}T12:00:00");
-    let ok = std::process::Command::new("git")
+    let ok = crate::git::command(dir)
         .args(["commit", "-q", "-m", "churn fixture"])
-        .current_dir(dir)
         .env("GIT_AUTHOR_DATE", &stamp)
         .env("GIT_COMMITTER_DATE", &stamp)
         .status()

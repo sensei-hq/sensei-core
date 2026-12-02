@@ -252,8 +252,17 @@ pub const REPOSITORY_ENV: &[&str] = &[
 /// A `git` command that runs in `dir` and in nothing the caller's environment
 /// points at. Every git this crate spawns starts here.
 pub fn command(dir: &Path) -> Command {
-    let mut command = Command::new("git");
+    isolated("git", dir)
+}
+
+/// `program` in `dir`, with the repository variables removed. The seam
+/// [`capture`]'s `/bin/sh` stubs share with production.
+fn isolated(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
     command.current_dir(dir);
+    for var in REPOSITORY_ENV {
+        command.env_remove(var);
+    }
     command
 }
 
@@ -266,9 +275,8 @@ pub fn command(dir: &Path) -> Command {
 /// demand. Production has exactly one caller, [`run_bytes`], and it passes
 /// `"git"`.
 fn capture(program: &str, dir: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-    let output = Command::new(program)
+    let output = isolated(program, dir)
         .args(args)
-        .current_dir(dir)
         // See the module docs: each of these three is load-bearing.
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")

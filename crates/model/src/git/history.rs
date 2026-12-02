@@ -706,10 +706,9 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let repo = t.path();
         let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::git::command(repo)
                 .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
                 .args(args)
-                .current_dir(repo)
                 .output()
                 .expect("git runs");
             assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
