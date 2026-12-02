@@ -50,8 +50,8 @@
   "crates/senseid/src/model/transcript/vscode.rs": 2,
   "crates/senseid/src/model/transcript/zed.rs": 2,
   "crates/senseid/src/qlty.rs": 1,
-  "crates/senseid/src/tasks/mcp_discovery.rs": 1,
-  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1
+  "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1,
+  "crates/senseid/src/tool_discovery/mcp_discovery.rs": 1
  },
  "R3": {
   "crates/mcp/src/main.rs": 2,
@@ -104,8 +104,8 @@
   "crates/senseid/src/indexer/doc_indexer.rs": 1,
   "crates/senseid/src/model/dojo/gate.rs": 1,
   "crates/senseid/src/tasks/handlers/generate.rs": 1,
-  "crates/senseid/src/tasks/mcp_discovery.rs": 1,
   "crates/senseid/src/tasks/processors/metadata/frontmatter.rs": 1,
+  "crates/senseid/src/tool_discovery/mcp_discovery.rs": 1,
   "crates/transcript-formats/src/paths.rs": 1
  },
  "R6": {

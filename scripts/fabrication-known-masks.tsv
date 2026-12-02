@@ -184,8 +184,8 @@ crates/senseid/src/tasks/handlers/scan.rs	333	MEDIUM	let pruned_workspaces = ctx
 crates/senseid/src/tasks/handlers/scan.rs	340	MEDIUM	let tagged = ctx.pg().tag_files_by_framework_kind(&root_id).await.unwrap_or_else(|e| {
 crates/senseid/src/tasks/index_audit.rs	354	MEDIUM	let all = pg.list_watch_roots_to_sync().await.unwrap_or_else(|e| {
 crates/senseid/src/tasks/log_pruner.rs	43	MEDIUM	let days = parse_retention(pg.get_config("logs.retention_days").await.ok().flatten());
-crates/senseid/src/tasks/mcp_discovery.rs	108	MEDIUM	let s = std::fs::read_to_string(path).ok()?;
-crates/senseid/src/tasks/mcp_discovery.rs	109	MEDIUM	json5::from_str::<Value>(&s).ok()
+crates/senseid/src/tool_discovery/mcp_discovery.rs	108	MEDIUM	let s = std::fs::read_to_string(path).ok()?;
+crates/senseid/src/tool_discovery/mcp_discovery.rs	109	MEDIUM	json5::from_str::<Value>(&s).ok()
 crates/senseid/src/tasks/processors/metadata/frontmatter.rs	52	MEDIUM	let v: serde_json::Value = serde_yaml::from_str(&yaml).ok()?;
 crates/senseid/src/tool_discovery.rs	221	MEDIUM	let repos = pg.get_workspace_repos(&pid).await.unwrap_or_default();
 crates/senseid/src/tool_discovery.rs	274	MEDIUM	let usage_prefixes = pg.usage_mcp_prefix_tools().await.unwrap_or_default();
