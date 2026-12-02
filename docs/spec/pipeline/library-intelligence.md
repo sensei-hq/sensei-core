@@ -14,7 +14,7 @@
 **Owner files:**
 - Manifest reading: `crates/senseid/src/adapters/manifest/*.rs`
 - Doc ingestion: `crates/senseid/src/mcp/library_pages.rs`
-- Version pinning: `crates/senseid/src/libraries/version.rs`
+- Version pinning: `crates/senseid/src/model/libraries/version.rs`
 - Custom-lib source ingestion: `crates/senseid/src/libraries/custom.rs`
 - Skill generation: `crates/senseid/src/libraries/skills.rs` (proposed)
 - Drift watch: reuses [[pipeline/traceability]]

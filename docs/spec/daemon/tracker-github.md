@@ -108,7 +108,7 @@ Reads go through `GetTransport` (`tracker/mod.rs:207`), which today has one meth
 rejected: its pages are linked only through the `Link` header, which `RawResponse`
 does not carry (`transport.rs:11`), and its docs give no shape for an iteration value.
 
-1. **A validated query type.** `tracker/graphql.rs` (new) defines
+1. **A validated query type.** `model/tracker/graphql.rs` (new) defines
    `pub struct GraphqlQuery { document: &'static str, operation: &'static str, variables: serde_json::Value }`.
    Its only constructor, `GraphqlQuery::new(document: &'static str, variables: Value) -> Result<Self, TrackerError>`,
    **lexes** the document (skipping `#` comments, `"…"` strings and `"""…"""` block
@@ -362,7 +362,7 @@ repositories (`tracker-forge-comment-writeback.md` F6, F7). Its field methods re
 | `tracker/mod.rs` (build amendment, G3) | `ConnectParams` gains `sprint_field: Option<String>` (the connect body's `iteration_field`, read by validate step 3; `None` for Jira and GitLab). `BoardScope` gains `params: serde_json::Value` (the tracker row's stored `params`, so `fetch_snapshot`, `fetch_tasks` and `GithubTicketReader` read `params.iteration_field`) and a `BoardScope::of(&TrackerRow)` constructor used at every production site (`sync.rs:117, :1162`, `discover.rs:158`, `history.rs:73`, `api/handlers/trackers.rs:426`, `targets/http.rs:145`); it derives `Default` for test literals. Found at build: the r2.3 design had no path for either value. |
 | `tracker/runtime.rs`, `api/handlers/trackers.rs:168`, `tracker/history.rs:64`, `tracker/writeback.rs:593` | `TransportFactory::transport(base_url, auth, retries, graphql)`; the callers pass `adapter.reads_graphql()`; the production factory calls `ReqwestRaw::allow_graphql` when true; test factories (`FakeFactory`) take and ignore it |
 | `tracker/gitlab.rs` | `:409-417` rebuilds the `decode` error per use (no `Copy`); `tracker_for_key` moves to `forge.rs` with the host argument (H5) |
-| `tracker/graphql.rs` (new) | `GraphqlQuery` and its lexer (H2.1) |
+| `model/tracker/graphql.rs` (new) | `GraphqlQuery` and its lexer (H2.1) |
 | `tracker/transport.rs` | `RawGet::post_graphql` (default `Err`), `ReqwestRaw`'s override (refuses unless built with `graphql: true`), `PolicyTransport`'s `graphql`; `user_agent`; the module doc (`:1`) names the GraphQL read |
 | `tracker/github.rs` (new) | H1–H6, the queries, `GithubTicketReader`, `RecordedGithub` test support |
 | `tracker/forge.rs` | `tracker_for_key(trackers, key, host)` (H5) |

@@ -8,14 +8,14 @@ What exists on develop (`c25d1a930`; ask/answer bodies and `validate_props` re-c
 |---|---|---|
 | Ask body | `crates/senseid/src/api/handlers/relay.rs:805-817` (`AskBody`) | `options`, `recommended`, `blocks`, `asked_of`; no schema |
 | Answer bodies | `relay.rs:819-831` (`LaneAnswerBody`, `PersonAnswerBody`) | `option` required, `note` optional |
-| Ask store | `crates/senseid/src/db/pg_store/relay.rs:5031` | writes `asked.props {options, blocks, asked_of, context?, recommended?}` |
-| Answer store | `pg_store/relay.rs:5200`; option check `:5269-5277`; props `:5281` | refuses an unknown option; writes `answered.props {option, surface}` |
+| Ask store | `crates/senseid/src/db/pg_store/relay/decisions.rs` (`relay_ask_decision`) | writes `asked.props {options, blocks, asked_of, context?, recommended?}` |
+| Answer store | `pg_store/relay/decisions.rs` (`relay_answer_decision`: option check, props) | refuses an unknown option; writes `answered.props {option, surface}` |
 | Props check | `crates/senseid/src/relay/mod.rs:584` (Asked), `:605` (Answered) | allow-list; `options` and `option` required |
 | Now view | `database/ddl/view/relay/now.ddl:82-92` (`open_asked`) | payload has `options`, `recommended`; no schema |
-| Decision row | `pg_store/relay.rs:1338` (`now_decision_json`) | shapes Now (`relay_now`, `:7277`) and the #418 stream row (`relay_decision_row`, `:6937`) |
-| Task view decision | `pg_store/relay.rs:7893-7945` (`relay_task_view`) | its own query on `relay.actions` and its own `options` shaping, separate from `now_decision_json`; no schema |
-| History | `pg_store/relay.rs:1240-1259` | asked: options…; answered: option + surface |
-| Lane envelope | `pg_store/relay.rs:6259-6304`, `crates/senseid/src/relay/envelope.rs:44` | the query decodes `a.props->>'option'` into a non-null `String`; `EnvelopeAnswer.option: String` |
+| Decision row | `pg_store/relay/rows.rs` (`now_decision_json`) | shapes Now (`relay_now`) and the #418 stream row (`relay_decision_row`) |
+| Task view decision | `pg_store/relay/queue.rs` (`relay_task_view`) | its own query on `relay.actions` and its own `options` shaping, separate from `now_decision_json`; no schema |
+| History | `pg_store/relay/queue.rs` (`history_props`) | asked: options…; answered: option + surface |
+| Lane envelope | `pg_store/relay/messages.rs` (`relay_envelope`), `crates/senseid/src/relay/envelope.rs:44` | the query decodes `a.props->>'option'` into a non-null `String`; `EnvelopeAnswer.option: String` |
 | Live | `relay.rs:1526` (ask → add event), `relay.rs:1860` (person answer → remove event) | decision add/remove already stream (#418) |
 | MCP | `crates/mcp/src/lib.rs:616-638` (forward), `:1647-1672` (tool schemas), `:4200-4208` (`missing_required` pin) | forwards `options`/`option` only; `options` is required on ask and `option` on answer |
 | State | `packages/state/relay/types.ts:216-235`, `:640-648`; `relay-state.svelte.ts:444`; `task-state.svelte.ts:69`; exports in `packages/state/index.ts` | `answer(decision, option: string)`; `RelayState` answers through its source, `RelayTaskState` through `api.tryAnswerDecision` (`client.ts:77`) directly (after #414: through its `RelayTaskSource`) |
@@ -175,7 +175,7 @@ of the schema the form draws from until rokkit fixes it.
 4. **Options and response are mutually exclusive** (D2): a decision has buttons or a form, never both.
    Schema-less decisions keep option-pick unchanged.
 5. **Crew-level (no task) decisions use the same shape.** `RelayAskInput.task_id` is optional
-   (`pg_store/relay.rs:644`), and nothing distinguishes them.
+   (`pg_store/relay/mod.rs`), and nothing distinguishes them.
 6. **Visual: the existing decision card** (warning-tinted, `DecisionRow.svelte:36-39`) hosts the form under
    the question; Answer stays the dark button at the end. The Design review (iris-deneb) of this delta is a
    follow-up the user runs; the build does not wait on it.

@@ -39,7 +39,7 @@ module, name, reach. Two declarations minting one fqn is a defect (see `A7` in
 
 ## §2 Node kinds
 
-`SymbolKind`, in `indexer/facts.rs`:
+`SymbolKind`, in `model/code_graph/facts.rs`:
 
 | kind | what it is |
 |---|---|
@@ -83,7 +83,7 @@ A reference is a USE: a call, a type mention, a name read. It carries the
 
 ## §4 `via` — how a reference was placed
 
-`Rung`, in `indexer/facts.rs`. The resolver is a LADDER: rungs are tried in
+`Rung`, in `model/code_graph/facts.rs`. The resolver is a LADDER: rungs are tried in
 order of how strong their evidence is, and the FIRST that answers wins. `via`
 records which one did, so every edge can be audited back to its reason.
 

@@ -92,7 +92,7 @@ select n.id
          , array_agg(fp.workspace_id order by fp.workspace, fp.workspace_id) as workspace_ids
          , array_agg(fp.workspace  order by fp.workspace, fp.workspace_id) as workspaces
          , array_agg(distinct pj.maturity)                             as maturities
-      from folder_workspaces fp
+      from sensei.workspace_code_folders fp
       left join workspaces pj on pj.id = fp.workspace_id
      group by fp.folder_id
   ) ps on ps.folder_id = f.id

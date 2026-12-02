@@ -23,7 +23,7 @@ Red commit first for every numbered group; green in the next commit.
   `relay/mod.rs:584`, Answered at `:605`)
 
 ### A2. Store (red first; `--test-threads=1`, `make test-template` after the view edit)
-- [x] A2.1 Red: `pg_store/relay.rs` tests — ask with `response` stores `props.response`; ask with an
+- [x] A2.1 Red: `pg_store/relay/decisions.rs` tests — ask with `response` stores `props.response`; ask with an
   out-of-subset `response` (an `array` property) → Validation and no action or block written; answer with
   `values` stores `props.values` and resumes blocks; answer with `option` on a form decision → Validation; answer with
   `values` on an option decision → Validation; invalid values → Validation, nothing written

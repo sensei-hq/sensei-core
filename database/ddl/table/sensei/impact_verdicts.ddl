@@ -10,6 +10,7 @@ create table if not exists impact_verdicts (
   id           uuid            primary key default gen_random_uuid()
 , workspace_id uuid            not null references sensei.workspaces(id) on delete cascade
 , session_id   uuid            references activity.sessions(id) on delete set null
+, memory_id    uuid            references sensei.memories(id) on delete set null
 , title        text            not null
 , note         text
 , verdict      impact_verdict  not null default 'pending'
@@ -24,6 +25,9 @@ create table if not exists impact_verdicts (
 
 create index if not exists impact_verdicts_workspace_idx
     on impact_verdicts(workspace_id, created_at desc);
+
+create index if not exists impact_verdicts_memory_id_idx
+    on impact_verdicts(memory_id);
 
 create index if not exists impact_verdicts_verdict_idx
     on impact_verdicts(workspace_id, verdict, created_at desc)
@@ -47,6 +51,8 @@ comment on column impact_verdicts.workspace_id
      is 'FK to workspaces — every impact entry belongs to exactly one workspace.';
 comment on column impact_verdicts.session_id
      is 'Optional FK to the session that shipped the change. Null for retrospective entries.';
+comment on column impact_verdicts.memory_id
+     is 'Optional FK to the memory under judgment (#569 slice 2, D65). Deciding the verdict drives it: success reinforces, failure retires (archives), mixed keeps and suggests retire. Set null keeps the old record-only behavior.';
 comment on column impact_verdicts.title
      is 'Short label — the "what" being logged.';
 comment on column impact_verdicts.note

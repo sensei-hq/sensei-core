@@ -698,14 +698,14 @@ with a stub Dōjō; **sql** = pgTAP or the dojo SQL test harness against `sensei
 | C7 | `/trackers` carries `sdlc_project`; `tokens_per_ticket`, `prompts_per_ticket` are session-derived | `trackers.rs:80,108`; `sprint_replay.rs:340-348` | CONFIRMED (corrected) |
 | C8 | Lane row is `data-sdlc-lane` from `sdlcRow` | `TicketsScreen.svelte:167-169` | CONFIRMED |
 | C9 | No model or network call in the figures | rg over `sdlc/`, `tracker_history.rs`, `usage.rs` | CONFIRMED |
-| C10 | `sensei.trackers` unique `(kind, base_url, board_ref)`; `base_url` canonical | `trackers.ddl:33`; `tracker/http.rs:22` | CONFIRMED |
+| C10 | `sensei.trackers` unique `(kind, base_url, board_ref)`; `base_url` canonical | `trackers.ddl:33`; `model/tracker/http.rs:22` | CONFIRMED |
 | C11 | The sync marks every item the Dōjō did not reject (not all-or-nothing); graph push follows metrics | `dojo_sync.rs:1006-1028, 651-653`; test `a_partial_acceptance_marks_only_what_was_not_refused` | CONFIRMED (corrected) |
 | C12 | The Dōjō stamps the person from the session | `dojo_sync.rs:44-51`; `metrics-ingest.ts:68` | CONFIRMED |
 | C13 | Workspaces are `(tenant_id, slug)`, created by `file_repository_workspace` **and** `map_forge_unit` | `workspaces.ddl:13`; `map_forge_unit.ddl:105` | CONFIRMED (corrected) |
 | C14 | `can_read_workspace` admits viewers | `can_read_workspace.ddl:19` | CONFIRMED (new) |
 | C15 | `can_read_repository_metric` admits self, tenant admin, maintainer+, team lead for user rows | `can_read_repository_metric.ddl` | CONFIRMED (new) |
 | C16 | No session→person column; #240 proves by repository exclusivity | `activity/sessions.ddl:2-39`; `sync.rs:112-115`; `dojo_sync.rs:851-875` | CONFIRMED (new) |
-| C17 | `expected_minutes` uses the local `minutes_per_point` | `ticket.rs:181`; `sdlc/settings.rs:1-10` | CONFIRMED (new) |
+| C17 | `expected_minutes` uses the local `minutes_per_point` | `ticket.rs:181`; `model/sdlc/settings.rs:1-10` | CONFIRMED (new) |
 | C18 | Build failure count, recovery sum/count and execution window are not `TicketSdlc` fields but exist in `from_signals` | `ticket.rs:297-326` | CONFIRMED (new) |
 | C19 | `history_through` is per ticket only; trackers have `history_at` | `tracker_tasks.ddl:26`; `trackers.ddl:30` | CONFIRMED (new) |
 | C20 | `tracker_tasks.summary` is documented as never leaving the machine | `tracker_tasks.ddl:44-45` | CONFIRMED (B12 overrides) |

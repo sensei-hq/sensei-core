@@ -253,7 +253,7 @@ scope `excludes: [dojo, …]`. None of these tables reach the Dōjō DB.
 
 ### R4 · Transport (shared) and the Jira adapter
 
-**Shared, provider-neutral (`tracker/http.rs`):**
+**Shared, provider-neutral (`model/tracker/http.rs`):**
 
 - Base-URL policy common to every adapter, `tracker::http::normalize_base_url(raw,
   host_rule)`. It **builds on the existing `api::util::require_secure_url`** (parse +
@@ -412,7 +412,7 @@ sync runs in five steps (guard → fetch → compute links → apply → outcome
    the provider's or credential's code, or `db` for a database failure. No data
    rows change.
 
-Scheduling: new task **`tracker_sync`** — entry in `tasks::schedule::SCHEDULABLE`,
+Scheduling: new task **`tracker_sync`** — entry in `model::task::schedule::SCHEDULABLE`,
 in `DESCRIPTIONS` (`api/handlers/scheduled_tasks.rs`), a line in
 `database/import/staging/schedules.jsonl` (`interval_secs: 1800`), and a `tick()` in
 `tasks/tracker_sync.rs`, whose `pub fn spawn(pg)` calls

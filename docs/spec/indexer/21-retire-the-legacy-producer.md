@@ -64,7 +64,7 @@ dropping Swift is a decision to take deliberately rather than by omission.
 Two functions mint identities for the same symbols:
 
 ```
-indexer::fqn::encode    [lang, package, module, name, REACH]   5 segments
+model::code_graph::fqn::encode    [lang, package, module, name, REACH]   5 segments
 languages::fqn::item    [lang, package, module, name]          4 segments
 ```
 
@@ -89,7 +89,7 @@ not minters, and are not part of this.
 They are not one migration. Strand C is the only one with a hard dependency.
 
 **A — the second encoder (#201).** Independent of everything else. Route the
-four remaining mint sites through `indexer::fqn::refer` and delete the minting
+four remaining mint sites through `model::code_graph::fqn::refer` and delete the minting
 half of `languages/fqn.rs`. The `-`/`_` crate-name fold currently has three
 copies (the ladder, the import probe, and the receiver chase); it belongs beside
 the encoder.
