@@ -126,7 +126,7 @@ a folder id. Ordering is `enforcement desc, scope level desc` (`db/pg_store/gove
 
 **Daemon → dōjō.** `tasks/dojo_sync.rs`: `tick` (:172) loops `pg.signed_in_personas()`
 (`pg_store/personas.rs:79`), token by `persona_token` (:235, private, wraps
-`api/handlers/auth.rs:956 live_access_token`), plan, push (`push_allowed` :899). The plan's
+`dojo_client/live_session.rs live_access_token`), plan, push (`push_allowed` :899). The plan's
 `MappedRepo` carries `repo_key`, `tenant` (`{origin}/{slug}`, :32), `tenant_id` and `repo_id`
 (`dojo_client/user_plane.rs:25–36`). Sync verdicts go to `sensei.sync_state` with enum
 `sensei.sync_entity` (`ddl/enum/sensei/sync_entity.ddl`).

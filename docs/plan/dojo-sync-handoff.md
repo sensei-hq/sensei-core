@@ -12,7 +12,7 @@ pushed repository metrics or graph.
 
 **Daemon cycle.** `crates/senseid/src/tasks/dojo_sync.rs` (module doc :1–56). `spawn` (:1000) runs
 `tick` (:172) through the `dojo_sync` row in `sensei.schedules`. For each signed-in persona:
-`persona_token` (:235, wraps `api/handlers/auth.rs:955 live_access_token`) → `plan_persona` (:367):
+`persona_token` (:235, wraps `dojo_client/live_session.rs live_access_token`) → `plan_persona` (:367):
 `POST /v1/you/repositories` (:436, every cloned repo with a `repo_key`) → `GET /v1/you/sync/plan` →
 `push_allowed` (:821, `POST /v1/you/metrics`; watermark `sensei.repository_metrics.shared_at` through
 `mark_metric_rows_shared`, `db/pg_store/sync.rs:484`) → `push_graphs` (:639) / `push_checkout`

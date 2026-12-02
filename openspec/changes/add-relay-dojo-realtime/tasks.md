@@ -43,7 +43,7 @@ the real daemon on :7744. Local dōjō only (`scripts/deploy-dojo-db.sh`); never
       `packages/state/relay/assemble.spec.ts`; green `assembleNow` / `assembleQueue` / `assembleTaskView`.
 - [ ] 2.9 E2E: Playwright project `relay-dojo` in `app/e2e/playwright.config.ts` + Makefile `test-relay-dojo-e2e`
       (local Supabase + wrangler up; e2e persona and membership seeded in `sensei_e2e`; session in a dedicated Keychain
-      slot, removed at teardown — read `crates/senseid/src/api/handlers/auth.rs` `live_access_token` for the slot
+      slot, removed at teardown — read `crates/senseid/src/dojo_client/live_session.rs` `live_access_token` for the slot
       format first). `app/e2e/tests/relay-dojo-sync.spec.ts`: register lanes with the fake crew; rows appear in local
       Supabase (`app/e2e/lib/psql.ts`) within 3 s; an unregistered lane goes `removed`; no `report_md`.
 
