@@ -309,8 +309,8 @@ crates/senseid/src/api/handlers/sessions.rs	672	LOW	Err(e) => {
 crates/senseid/src/api/handlers/sessions.rs	786	LOW	Err(_) => tracing::warn!(workspace = %workspace,
 crates/senseid/src/api/handlers/stance.rs	115	LOW	.ok()
 crates/senseid/src/api/handlers/tasks.rs	236	LOW	let event = result.ok()?;
-crates/senseid/src/api/handlers/tool_signals.rs	132	LOW	.ok()
-crates/senseid/src/api/handlers/tool_signals.rs	134	LOW	let days_since_last_use = last_used.map(|last| (now - last).num_days()).unwrap_or(i64::MAX);
+crates/senseid/src/model/tool_signals.rs	132	LOW	.ok()
+crates/senseid/src/model/tool_signals.rs	134	LOW	let days_since_last_use = last_used.map(|last| (now - last).num_days()).unwrap_or(i64::MAX);
 crates/senseid/src/api/handlers/workspace.rs	1058	LOW	Err(_) => None,
 crates/senseid/src/api/handlers/workspace_detail.rs	155	LOW	let uuid = crate::api::util::resolve_workspace_uuid(state, id).await.ok().flatten()?;
 crates/senseid/src/api/handlers/workspace_detail.rs	156	LOW	let workspace = state.pg.get_workspace(&uuid).await.ok().flatten()?;
