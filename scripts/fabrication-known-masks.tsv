@@ -64,8 +64,8 @@ crates/senseid/src/tasks/handlers/tool_insights.rs	30	HIGH	raw_rows.iter().filte
 crates/senseid/src/tasks/library_update_scheduler.rs	231	HIGH	let advs = vuln.advisories(ecosystem, name).await.unwrap_or_default();
 crates/senseid/src/tasks/processors/metadata/frontmatter.rs	144	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(&rest[..idx]).unwrap_or_default();
 crates/senseid/src/tasks/processors/metadata/frontmatter.rs	148	HIGH	let map = serde_yaml::from_str::<serde_yaml::Mapping>(stripped).unwrap_or_default();
-crates/senseid/src/tool_discovery.rs	276	HIGH	let builtins = pg.distinct_builtin_tool_names().await.unwrap_or_default();
-crates/senseid/src/tool_discovery.rs	293	HIGH	let servers = pg.list_mcp_servers(None).await.unwrap_or_default();
+crates/senseid/src/tool_discovery.rs	258	HIGH	let builtins = pg.distinct_builtin_tool_names().await.unwrap_or_default();
+crates/senseid/src/tool_discovery.rs	275	HIGH	let servers = pg.list_mcp_servers(None).await.unwrap_or_default();
 database/ddl/procedure/staging/import_assistant_events.ddl	31	HIGH	, coalesce(stg.family, 'claude')::sensei.assistant_family as family
 database/ddl/procedure/staging/import_assistant_events.ddl	35	HIGH	, coalesce(stg.ts, extract(epoch from now())::bigint * 1000) as ts
 database/ddl/view/sensei/workspace_quality_signals.ddl	40	HIGH	, COALESCE(ftr.ftr_7d, 0) AS ftr_7d
@@ -187,10 +187,10 @@ crates/senseid/src/tasks/log_pruner.rs	43	MEDIUM	let days = parse_retention(pg.g
 crates/senseid/src/tasks/mcp_discovery.rs	108	MEDIUM	let s = std::fs::read_to_string(path).ok()?;
 crates/senseid/src/tasks/mcp_discovery.rs	109	MEDIUM	json5::from_str::<Value>(&s).ok()
 crates/senseid/src/tasks/processors/metadata/frontmatter.rs	52	MEDIUM	let v: serde_json::Value = serde_yaml::from_str(&yaml).ok()?;
-crates/senseid/src/tool_discovery.rs	239	MEDIUM	let repos = pg.get_workspace_repos(&pid).await.unwrap_or_default();
-crates/senseid/src/tool_discovery.rs	292	MEDIUM	let usage_prefixes = pg.usage_mcp_prefix_tools().await.unwrap_or_default();
-crates/senseid/src/tool_discovery.rs	335	MEDIUM	let _ = pg.set_mcp_server_connection_state(&id, "connected").await;
-crates/senseid/src/tool_discovery.rs	369	MEDIUM	let _ = pg.set_mcp_server_connection_state(&id, "error").await;
+crates/senseid/src/tool_discovery.rs	221	MEDIUM	let repos = pg.get_workspace_repos(&pid).await.unwrap_or_default();
+crates/senseid/src/tool_discovery.rs	274	MEDIUM	let usage_prefixes = pg.usage_mcp_prefix_tools().await.unwrap_or_default();
+crates/senseid/src/tool_discovery.rs	317	MEDIUM	let _ = pg.set_mcp_server_connection_state(&id, "connected").await;
+crates/senseid/src/tool_discovery.rs	351	MEDIUM	let _ = pg.set_mcp_server_connection_state(&id, "error").await;
 crates/senseid/src/model/transcript/claude.rs	49	MEDIUM	let Ok(projects) = std::fs::read_dir(&self.root) else {
 crates/senseid/src/model/transcript/claude.rs	53	MEDIUM	let Ok(entries) = std::fs::read_dir(proj.path()) else {
 crates/senseid/src/model/transcript/copilot_cli.rs	29	MEDIUM	let Ok(conn) = rusqlite::Connection::open_with_flags(
@@ -432,8 +432,8 @@ crates/senseid/src/tasks/metrics_scheduler.rs	191	LOW	Err(e) => {
 crates/senseid/src/tasks/metrics_scheduler.rs	241	LOW	Err(e) => {
 crates/senseid/src/tasks/processors/metadata/frontmatter.rs	203	LOW	let content = std::fs::read_to_string(find_readme(repo_path)?).ok()?;
 crates/senseid/src/tasks/reconcile_scheduler.rs	213	LOW	let stall_ms = parse_stall_secs(pg.get_config(WATCHER_STALL_KEY).await.ok().flatten()) * 1000;
-crates/senseid/src/tool_discovery.rs	178	LOW	for entry in walkdir::WalkDir::new(&cache).max_depth(6).into_iter().filter_map(|e| e.ok()) {
-crates/senseid/src/tool_discovery.rs	270	LOW	let _ = pg.prune_stale_mcp_servers(scan_start).await;
+crates/senseid/src/tool_discovery.rs	160	LOW	for entry in walkdir::WalkDir::new(&cache).max_depth(6).into_iter().filter_map(|e| e.ok()) {
+crates/senseid/src/tool_discovery.rs	252	LOW	let _ = pg.prune_stale_mcp_servers(scan_start).await;
 crates/senseid/src/model/transcript/claude.rs	78	LOW	let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
 crates/senseid/src/model/transcript/copilot_cli.rs	51	LOW	let content = std::fs::read_to_string(path).ok()?;
 crates/senseid/src/model/transcript/copilot_cli.rs	74	LOW	Err(_) => continue,
