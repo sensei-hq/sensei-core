@@ -1766,7 +1766,7 @@ impl PgStore {
 
         let (target_id, target_name) = match &fact.target {
             TargetRef::Lib { fqn, name, package } => {
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 sensei_model::graph_facts::arm_tally::bump(fact.kind, "lib");
                 let id = self
                     .upsert_lib_node_by_fqn(&crate::pg_store::LibNodeRow {
@@ -1785,13 +1785,13 @@ impl PgStore {
                     // INDISTINGUISHABLE from the stub path in final state —
                     // demonstrated by probe, both end as a resolved edge to an
                     // enriched node — so nothing else can prove it still runs.
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "test-support"))]
                     sensei_model::graph_facts::arm_tally::bump(fact.kind, "in-file");
                     (Some(*id), None)
                 }
                 None => match on_miss {
                     OnMiss::CreateStub { kind } => {
-                        #[cfg(test)]
+                        #[cfg(any(test, feature = "test-support"))]
                         sensei_model::graph_facts::arm_tally::bump(fact.kind, "stub");
                         let id = self
                             .upsert_node_by_fqn(crate::pg_store::FqnNode {
@@ -1814,7 +1814,7 @@ impl PgStore {
                 },
             },
             TargetRef::Unresolvable { name } => {
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 sensei_model::graph_facts::arm_tally::bump(fact.kind, "unresolvable");
                 (None, Some(name.clone()))
             }
