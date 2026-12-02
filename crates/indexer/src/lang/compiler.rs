@@ -859,6 +859,92 @@ mod placement_tests {
         );
     }
 
+    /// An engine that must never be consulted: `place_with` with no compile
+    /// has no answers, so it asks no questions. Every body panics rather
+    /// than returning a dummy, so consulting it fails the test instead of
+    /// passing on a meaningless value.
+    struct SilentEngine;
+    impl CompilerEngine for SilentEngine {
+        fn manifest(&self) -> &'static str {
+            unreachable!("no compile ran")
+        }
+        fn locate(&self, _package_dir: &str) -> Invocation {
+            unreachable!("no compile ran")
+        }
+        fn project_root(&self, _located: &str) -> Option<String> {
+            unreachable!("no compile ran")
+        }
+        fn locate_compiler(&self, _project_root: &str) -> Invocation {
+            unreachable!("no compile ran")
+        }
+        fn sources(&self) -> &'static [&'static str] {
+            unreachable!("no compile ran")
+        }
+        fn configs(&self) -> &'static [&'static str] {
+            unreachable!("no compile ran")
+        }
+        fn compile(
+            &self,
+            _compiler: &str,
+            _project_root: &str,
+            _output: &str,
+            _config: &str,
+        ) -> Invocation {
+            unreachable!("no compile ran")
+        }
+        fn target(
+            &self,
+            _symbol: &str,
+            _index: &CompilerIndex,
+            _declarations: &dyn Declarations,
+        ) -> Result<Fqn, Reason> {
+            unreachable!("no compile ran")
+        }
+    }
+
+    /// WITHOUT A COMPILE, THE WALK'S REFERENCES REACH THE LADDER UNSTAMPED
+    /// (#588).
+    ///
+    /// `place_with` with no compile used to stamp every call `engine_not_run`,
+    /// so a file whose project never compiled placed nothing even where the
+    /// walk and ladder prove the target from the source alone. The ladder
+    /// climbs `Unplaced` (and retries `ReceiverTypeUnknown` once a completed
+    /// pass is in hand) — the parser places what it can until a compile
+    /// refines it. Language-neutral by construction: this is the shared
+    /// step, not any adapter's.
+    #[test]
+    fn without_a_compile_the_walks_references_reach_the_ladder_unstamped() {
+        let refs = vec![
+            call(span(3, 4, 10), unplaced("bind")),
+            call(
+                span(2, 12, 27),
+                Resolution::Unresolved {
+                    reason: Reason::Unplaced,
+                    evidence: Evidence {
+                        name: "open".into(),
+                        node_kind: "identifier".into(),
+                        reach: Reach::Item,
+                        saw: vec![],
+                    },
+                },
+            ),
+        ];
+        let out = place_with(&SilentEngine, None, refs, TEXT);
+        assert!(
+            matches!(
+                &out[0].target,
+                Resolution::Unresolved { reason: Reason::ReceiverTypeUnknown, .. }
+            ),
+            "the walk's miss reaches the ladder as the walk left it, got {:?}",
+            out[0].target
+        );
+        assert!(
+            matches!(&out[1].target, Resolution::Unresolved { reason: Reason::Unplaced, .. }),
+            "Unplaced reaches the ladder, got {:?}",
+            out[1].target
+        );
+    }
+
     #[test]
     fn a_file_the_compiler_did_not_cover_says_so_on_every_call() {
         let refs = vec![call(
