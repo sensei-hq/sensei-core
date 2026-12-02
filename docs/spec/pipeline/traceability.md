@@ -9,7 +9,7 @@
 
 **Owner files:**
 - Scanner: `crates/senseid/src/db/pg_store.rs::scan_project_doc_drift`
-- Extractor: `crates/sensei-model/src/model/analysis/doc_drift.rs` — identifier extraction (unit-tested; no DB round-trip)
+- Extractor: `crates/model/src/model/analysis/doc_drift.rs` — identifier extraction (unit-tested; no DB round-trip)
 - Persistence: `sensei.drift_items` (proposed table) + reads from `sensei.nodes`
 - Fix action: `crates/senseid/src/api/handlers/traceability.rs`
 

@@ -4,7 +4,7 @@
 - Membership: `crates/senseid/src/dojo/memberships.rs`
 - Routing: `crates/senseid/src/dojo/routing.rs`
 - Triage queue: `crates/senseid/src/dojo/triage.rs`
-- Attribution / dereference: `crates/sensei-model/src/model/dojo/attribution.rs`
+- Attribution / dereference: `crates/model/src/model/dojo/attribution.rs`
 - Federation transport: `crates/hive-mind/` + `crates/hive-protocol/`
 
 ## Purpose

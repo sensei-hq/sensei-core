@@ -11,7 +11,7 @@ pushed; full suite green on 262486f0d (senseid 4,965, sensei-model 467).
 - Step 7: `module_cycles_only_go_down` ratchet, 5 → **2**. Left:
   `adapters`/`indexer`/`libraries` (one crate in step 8) and
   `tasks`/`watcher` (both workers).
-- Step 8: `crates/sensei-model` = `model` + `util`, `paths`, `runs`,
+- Step 8: `crates/model` = `model` + `util`, `paths`, `runs`,
   `canonical_json`. senseid names it directly (`sensei_model::…`); the
   indexer does not follow a crate-root re-export. `test-support` feature for
   fixtures senseid's tests use; in `make bump` and `test-fast`.

@@ -156,4 +156,4 @@ curl -s http://localhost:7744/api/tasks?status=queued | jq 'length'
   observatory data half (capture → map → analysis → knowledge) and section statuses.
 - [prd/02-objectives.md](../../../02-objectives.md) · [prd/01-vision.md §The core loop](../../../01-vision.md#the-core-loop).
 - Crate: `crates/senseid/src/tasks/{analyzer_scheduler.rs,handlers/*}`;
-  `crates/sensei-model/src/model/tool_signals.rs`.
+  `crates/model/src/model/tool_signals.rs`.

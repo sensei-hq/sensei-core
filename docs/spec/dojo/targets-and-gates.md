@@ -33,7 +33,7 @@ guard. The dōjo scope includes the metric enums and the staging pair by name
 |---|---|---|---|
 | 1 | Hard-rule violations | none | `sensei.rule_check_runs` (`ddl/table/sensei/rule_check_runs.ddl:15–23`: rule, verdict, `ran_at`; no commit sha), written by `checker.rs:87 run_checkers` |
 | 2 | Coverage on guarded paths | `coverage` (ratio, higher_better, task `coverage`) | lcov ingest in `tasks/handlers/metrics/coverage.rs` (`parse_lcov` :109 sums LH/LF across every record; no per-file split) |
-| 3 | New layer violations | none | computed on demand, not persisted: `crates/sensei-model/src/model/analysis/layering.rs` (Tarjan over module/structure edges; under derived layering every violation is a cycle edge, doc :36–60), so target 3 = the Up-edge count. Declared layers do not exist. #156 (L2) persists it |
+| 3 | New layer violations | none | computed on demand, not persisted: `crates/model/src/model/analysis/layering.rs` (Tarjan over module/structure edges; under derived layering every violation is a cycle edge, doc :36–60), so target 3 = the Up-edge count. Declared layers do not exist. #156 (L2) persists it |
 | 4 | New dependency cycles | none | the same `layering.rs` cycle computation, on demand; #156 (L2) persists a cycle count |
 | 5 | Modules in the zone of pain | none | `sensei.component_zones(p_workspace_id)` (`ddl/function/sensei/component_zones.ddl:17`), current graph only |
 | 6 | Changed functions over complexity 10 | none | `sensei.file_complexity` (`ddl/table/sensei/file_complexity.ddl:3–12`): per FILE `complex` count at HEAD; no per-function row |
