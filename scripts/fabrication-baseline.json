@@ -22,9 +22,9 @@
   "crates/senseid/src/db/pg_store/workspaces.rs": 1,
   "crates/senseid/src/dojo_client/dojo_auth.rs": 3,
   "crates/senseid/src/dojo_client/user_plane.rs": 1,
-  "crates/senseid/src/indexer/community.rs": 1,
+  "crates/senseid/src/tasks/code_index/community.rs": 1,
   "crates/senseid/src/indexer/index.rs": 1,
-  "crates/senseid/src/indexer/workspace.rs": 2,
+  "crates/senseid/src/tasks/code_index/workspace.rs": 2,
   "crates/senseid/src/tasks/handlers/advance_run.rs": 1,
   "crates/senseid/src/tasks/handlers/consolidate.rs": 1,
   "crates/senseid/src/tasks/handlers/corrections.rs": 4,
@@ -47,7 +47,7 @@
   "crates/senseid/src/adapters/metadata/frontmatter.rs": 1,
   "crates/senseid/src/api/handlers/workspace_detail.rs": 2,
   "crates/senseid/src/git_identity.rs": 2,
-  "crates/senseid/src/indexer/pipeline.rs": 2,
+  "crates/senseid/src/tasks/code_index/pipeline.rs": 2,
   "crates/senseid/src/libraries/advisory.rs": 2,
   "crates/senseid/src/libraries/registry.rs": 2,
   "crates/senseid/src/qlty.rs": 1,
@@ -72,7 +72,6 @@
   "crates/senseid/src/db/pg_store/graph.rs": 1,
   "crates/senseid/src/db/pg_store/patterns.rs": 2,
   "crates/senseid/src/indexer/lib_indexer.rs": 1,
-  "crates/senseid/src/indexer/pipeline.rs": 1,
   "crates/senseid/src/libraries/mod.rs": 3,
   "crates/senseid/src/tasks/analyzer_scheduler.rs": 1,
   "crates/senseid/src/tasks/contribute_scheduler.rs": 1,
@@ -82,7 +81,8 @@
   "crates/senseid/src/tasks/handlers/metrics/coverage.rs": 2,
   "crates/senseid/src/tasks/handlers/scan.rs": 4,
   "crates/senseid/src/tasks/metrics_scheduler.rs": 2,
-  "crates/senseid/src/transcript/mod.rs": 2
+  "crates/senseid/src/transcript/mod.rs": 2,
+  "crates/senseid/src/indexer/placement_on_disk.rs": 1
  },
  "R4": {
   "crates/model/src/model/transcript/copilot_cli.rs": 2,
@@ -90,9 +90,9 @@
   "crates/senseid/src/api/handlers/observatory.rs": 1,
   "crates/senseid/src/dojo/relay_project.rs": 1,
   "crates/senseid/src/indexer/llms_indexer.rs": 2,
-  "crates/senseid/src/indexer/pipeline.rs": 1,
   "crates/senseid/src/tasks/handlers/tool_insights.rs": 1,
-  "crates/senseid/src/tool_discovery.rs": 1
+  "crates/senseid/src/tool_discovery.rs": 1,
+  "crates/senseid/src/indexer/placement_on_disk.rs": 1
  },
  "R5": {
   "crates/bootstrap/src/config.rs": 2,
@@ -124,12 +124,12 @@
   "crates/senseid/src/adapters/manifest/pyproject.rs": 3,
   "crates/senseid/src/api/handlers/query.rs": 1,
   "crates/senseid/src/indexer/lib_indexer.rs": 1,
-  "crates/senseid/src/indexer/pipeline.rs": 1,
   "crates/senseid/src/libraries/dependencies.rs": 2,
   "crates/senseid/src/libraries/mod.rs": 1,
   "crates/senseid/src/libraries/registry.rs": 1,
   "crates/senseid/src/tasks/handlers/process.rs": 1,
-  "crates/transcript-formats/src/journal.rs": 1
+  "crates/transcript-formats/src/journal.rs": 1,
+  "crates/senseid/src/indexer/placement_on_disk.rs": 1
  },
  "S1": {
   "database/ddl/function/dojo/file_metric_rows.ddl": 1,

@@ -108,9 +108,9 @@ crates/senseid/src/dojo_client/dojo_auth.rs	R5	.ok()	PARSE-DEFAULT	.ok() — par
 crates/senseid/src/dojo_client/dojo_auth.rs	R5	serde_json::from_str::<serde_json::Value>(body).ok()?["error_code"].as_str().map(String::from)	PARSE-DEFAULT	.ok() — error body parse -> None documented	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/dojo_client/glyph_sync.rs	R1	pg.set_config(GLYPHS_SET_AT_KEY, p.glyphs_set_at.as_deref().unwrap_or_default())	GENUINE-EMPTY	.unwrap_or_default() — None stamp written as empty, filtered on read	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/federation/mod.rs	R3	Err(e) => {	PARSE-DEFAULT	Err(e) => — aborts push, no fabricated value	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/indexer/community.rs	R3	Err(e) => {	GENUINE-EMPTY	Err(e) => — list fail logs and returns	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/indexer/community.rs	R4	.filter_map(|&idx| uuid::Uuid::parse_str(&node_ids[idx]).ok())	GENUINE-EMPTY	.ok() — DB ids are uuids; invariant	audit 2026-11-03 App. C	2026-11-03
-crates/senseid/src/indexer/community.rs	R4	members.iter().filter_map(|&idx| uuid::Uuid::parse_str(&node_ids[idx]).ok()).collect();	GENUINE-EMPTY	.ok() — DB ids are uuids; invariant	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/tasks/code_index/community.rs	R3	Err(e) => {	GENUINE-EMPTY	Err(e) => — list fail logs and returns	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/tasks/code_index/community.rs	R4	.filter_map(|&idx| uuid::Uuid::parse_str(&node_ids[idx]).ok())	GENUINE-EMPTY	.ok() — DB ids are uuids; invariant	audit 2026-11-03 App. C	2026-11-03
+crates/senseid/src/tasks/code_index/community.rs	R4	members.iter().filter_map(|&idx| uuid::Uuid::parse_str(&node_ids[idx]).ok()).collect();	GENUINE-EMPTY	.ok() — DB ids are uuids; invariant	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/indexer/compiler_session.rs	R1	std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())	PARSE-DEFAULT	.unwrap_or_else( — canonicalize documented fallback	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/indexer/index.rs	R4	files.iter().filter_map(|placed| read_one(placed, types).ok()).collect()	GENUINE-EMPTY	.ok() — counted drop by contract	audit 2026-11-03 App. C	2026-11-03
 crates/senseid/src/indexer/lang/rust/walk.rs	R3	Err(_) => Vec::new(),	GENUINE-EMPTY	Err(_) => — unmintable ref -> no candidate; added	audit 2026-11-03 App. C	2026-11-03

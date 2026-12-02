@@ -54,7 +54,7 @@ crates/senseid/src/db/pg_store/mod.rs	1091	HIGH	let scope: dojo_protocol::Artifa
 crates/senseid/src/db/pg_store/mod.rs	1095	HIGH	let attribution: dojo_protocol::Attribution = serde_json::from_value(attribution_v).unwrap_or_else(|e| {
 crates/senseid/src/db/pg_store/sessions.rs	1204	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
 crates/senseid/src/db/pg_store/sessions.rs	1293	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
-crates/senseid/src/indexer/community.rs	381	HIGH	let meta = pg.get_node_name_kind(&god_ids).await.unwrap_or_default();
+crates/senseid/src/tasks/code_index/community.rs	381	HIGH	let meta = pg.get_node_name_kind(&god_ids).await.unwrap_or_default();
 crates/senseid/src/tasks/handlers/advance_run.rs	531	HIGH	.ok()
 crates/senseid/src/tasks/handlers/publish_run.rs	115	HIGH	update.workspace_slug = ctx.pg().run_workspace_slug(&run_id).await.ok().flatten();
 crates/senseid/src/tasks/handlers/repo_scan.rs	734	HIGH	.ok()
@@ -133,12 +133,12 @@ crates/senseid/src/indexer/lib_indexer.rs	913	MEDIUM	Err(e) => {
 crates/senseid/src/indexer/lib_indexer.rs	988	MEDIUM	Err(e) => {
 crates/senseid/src/indexer/lib_indexer.rs	1062	MEDIUM	Err(e) => {
 crates/senseid/src/indexer/lib_indexer.rs	1069	MEDIUM	Err(e) => {
-crates/senseid/src/indexer/pipeline.rs	450	MEDIUM	let content = std::fs::read_to_string(&lock).ok()?;
-crates/senseid/src/indexer/pipeline.rs	453	MEDIUM	.unwrap_or_default();
-crates/senseid/src/indexer/pipeline.rs	627	MEDIUM	let content = std::fs::read_to_string(p).ok()?;
-crates/senseid/src/indexer/pipeline.rs	1142	MEDIUM	.filter_map(Result::ok)
-crates/senseid/src/indexer/pipeline.rs	1154	MEDIUM	Err(_) => Vec::new(),
-crates/senseid/src/indexer/pipeline.rs	1158	MEDIUM	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
+crates/senseid/src/tasks/code_index/pipeline.rs	450	MEDIUM	let content = std::fs::read_to_string(&lock).ok()?;
+crates/senseid/src/tasks/code_index/pipeline.rs	453	MEDIUM	.unwrap_or_default();
+crates/senseid/src/tasks/code_index/pipeline.rs	627	MEDIUM	let content = std::fs::read_to_string(p).ok()?;
+crates/senseid/src/indexer/placement_on_disk.rs	51	MEDIUM	.filter_map(Result::ok)
+crates/senseid/src/indexer/placement_on_disk.rs	63	MEDIUM	Err(_) => Vec::new(),
+crates/senseid/src/indexer/placement_on_disk.rs	67	MEDIUM	let Ok(text) = std::fs::read_to_string(manifest) else { continue };
 crates/senseid/src/libraries/advisory.rs	189	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
 crates/senseid/src/libraries/advisory.rs	197	MEDIUM	.ok()?;
 crates/senseid/src/libraries/advisory.rs	201	MEDIUM	let body = resp.text().await.ok()?;
@@ -388,7 +388,7 @@ crates/senseid/src/indexer/lib_indexer.rs	44	LOW	let Ok(content) = std::fs::read
 crates/senseid/src/indexer/lib_indexer.rs	959	LOW	&& let Ok(full) = fetch_lib_url_with_timeout(&full_url, 15).await
 crates/senseid/src/indexer/llms_indexer.rs	43	LOW	for entry in WalkDir::new(dir).max_depth(3).into_iter().filter_map(|e| e.ok()) {
 crates/senseid/src/indexer/llms_indexer.rs	67	LOW	for entry in WalkDir::new(repo).max_depth(6).into_iter().filter_map(|e| e.ok()) {
-crates/senseid/src/indexer/pipeline.rs	280	LOW	if let Ok(text) = std::fs::read_to_string(root.join(".gitmodules")) {
+crates/senseid/src/tasks/code_index/pipeline.rs	280	LOW	if let Ok(text) = std::fs::read_to_string(root.join(".gitmodules")) {
 crates/senseid/src/indexer/scan_repo.rs	373	LOW	let Ok(entry) = entry else {
 crates/senseid/src/installer/install.rs	137	LOW	if let Ok(entries) = fs::read_dir(&live_dir) {
 crates/senseid/src/installer/install.rs	155	LOW	if let Ok(entries) = fs::read_dir(&disabled_dir) {
