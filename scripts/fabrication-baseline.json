@@ -50,7 +50,7 @@
   "crates/senseid/src/tasks/code_index/pipeline.rs": 2,
   "crates/indexer/src/libraries/advisory.rs": 2,
   "crates/indexer/src/libraries/registry.rs": 2,
-  "crates/senseid/src/qlty.rs": 1,
+  "crates/model/src/qlty.rs": 1,
   "crates/senseid/src/tool_discovery/mcp_discovery.rs": 1
  },
  "R3": {
@@ -60,7 +60,7 @@
   "crates/transcript/src/opencode.rs": 1,
   "crates/transcript/src/vscode.rs": 4,
   "crates/transcript/src/zed.rs": 1,
-  "crates/senseid/src/agent_spawn.rs": 1,
+  "crates/model/src/agent_spawn.rs": 1,
   "crates/senseid/src/api/handlers/identity.rs": 1,
   "crates/senseid/src/api/handlers/playbook.rs": 1,
   "crates/senseid/src/api/handlers/query.rs": 3,

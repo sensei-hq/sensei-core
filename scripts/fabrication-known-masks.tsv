@@ -44,7 +44,7 @@ crates/senseid/src/api/handlers/knowledge.rs	1295	HIGH	let pairs = state.pg.fold
 crates/senseid/src/api/handlers/knowledge.rs	1302	HIGH	Err(e) => {
 crates/senseid/src/api/handlers/knowledge.rs	1309	HIGH	resolved.unwrap_or_default()
 crates/senseid/src/api/handlers/sessions.rs	491	HIGH	Err(_) => tracing::warn!(
-crates/senseid/src/api/handlers/stance.rs	72	HIGH	.unwrap_or_else(|_| crate::stance::ResolvedStance::fallback());
+crates/senseid/src/api/handlers/stance.rs	72	HIGH	.unwrap_or_else(|_| sensei_model::stance::ResolvedStance::fallback());
 crates/senseid/src/api/handlers/workspace.rs	334	HIGH	let existing = std::fs::read_to_string(&readme).unwrap_or_default();
 crates/senseid/src/assistants/helpers.rs	141	HIGH	json5::from_str::<serde_json::Value>(&raw).unwrap_or(serde_json::json!({}))
 crates/senseid/src/assistants/watchdog.rs	88	HIGH	let last = pg.latest_hook_event_ts(CLAUDE_FAMILY).await.unwrap_or_else(|e| {
@@ -148,7 +148,7 @@ crates/indexer/src/libraries/mod.rs	104	MEDIUM	Err(e) => {
 crates/indexer/src/libraries/registry.rs	262	MEDIUM	let client = reqwest::Client::builder().build().ok()?;
 crates/indexer/src/libraries/registry.rs	263	MEDIUM	let resp = client.get(&url).header("User-Agent", "sensei-daemon").send().await.ok()?;
 crates/indexer/src/libraries/registry.rs	267	MEDIUM	let body = resp.text().await.ok()?;
-crates/senseid/src/qlty.rs	36	MEDIUM	let out = cmd.args(args).current_dir(dir).output().ok()?;
+crates/model/src/qlty.rs	36	MEDIUM	let out = cmd.args(args).current_dir(dir).output().ok()?;
 crates/senseid/src/tasks/activity_pruner.rs	101	MEDIUM	let days = parse_retention(pg.get_config("activity.retention_days").await.ok().flatten());
 crates/senseid/src/tasks/activity_pruner.rs	103	MEDIUM	parse_backstop(pg.get_config("activity.capture_backstop_days").await.ok().flatten(), days);
 crates/senseid/src/tasks/activity_pruner.rs	116	MEDIUM	pg.get_config("tasks.execution_retention_days").await.ok().flatten(),
@@ -278,8 +278,8 @@ crates/indexer/src/adapters/manifest/npm.rs	554	LOW	let Ok(v) = serde_json::from
 crates/indexer/src/adapters/manifest/pyproject.rs	27	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
 crates/indexer/src/adapters/manifest/pyproject.rs	54	LOW	let Ok(pyp) = content.parse::<toml::Value>() else {
 crates/indexer/src/adapters/manifest/pyproject.rs	92	LOW	let Ok(pyp) = content.parse::<toml::Value>() else { return Vec::new() };
-crates/senseid/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
-crates/senseid/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
+crates/model/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
+crates/model/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
 crates/senseid/src/api/handlers/auth.rs	1015	LOW	let email = usable.as_ref().ok().and_then(|v| v["email"].as_str().map(String::from));
 crates/senseid/src/api/handlers/auth.rs	1272	LOW	"tenantKey": format!("github/{}", o["login"].as_str().unwrap_or_default()),
 crates/senseid/src/api/handlers/codebase.rs	64	LOW	let repo_id = q.repo_id.unwrap_or_default();
@@ -414,7 +414,7 @@ crates/senseid/src/tasks/handlers/generate.rs	231	LOW	.unwrap_or(serde_json::Val
 crates/senseid/src/tasks/handlers/generate.rs	247	LOW	.unwrap_or(false)
 crates/senseid/src/tasks/handlers/generate.rs	286	LOW	if ctx.pg().memory_exists_with_source(&pattern_id).await.unwrap_or(false) {
 crates/model/src/fsutil.rs	66	LOW	Err(_) => return Some(ScanSkipReason::BinaryContent), // unreadable → skippable
-crates/senseid/src/tasks/handlers/metrics/churn.rs	309	LOW	let Ok(out) = crate::git::run_bytes(std::path::Path::new(root), &args) else {
+crates/senseid/src/tasks/handlers/metrics/churn.rs	309	LOW	let Ok(out) = sensei_model::git::run_bytes(std::path::Path::new(root), &args) else {
 crates/senseid/src/tasks/handlers/metrics/churn.rs	312	LOW	let Ok(commits) = crate::indexer::git_history::parse_log(&out) else {
 crates/senseid/src/tasks/handlers/metrics/coverage.rs	87	LOW	Err(e) => {
 crates/senseid/src/tasks/handlers/metrics/explainer.rs	67	LOW	.ok()
