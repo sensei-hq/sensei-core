@@ -7,8 +7,8 @@ core is built and tested locally.
 
 | Repository | Visibility | Holds |
 |---|---|---|
-| `sensei-core` (today's `sensei`, renamed) | private | the full history; the pure crates (model, indexer, harness/assistants, metrics, relay), `database/` DDL, `dojo-protocol`, and dōjō |
-| `sensei` (new) | public, fresh history | the shell: `senseid`'s API, workers and entry point; `cli`, `mcp`, `bootstrap`, `logger`; the desktop app; releases; the tap and marketplace mirrors |
+| `sensei-core` (today's `sensei`, renamed) | private | the full history; the pure crates (model, indexer, transcript, relay), the store (`sensei-store`: every query, metric SQL included), the domain services and workers (`sensei-engine`), `database/` DDL, `dojo-protocol`, and dōjō |
+| `sensei` (new) | public, fresh history | the shell: `senseid`'s HTTP API and entry point; `cli`, `mcp`, `bootstrap`, `logger`; the desktop app; releases; the tap and marketplace mirrors |
 | `gateway`, `website`, `marketplace`, `homebrew-tap` | public | unchanged |
 
 - **One private core repo, not one per library.** The libraries share one model, and most changes cross two of them.
@@ -17,7 +17,12 @@ core is built and tested locally.
   `dojo`/`relay` schemas. Since 2026-11-01, 44 of its 121 commits (36%) also touched `crates/` or `app/`. It moves to
   its own private repo once `dojo-protocol` is versioned and stable.
 - **The crates are pure** (see `docs/analysis/2026-12-01-architecture-zones-and-layers.md`, step 8). They never touch
-  the store; the shell's workers read from the database, call the core, and write back.
+  the store; the workers read from the database, call the pure crates, and write back.
+- **The store and the workers are core too (user, 2026-12-02).** The store is a data layer independent of the other
+  libraries; the daemon and its workers use it, and the app talks only to the daemon. So everything below the API is
+  private: the pure crates, the store, the domain services and the workers. The public shell is the HTTP API and the
+  entry point (about 49k of `senseid`'s 270k lines), plus the processes that reach the daemon over HTTP. No module
+  below the API references it (`architecture::upward_references_only_go_down`), so the line is clean by construction.
 
 ## Why fresh history for the public repo
 
@@ -50,6 +55,7 @@ core is built and tested locally.
 |---|---|---|
 | 1 | Layering steps 2–6 remove the module cycles (`architecture::LAYERS` guards them) | yes |
 | 2 | Step 8: the pure crates split out inside this workspace | yes |
+| 2b | Step 9: the store (`sensei-store`), then the domain services and workers (`sensei-engine`); `senseid` keeps the API and entry point | yes |
 | 3 | Make targets for local core CI and the dōjō deploys | yes |
 | 4 | Rename `sensei` → `sensei-core` (private) | **ask first** |
 | 5 | Create the public `sensei`: the shell with fresh history, the core as a tagged git dependency, hardened CI, releases, and the tap repointed | **ask first** |
