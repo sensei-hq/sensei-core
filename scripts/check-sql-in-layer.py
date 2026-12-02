@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refuse production SQL outside the persistence layer (#227).
 
-`crates/senseid/src/db/pg_store/` IS the persistence layer. Thirty production
+`crates/store/src/pg_store/` (the `sensei-store` crate) IS the persistence layer. Thirty production
 statements lived outside it — the metric computers, the gateway catalogue read,
 one federation lookup — and an ADR briefly defended that as a deliberate
 exception. It was superseded the same day for a reason this script exists to
@@ -34,7 +34,9 @@ from _rust_scan import TestCode  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "crates/senseid/src"
-LAYER = "db/pg_store/"
+# The layer is its own crate (`sensei-store`, architecture step 9b), so every
+# statement in the daemon is outside it.
+LAYER = "crates/store/src/pg_store/"
 CALL = re.compile(r"sqlx_core::query(_as)?::query(_as)?\b")
 
 
@@ -60,7 +62,7 @@ def main() -> int:
         offences.append((rel, lineno, text.strip()))
 
     if not offences:
-        print("check-sql-in-layer: no production SQL outside db/pg_store/ — the layer holds.")
+        print("check-sql-in-layer: no production SQL outside the store (crates/store/src/pg_store/) — the layer holds.")
         return 0
 
     print(f"check-sql-in-layer: {len(offences)} production statement(s) outside the "
@@ -69,11 +71,11 @@ def main() -> int:
         print(f"  {rel}:{lineno}")
         print(f"    {text[:110]}")
     print(
-        "\nMove each into crates/senseid/src/db/pg_store/ and call it from here.\n"
+        "\nMove each into crates/store/src/pg_store/ and call it from here.\n"
         "A read that splices a window or a filter should take the WINDOW as a\n"
         "parameter and build the predicate inside the layer — a layer method whose\n"
         "SQL still arrives from outside it is the same problem wearing a different\n"
-        "hat. See db/pg_store/metric_reads.rs for the shape, and #227 for why this\n"
+        "hat. See crates/store/src/pg_store/metric_reads.rs for the shape, and #227 for why this\n"
         "is a gate rather than a convention."
     )
     return 1

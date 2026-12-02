@@ -1,0 +1,39 @@
+[package]
+name = "sensei-store"
+version = "0.28.2"
+edition = "2024"
+description = "The sensei store: every query the daemon and its workers run. Names nothing of the daemon above it."
+
+[features]
+# The fixtures the daemon's tests share (seeding, cleanup, the relay fixtures,
+# the graph seeder, PgStore::test_store). A dependency is built without
+# `cfg(test)`, so `senseid` turns this on for its tests only.
+test-support = []
+
+[dependencies]
+sensei-indexer = { path = "../indexer" }
+sensei-model = { path = "../model" }
+sensei-relay = { path = "../relay" }
+sensei-transcript = { path = "../transcript" }
+chrono = { workspace = true, features = ["serde"] }
+dojo-protocol = { path = "../dojo-protocol" }
+flate2 = "1"
+hex = "0.4"
+libc = { workspace = true }
+regex = "1"
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2 = { workspace = true }
+sqlx-core = { workspace = true, features = ["chrono", "uuid"] }
+sqlx-postgres = { workspace = true, features = ["chrono", "uuid"] }
+sysinfo = "0.34"
+tokio = { workspace = true, features = ["full"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+sensei-bootstrap = { workspace = true }
+async-trait = "0.1"
+
+[dev-dependencies]
+sensei-model = { path = "../model", features = ["test-support"] }
+sensei-relay = { path = "../relay", features = ["test-support"] }
+tempfile = { workspace = true }

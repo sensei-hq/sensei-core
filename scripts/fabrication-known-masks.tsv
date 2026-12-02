@@ -48,12 +48,12 @@ crates/senseid/src/api/handlers/stance.rs	72	HIGH	.unwrap_or_else(|_| sensei_mod
 crates/senseid/src/api/handlers/workspace.rs	334	HIGH	let existing = std::fs::read_to_string(&readme).unwrap_or_default();
 crates/senseid/src/assistants/helpers.rs	141	HIGH	json5::from_str::<serde_json::Value>(&raw).unwrap_or(serde_json::json!({}))
 crates/senseid/src/assistants/watchdog.rs	88	HIGH	let last = pg.latest_hook_event_ts(CLAUDE_FAMILY).await.unwrap_or_else(|e| {
-crates/senseid/src/db/pg_store/metrics.rs	223	HIGH	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
-crates/senseid/src/db/pg_store/metrics.rs	1341	HIGH	let trend: Vec<f64> = daily.into_iter().map(|(_, v)| v.unwrap_or(0.0)).collect();
-crates/senseid/src/db/pg_store/mod.rs	1091	HIGH	let scope: dojo_protocol::ArtifactScope = serde_json::from_value(scope_v).unwrap_or_else(|e| {
-crates/senseid/src/db/pg_store/mod.rs	1095	HIGH	let attribution: dojo_protocol::Attribution = serde_json::from_value(attribution_v).unwrap_or_else(|e| {
-crates/senseid/src/db/pg_store/sessions.rs	1204	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
-crates/senseid/src/db/pg_store/sessions.rs	1293	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
+crates/store/src/pg_store/metrics.rs	223	HIGH	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
+crates/store/src/pg_store/metrics.rs	1341	HIGH	let trend: Vec<f64> = daily.into_iter().map(|(_, v)| v.unwrap_or(0.0)).collect();
+crates/store/src/pg_store/mod.rs	1091	HIGH	let scope: dojo_protocol::ArtifactScope = serde_json::from_value(scope_v).unwrap_or_else(|e| {
+crates/store/src/pg_store/mod.rs	1095	HIGH	let attribution: dojo_protocol::Attribution = serde_json::from_value(attribution_v).unwrap_or_else(|e| {
+crates/store/src/pg_store/sessions.rs	1204	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
+crates/store/src/pg_store/sessions.rs	1293	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
 crates/senseid/src/tasks/code_index/community.rs	381	HIGH	let meta = pg.get_node_name_kind(&god_ids).await.unwrap_or_default();
 crates/senseid/src/tasks/handlers/advance_run.rs	531	HIGH	.ok()
 crates/senseid/src/tasks/handlers/publish_run.rs	115	HIGH	update.workspace_slug = ctx.pg().run_workspace_slug(&run_id).await.ok().flatten();
@@ -126,7 +126,7 @@ crates/senseid/src/api/server.rs	790	MEDIUM	let roots = state.pg.list_watch_root
 crates/senseid/src/assistants/helpers.rs	24	MEDIUM	.ok()
 crates/senseid/src/assistants/helpers.rs	25	MEDIUM	.and_then(|s| json5::from_str::<serde_json::Value>(&s).ok())
 crates/senseid/src/assistants/helpers.rs	27	MEDIUM	.unwrap_or(false)
-crates/senseid/src/db/pg_store/metrics.rs	223	MEDIUM	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
+crates/store/src/pg_store/metrics.rs	223	MEDIUM	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
 crates/indexer/src/doc_indexer.rs	53	MEDIUM	serde_yaml::from_str(yaml).unwrap_or_default()
 crates/indexer/src/lib_indexer.rs	892	MEDIUM	Err(e) => {
 crates/indexer/src/lib_indexer.rs	913	MEDIUM	Err(e) => {
@@ -327,14 +327,14 @@ crates/senseid/src/assistants/mod.rs	445	LOW	Err(e) => {
 crates/senseid/src/assistants/mod.rs	455	LOW	Err(_) => continue,
 crates/senseid/src/assistants/watchdog.rs	54	LOW	let hours = pg.get_config("capture.max_inactivity_hours").await.unwrap_or_else(|e| {
 crates/senseid/src/assistants/watchdog.rs	58	LOW	let weekends = pg.get_config("capture.exclude_weekends").await.unwrap_or_else(|e| {
-crates/senseid/src/db/pg_store/folders.rs	74	LOW	.unwrap_or_default()
-crates/senseid/src/db/pg_store/folders.rs	99	LOW	.unwrap_or_default();
-crates/senseid/src/db/pg_store/graph.rs	3185	LOW	Err(_) => continue,
-crates/senseid/src/db/pg_store/mod.rs	934	LOW	.unwrap_or_else(|_| serde_json::json!([]));
-crates/senseid/src/db/pg_store/patterns.rs	25	LOW	Err(e) => {
-crates/senseid/src/db/pg_store/patterns.rs	57	LOW	Err(e) => {
-crates/senseid/src/db/pg_store/runs.rs	82	LOW	Ok(row.unwrap_or((None, None)))
-crates/senseid/src/db/pg_store/workspaces.rs	782	LOW	.unwrap_or((1,));
+crates/store/src/pg_store/folders.rs	74	LOW	.unwrap_or_default()
+crates/store/src/pg_store/folders.rs	99	LOW	.unwrap_or_default();
+crates/store/src/pg_store/graph.rs	3185	LOW	Err(_) => continue,
+crates/store/src/pg_store/mod.rs	934	LOW	.unwrap_or_else(|_| serde_json::json!([]));
+crates/store/src/pg_store/patterns.rs	25	LOW	Err(e) => {
+crates/store/src/pg_store/patterns.rs	57	LOW	Err(e) => {
+crates/store/src/pg_store/runs.rs	82	LOW	Ok(row.unwrap_or((None, None)))
+crates/store/src/pg_store/workspaces.rs	782	LOW	.unwrap_or((1,));
 crates/senseid/src/dojo/relay_project.rs	38	LOW	arr.iter().filter_map(|v| serde_json::from_value::<Todo>(v.clone()).ok()).collect()
 crates/senseid/src/dojo_client/dojo_auth.rs	48	LOW	let body = r.text().await.unwrap_or_default();
 crates/senseid/src/dojo_client/dojo_auth.rs	77	LOW	let text = r.text().await.unwrap_or_default();
