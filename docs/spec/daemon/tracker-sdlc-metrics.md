@@ -529,7 +529,7 @@ window's own reasons (`no_dates`, `sprint_not_started`) still come first.
 
 `sdlc/sprint_replay.rs`: `replay(sprint, sprints_of_tracker, tasks, changes, statuses) -> SprintFacts`.
 
-- **Window.** Reuse `tracker::usage::sprint_window` (R7): `S = start_at`, and
+- **Window.** Reuse `model::tracker::sprint::sprint_window` (R7): `S = start_at`, and
   `E = coalesce(complete_at, end_at)` for closed or `now()` for active. Its reasons apply
   as they are (`no_dates`; `not_started` as `sprint_not_started`, A7).
 - **Membership at t.**
