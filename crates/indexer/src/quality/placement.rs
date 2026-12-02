@@ -226,9 +226,9 @@ async fn placement_never_falls_below_the_floor() {
             format!("{language} {package} {kind}: {:.2}%", 100.0 * cell.share())
         })
         .collect();
-    assert!(below.is_empty(), "placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR);
 
-    // The parser arm's report (#588): same cells, no compile.
+    // The parser arm's report (#588): same cells, no compile. Reported
+    // BEFORE either assert fires, so one red arm never hides the other.
     println!();
     println!("parser arm (no compile):");
     let mut pplaced = 0u64;
@@ -246,6 +246,7 @@ async fn placement_never_falls_below_the_floor() {
     }
     let pshare = pplaced as f64 / (pplaced + pmissed).max(1) as f64;
     println!("parser arm TOTAL: {pplaced} placed, {pmissed} missed, {:.2}%", 100.0 * pshare);
+    assert!(below.is_empty(), "placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR);
     assert!(
         pshare >= PARSER_FLOOR,
         "parser-only placed {pshare:.2}%, below the {PARSER_FLOOR} floor — the ladder is gagged again"
