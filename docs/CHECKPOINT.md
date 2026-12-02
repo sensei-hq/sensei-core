@@ -28,7 +28,7 @@ Follow-ups: two Kotlin grammars share the C symbol `tree_sitter_kotlin`
 (backlog; pinned by `the_daemon_reads_kotlin_with_the_vendored_grammar`);
 `enrich_community_descriptions` masks a read error with `unwrap_or_default`;
 `unregister_root` discards a restart error; `churn::run_git` → `git::run_text`;
-transcript fixtures move with the parsers at the repo split; overlay 3.4–3.9;
+overlay 3.4–3.9;
 #586, #587; #548, #550; 0.28.3.
 Lessons: one scratch CARGO_TARGET_DIR. `git mv` stages renames — a later
 `git add <file>` commit picks them up; commit moves together.
