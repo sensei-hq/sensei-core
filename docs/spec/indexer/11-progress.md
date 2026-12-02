@@ -19,7 +19,7 @@ subscribes to, so a running scan can be watched rather than waited on.
 
 ## 2. What already exists — read this before writing anything
 
-`crates/senseid/src/tasks/progress.rs`:
+`crates/senseid/src/model/task/progress.rs`:
 
     pub enum TaskEvent {              // SSE, tagged "event", snake_case
         Queued      { task_id },
@@ -95,7 +95,7 @@ feed into a post-mortem and is invisible to any test that reads after the run.
 that was specified as new work and turned out to be built and wired — after
 the file entity, the library level, manifest extraction, `.gitignore`
 handling, and `node_kind`'s `field`/`enum_variant` values. Before writing any
-"emit progress" code, read `tasks/progress.rs` and `tasks/progress_emitter.rs`
+"emit progress" code, read `model/task/progress.rs` and `tasks/progress_emitter.rs`
 and say what is actually missing.
 
 **A sample is not a debug aid to be removed later.** "The loop ran 48,646
