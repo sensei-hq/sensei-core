@@ -141,6 +141,11 @@ fn command_for(cmd: &AgentCommand) -> Command {
     if let Some(dir) = &cmd.cwd {
         command.current_dir(dir);
     }
+    // Before the caller's own variables, so a caller that means to name a
+    // repository still can.
+    for var in crate::git::REPOSITORY_ENV {
+        command.env_remove(var);
+    }
     command.envs(cmd.env.iter().map(|(k, v)| (k, v)));
     command
 }
