@@ -13,7 +13,7 @@
 | `delete_after = completed_at + 30 days` already served | `database/ddl/view/relay/run_list.ddl:20-21` |
 | UI banner promises a daily delete job | `packages/state/relay/crew-selectors.ts:200-201` |
 | Any `run` event re-reads the run list (no refresh needed) | `packages/state/relay/relay-state.svelte.ts:295` |
-| `RunChange::Archived` / `Deleted` exist, unused | `crates/senseid/src/api/events.rs:218-219,358-359` |
+| `RunChange::Archived` / `Deleted` exist, unused | `crates/senseid/src/model/events.rs:218-219,358-359` |
 | Unmet deps treat a missing dep as satisfied, at four sites | `unmet_deps` `pg_store/relay/mod.rs` (report gate `relay/tasks.rs`, task header `relay/queue.rs`); inline in `relay_claim_next` `relay/tasks.rs` and the sweeper's broker-gate pick `relay/sweep.rs`; `database/ddl/view/relay/task_queue.ddl:26-36` |
 | The `relay` schema also deploys to the dōjō scope (listed by name) | `database/design.yaml:118-134`; a new schema is not reached unless listed or FK-pulled |
 | No relay DDL may call `now()` (dbd resolves it to the `relay.now` view) | `make check-no-now-relay`, `scripts/check-no-now-relay.py` (scans `relay` files only) |
