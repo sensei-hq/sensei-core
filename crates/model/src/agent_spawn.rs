@@ -133,6 +133,18 @@ impl AgentCommand {
 /// hang and keeps `run_agent` from ever blocking unboundedly.
 const DRAIN_GRACE: Duration = Duration::from_secs(2);
 
+/// The process `cmd` describes: its program, arguments, directory and
+/// environment. Every agent and tool this crate runs starts here.
+fn command_for(cmd: &AgentCommand) -> Command {
+    let mut command = Command::new(&cmd.program);
+    command.args(&cmd.args);
+    if let Some(dir) = &cmd.cwd {
+        command.current_dir(dir);
+    }
+    command.envs(cmd.env.iter().map(|(k, v)| (k, v)));
+    command
+}
+
 /// Spawn `cmd` and supervise it to completion or the timeout, whichever comes
 /// first. Never panics; the child is always killed + reaped (see module docs).
 ///
@@ -142,12 +154,7 @@ const DRAIN_GRACE: Duration = Duration::from_secs(2);
 ///   captured before the deadline.
 /// - Spawn failure → `Err(AgentSpawnError::Spawn(_))`.
 pub async fn run_agent(cmd: &AgentCommand) -> Result<AgentOutput, AgentSpawnError> {
-    let mut command = Command::new(&cmd.program);
-    command.args(&cmd.args);
-    if let Some(dir) = &cmd.cwd {
-        command.current_dir(dir);
-    }
-    command.envs(cmd.env.iter().map(|(k, v)| (k, v)));
+    let mut command = command_for(cmd);
     command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -284,6 +291,27 @@ async fn join_drain(task: tokio::task::JoinHandle<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A spawned agent or tool acts on its own directory, never on a
+    /// repository the caller's environment names: a `git` the relay gate runs
+    /// from inside a git hook would otherwise use the hook's index.
+    ///
+    /// Breaking mutation: drop the repository-environment removal in
+    /// `command_for`.
+    #[test]
+    fn a_spawned_command_drops_the_callers_repository_environment() {
+        let cmd = AgentCommand::new("git", vec!["status".into()], Duration::from_secs(1));
+        let built = command_for(&cmd);
+        let removed: std::collections::BTreeSet<String> = built
+            .as_std()
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(key, _)| key.to_string_lossy().into_owned())
+            .collect();
+        for var in crate::git::REPOSITORY_ENV {
+            assert!(removed.contains(*var), "{var} would leak into the spawned process");
+        }
+    }
     use std::time::Instant;
 
     fn short() -> Duration {
