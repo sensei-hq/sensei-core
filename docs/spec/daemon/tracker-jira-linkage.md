@@ -602,7 +602,7 @@ rows); it never marks anything removed and never deletes a link.
   for that tracker unless one is already pending (coalescing:
   `TaskQueue::has_pending_kind_path`, path = tracker id). The seam is
   `tracker::discover::after_ingest(pg, queue, client_session_id)`, called from
-  `transcript::run_ingest_capture`. Latency: within the
+  `tasks::handlers::transcript::run_ingest_capture`. Latency: within the
   `ingest_captures` interval (300 s) plus seconds. Live session hooks are not a
   trigger in this slice.
 - **Lookup.** `GET …/tracker-tasks/{key}` that misses (R8), for a key in the board's

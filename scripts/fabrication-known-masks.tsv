@@ -447,11 +447,11 @@ crates/senseid/src/model/transcript/cursor.rs	90	LOW	Err(_) => continue,
 crates/senseid/src/model/transcript/cursor.rs	159	LOW	Err(_) => continue,
 crates/senseid/src/model/transcript/cursor.rs	170	LOW	let ts = super::parse_timestamp_ms(&v).unwrap_or(0);
 crates/senseid/src/model/transcript/cursor.rs	325	LOW	std::fs::read_to_string(path).ok()
-crates/senseid/src/transcript/mod.rs	756	LOW	Err(e) => {
-crates/senseid/src/transcript/mod.rs	769	LOW	Err(e) => {
-crates/senseid/src/transcript/mod.rs	903	LOW	let consented = crate::transcript::consent::consented(pg).await.unwrap_or_else(|e| {
-crates/senseid/src/transcript/mod.rs	915	LOW	Err(e) => {
-crates/senseid/src/transcript/mod.rs	970	LOW	Err(e) => {
+crates/senseid/src/transcript/mod.rs	341	LOW	Err(e) => {
+crates/senseid/src/transcript/mod.rs	354	LOW	Err(e) => {
+crates/senseid/src/tasks/handlers/transcript.rs	120	LOW	let consented = consent::consented(pg).await.unwrap_or_else(|e| {
+crates/senseid/src/transcript/mod.rs	437	LOW	Err(e) => {
+crates/senseid/src/tasks/handlers/transcript.rs	132	LOW	Err(e) => {
 crates/senseid/src/model/transcript/opencode.rs	112	LOW	.ok()?;
 crates/senseid/src/model/transcript/opencode.rs	133	LOW	.ok()?;
 crates/senseid/src/model/transcript/opencode.rs	234	LOW	let Ok(root) = serde_json::from_str::<serde_json::Value>(content) else {
