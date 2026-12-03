@@ -78,8 +78,79 @@ pub fn services_dir(sensei_dir: &Path) -> PathBuf {
 
 /// Read every `*.json` manifest in `dir`. A missing directory is an empty
 /// registry (no add-on installed); a directory that cannot be read is an error.
-pub fn load(_dir: &Path) -> std::io::Result<ServiceRegistry> {
-    Ok(ServiceRegistry::default())
+pub fn load(dir: &Path) -> std::io::Result<ServiceRegistry> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ServiceRegistry::default()),
+        Err(e) => return Err(e),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().is_some_and(|ext| ext == "json") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+
+    let mut loaded: Vec<(PathBuf, ServiceManifest)> = Vec::new();
+    let mut rejected = Vec::new();
+    for path in paths {
+        match read_manifest(&path) {
+            Ok(manifest) => loaded.push((path, manifest)),
+            Err(reason) => rejected.push(Rejected { path, reason }),
+        }
+    }
+
+    let mut services = Vec::new();
+    for (path, manifest) in &loaded {
+        let claims = loaded.iter().filter(|(_, m)| m.name == manifest.name).count();
+        if claims > 1 {
+            rejected.push(Rejected {
+                path: path.clone(),
+                reason: format!("name `{}` is claimed by {claims} manifests", manifest.name),
+            });
+        } else {
+            services.push(manifest.clone());
+        }
+    }
+    services.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(ServiceRegistry { services, rejected })
+}
+
+fn read_manifest(path: &Path) -> Result<ServiceManifest, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("unreadable: {e}"))?;
+    let manifest: ServiceManifest =
+        serde_json::from_str(&text).map_err(|e| format!("not a service manifest: {e}"))?;
+    if !is_slug(&manifest.name) {
+        return Err(format!(
+            "name `{}` is not a slug (lowercase letters, digits, `-`)",
+            manifest.name
+        ));
+    }
+    if !is_loopback_http(&manifest.base_url) {
+        return Err(format!(
+            "base_url `{}` is not loopback http with a port (http://127.0.0.1:PORT, localhost or [::1])",
+            manifest.base_url
+        ));
+    }
+    Ok(manifest)
+}
+
+fn is_slug(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// `http://` + a loopback host + `:port`, then nothing or a path. Parsed by
+/// hand and strictly: no userinfo, no other host, no default port.
+fn is_loopback_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else { return false };
+    let authority = rest.split_once('/').map_or(rest, |(authority, _)| authority);
+    let Some((host, port)) = authority.rsplit_once(':') else { return false };
+    matches!(host, "127.0.0.1" | "localhost" | "[::1]")
+        && !port.is_empty()
+        && port.parse::<u16>().is_ok_and(|p| p != 0)
 }
 
 #[cfg(test)]
