@@ -32,8 +32,7 @@ CEILINGS = ROOT / "scripts/split/relay-ratchet.toml"
 
 # The add-on's own files: they leave whole, so they may name relay (spec §1.1, §2 (a)).
 RELAY_BOUND = [
-    "crates/relay/**", "crates/relay-store/**",
-    "crates/engine/src/relay_events.rs", "crates/engine/src/tasks/relay_*.rs",
+    "crates/relay/**", "crates/relay-store/**", "crates/relay-engine/**",
     "crates/engine/src/relay_drivers/**", "crates/engine/src/dojo/relay_*.rs",
     "crates/senseid/src/api/handlers/relay.rs", "crates/senseid/src/store_tests/relay_*",
     "crates/dojo-protocol/src/relay.rs",
