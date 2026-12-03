@@ -1742,6 +1742,15 @@ impl<'a> Walk<'a> {
         // and both the `Owns` parent and the `TraitImpl` target went to the
         // block's own module (an identity no declaration mints), so a correct
         // node sat under a dangling parent.
+        //
+        // A TYPE ANOTHER PACKAGE DECLARES gets no owner here at all: `impl
+        // OurTrait for TheirType` keeps its methods in our module (above), but
+        // `TheirType` lives in their package, so an owner spelled in ours is a
+        // type no declaration mints (R4). Its members are owned by nobody.
+        if self.imported_from_a_library(&ty) {
+            self.children(node, &inner);
+            return;
+        }
         if let Ok(owner) = fqn::define(&Form::Item {
             lang: Language::Rust,
             package: self.package,
