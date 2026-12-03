@@ -460,6 +460,26 @@ mod tests {
         assert!(crates.join("relay/src/lib.rs").exists(), "`relay` is not in sensei-relay");
     }
 
+    /// Relay spec S4: the relay add-on's store is its own crate,
+    /// `sensei-relay-store`, standing on the host's store; the host's store names no
+    /// relay. At the cut the crate leaves with the add-on, and the host keeps
+    /// building because nothing in it ever named the crate.
+    ///
+    /// Breaking mutation: move `relay_janitor.rs` back into `sensei-store`.
+    #[test]
+    fn the_relay_store_is_its_own_crate() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert!(crates.join("relay-store/src/lib.rs").exists(), "`sensei-relay-store` is missing");
+        for gone in ["store/src/pg_store/relay", "store/src/pg_store/relay_janitor.rs"] {
+            assert!(!crates.join(gone).exists(), "`{gone}` is still in the host's store");
+        }
+        let manifest = std::fs::read_to_string(crates.join("store/Cargo.toml")).unwrap();
+        assert!(
+            !manifest.lines().any(|l| l.trim_start().starts_with("sensei-relay")),
+            "the host's store depends on a relay crate"
+        );
+    }
+
     /// Step 9b: the store is its own crate, `sensei-store`. It names nothing of
     /// the daemon above it, tests included, and a crate boundary makes that a
     /// compile error. The store tests that drive the daemon live in
