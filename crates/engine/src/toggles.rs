@@ -522,17 +522,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn effective_map_lists_all_sixteen_modules() {
+    fn effective_map_lists_all_seventeen_modules() {
         let state = state_with(&[("trackers", "off")]);
         let v = super::effective_map(&state);
         let obj = v.as_object().unwrap();
-        assert_eq!(obj.len(), 16);
-        assert_eq!(obj["relay-runs-autonomy"], serde_json::Value::Bool(false));
+        assert_eq!(obj.len(), 17);
+        assert_eq!(obj["runs-planning"], serde_json::Value::Bool(false));
+        assert_eq!(obj["relay"], serde_json::Value::Bool(false));
     }
 
     #[test]
     fn paths_map_to_modules() {
-        assert_eq!(module_for_path("/api/relay/register"), Some("relay-runs-autonomy"));
+        assert_eq!(module_for_path("/api/relay/register"), Some("relay"));
+        // Runs, the playbook and the planner are the free host's, not the relay add-on's.
+        assert_eq!(module_for_path("/api/runs"), Some("runs-planning"));
+        assert_eq!(module_for_path("/api/playbook"), Some("runs-planning"));
+        assert_eq!(module_for_path("/api/planner"), Some("runs-planning"));
         assert_eq!(module_for_path("/api/graph/nodes"), Some("diagrams-codemap"));
         assert_eq!(
             module_for_path("/api/workspaces/abc/diagrams/structure"),
