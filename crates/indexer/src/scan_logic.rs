@@ -156,7 +156,7 @@ pub fn pick_active_branches(
 /// and packed refs alike. A store with no commit at all has none. A git that
 /// cannot run or answers with an error is an `Err`, never an empty list.
 pub fn active_branches(common_dir: &Path) -> Result<Vec<ActiveBranch>, String> {
-    let git_bin = sensei_bootstrap::util::which_binary("git")
+    let git_bin = sensei_foundation::util::which_binary("git")
         .ok_or("active_branches: git is not installed")?;
     let git = |args: &[&str]| {
         std::process::Command::new(&git_bin)
@@ -214,9 +214,9 @@ pub fn active_branches(common_dir: &Path) -> Result<Vec<ActiveBranch>, String> {
 /// design D3). A git or tar that fails is an `Err` naming it.
 pub fn extract_tree(common_dir: &Path, commit: &str, dest: &Path) -> Result<(), String> {
     let git =
-        sensei_bootstrap::util::which_binary("git").ok_or("extract_tree: git is not installed")?;
+        sensei_foundation::util::which_binary("git").ok_or("extract_tree: git is not installed")?;
     let tar =
-        sensei_bootstrap::util::which_binary("tar").ok_or("extract_tree: tar is not installed")?;
+        sensei_foundation::util::which_binary("tar").ok_or("extract_tree: tar is not installed")?;
     if dest.exists() {
         let mut entries = std::fs::read_dir(dest)
             .map_err(|e| format!("extract_tree: read {}: {e}", dest.display()))?;

@@ -127,7 +127,7 @@ def collect(root: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[str]]:
         if "/indexer/lang/sql/" in str(path):
             skipped.append(f"{path} — sample SQL the parser is tested on")
             continue
-        if str(path).endswith("crates/bootstrap/tests/deploy_upgrade.rs"):
+        if str(path).endswith("crates/foundation/tests/deploy_upgrade.rs"):
             skipped.append(f"{path} — deploys its own fixture designs to scratch databases")
             continue
         # Schemas this file deploys itself, from an inline fixture design.

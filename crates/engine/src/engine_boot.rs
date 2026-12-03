@@ -2,7 +2,7 @@
 //! `engines`): the missing ones are installed in the background, and the
 //! daemon starts regardless of the outcome.
 
-use sensei_bootstrap::engines::{self, EngineStatus, Ensured};
+use sensei_foundation::engines::{self, EngineStatus, Ensured};
 
 /// Whether boot installs the engines that are missing. Never on an isolated
 /// instance: the engines are machine-wide, outside the instance's data dir.
@@ -12,7 +12,7 @@ fn installs_engines(isolated_instance: bool) -> bool {
 
 /// Check the engines off the async runtime; install what is missing; log it.
 pub fn spawn() {
-    let isolated = sensei_bootstrap::SenseiConfig::from_env().is_isolated_instance();
+    let isolated = sensei_foundation::SenseiConfig::from_env().is_isolated_instance();
     tokio::spawn(async move {
         let work = tokio::task::spawn_blocking(move || {
             if installs_engines(isolated) {

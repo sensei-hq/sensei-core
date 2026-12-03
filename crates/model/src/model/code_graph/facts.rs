@@ -772,7 +772,7 @@ pub enum Rung {
     /// TOKENS. The external rung then correctly declines, because the package is
     /// ours. Before this rung existed there was nowhere left to go and the
     /// reference fell to `NoImportInScope`: measured on sensei 2026-09-30, 11
-    /// occurrences of `sensei_bootstrap::SenseiConfig::from_env` alone.
+    /// occurrences of `sensei_foundation::SenseiConfig::from_env` alone.
     ///
     /// BELOW [`Rung::RootedInThisPackage`] because the file's own package is the
     /// narrower, more certain scope. ABOVE `FullyQualifiedExternal` because the

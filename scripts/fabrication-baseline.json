@@ -1,6 +1,6 @@
 {
  "R1": {
-  "crates/bootstrap/src/config.rs": 1,
+  "crates/foundation/src/config.rs": 1,
   "crates/cli/src/main.rs": 20,
   "crates/cli/src/tracker.rs": 3,
   "crates/transcript/src/claude.rs": 1,
@@ -96,7 +96,7 @@
   "crates/indexer/src/placement_on_disk.rs": 1
  },
  "R5": {
-  "crates/bootstrap/src/config.rs": 2,
+  "crates/foundation/src/config.rs": 2,
   "crates/mcp/src/lib.rs": 1,
   "crates/model/src/model/dojo/gate.rs": 1,
   "crates/indexer/src/adapters/metadata/frontmatter.rs": 1,

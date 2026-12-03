@@ -40,7 +40,7 @@
 //! (a measured zero — the suite is instrumented but nothing is covered — never
 //! suppressed).
 
-use sensei_bootstrap::util::posix_shell;
+use sensei_foundation::util::posix_shell;
 use std::path::{Path, PathBuf};
 
 use crate::tasks::executor::TaskContext;

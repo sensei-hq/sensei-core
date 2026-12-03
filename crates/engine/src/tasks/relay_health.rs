@@ -36,7 +36,7 @@ pub fn probe() -> (Option<u64>, Option<u8>) {
 }
 
 fn disk_free_gb() -> Option<u64> {
-    let home = sensei_bootstrap::config::try_home_dir()?;
+    let home = sensei_foundation::config::try_home_dir()?;
     sysinfo::Disks::new_with_refreshed_list()
         .iter()
         .filter(|d| home.starts_with(d.mount_point()))

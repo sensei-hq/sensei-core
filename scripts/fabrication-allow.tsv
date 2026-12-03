@@ -57,7 +57,7 @@ app/src/routes/(workspace)/workspace/[id]/traceability/drift-load.ts	T3	drifted:
 app/src/routes/(workspace)/workspace/[id]/traceability/drift-load.ts	T3	total: data?.total ?? 0,	GENUINE-EMPTY	?? 0 — error-gated: page renders the error	audit 2026-11-03 App. C	2026-11-03
 crates/bootstrap/src/startup_error.rs	R1	.ok()	GENUINE-EMPTY	.ok( — no recorded failure file = none	audit 2026-11-03 App. C	2026-11-03
 crates/bootstrap/src/tracing_init.rs	R2	std::fs::create_dir_all(dir.as_ref()).ok()?;	PARSE-DEFAULT	.ok( — logging optional, documented	audit 2026-11-03 App. C	2026-11-03
-crates/bootstrap/src/util.rs	R6	let Ok(entries) = std::fs::read_dir(prefix) else {	GENUINE-EMPTY	let Ok( — absent prefix dir skipped	audit 2026-11-03 App. C	2026-11-03
+crates/foundation/src/util.rs	R6	let Ok(entries) = std::fs::read_dir(prefix) else {	GENUINE-EMPTY	let Ok( — absent prefix dir skipped	audit 2026-11-03 App. C	2026-11-03
 crates/cli/src/main.rs	R1	.unwrap_or(false)	GENUINE-EMPTY	.unwrap_or( — health probe false = not available	audit 2026-11-03 App. C	2026-11-03
 crates/cli/src/main.rs	R1	let body: String = r.text().unwrap_or_default();	PARSE-DEFAULT	.unwrap_or_default( — error body text best-effort	audit 2026-11-03 App. C	2026-11-03
 crates/cli/src/tracker.rs	R1	Err(describe_error(status, &resp.json().unwrap_or(Value::Null)))	PARSE-DEFAULT	.unwrap_or( — error body optional for message	audit 2026-11-03 App. C	2026-11-03
@@ -511,7 +511,7 @@ crates/transcript/src/muse.rs	R6	let Ok(days) = std::fs::read_dir(m.path()) else
 crates/transcript/src/muse.rs	R6	let Ok(sessions) = std::fs::read_dir(d.path()) else { continue };	GENUINE-EMPTY	let Ok — unreadable level skipped, like every adapter	#348 slice 4, for reviewer	2026-11-29
 crates/transcript/src/muse.rs	R6	let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };	PARSE-DEFAULT	.ok() — per-line parse, malformed line skipped	#348 slice 4, for reviewer	2026-11-29
 crates/engine/src/tasks/handlers/publish_run.rs	R1	update.assistant = ctx.pg().run_assistant(&run_id).await.ok().flatten();	GENUINE-EMPTY	.ok().flatten() — read failure leaves the header unattributed, never fails federation	#534 slice 5, for reviewer	2026-11-29
-crates/engine/src/toggles.rs	R5	let signed: sensei_bootstrap::toggles::SignedManifest = serde_json::from_str(text).ok()?;	PARSE-DEFAULT	.ok()? — unparseable manifest fails closed to last-good/off	#549 slice 1, for reviewer	2026-11-29
+crates/engine/src/toggles.rs	R5	let signed: sensei_foundation::toggles::SignedManifest = serde_json::from_str(text).ok()?;	PARSE-DEFAULT	.ok()? — unparseable manifest fails closed to last-good/off	#549 slice 1, for reviewer	2026-11-29
 dojo/src/lib/server/toggles-data.ts	T3	return (data ?? []) as T[];	GENUINE-EMPTY	?? [] — error-gated: query error throws above; null data is genuinely no rows	#549 slice 2, for reviewer	2026-11-29
 crates/engine/src/dojo_client/repository_rulings.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — error-detail extract from a refusal body; None makes the caller name the status (or treat a bare 404 as an outage), never a value	#445 review	2026-11-30
 crates/model/src/git.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — read_git_remotes logs the git failure; no-remote empty is its documented contract	layering step 4	2026-12-01

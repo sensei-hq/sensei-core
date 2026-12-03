@@ -19,7 +19,7 @@ use std::path::PathBuf;
 /// always may (consent still gates per source); an isolated instance only
 /// in transcript test mode, when every root redirects at fixtures.
 fn watches_transcripts() -> bool {
-    !sensei_bootstrap::SenseiConfig::from_env().is_isolated_instance()
+    !sensei_foundation::SenseiConfig::from_env().is_isolated_instance()
         || transcript_test_root().is_some()
 }
 

@@ -1,4 +1,4 @@
-use sensei_bootstrap::{MCP_REGISTRY_KEY, SENSEI_MCP_BIN};
+use sensei_foundation::{MCP_REGISTRY_KEY, SENSEI_MCP_BIN};
 use std::path::PathBuf;
 
 pub fn home() -> PathBuf {
@@ -28,11 +28,11 @@ pub fn check_mcp_in_config(config_path: &std::path::Path, mcp_key: &str) -> bool
 }
 
 pub fn find_mcp_binary() -> Option<PathBuf> {
-    sensei_bootstrap::util::which_binary(SENSEI_MCP_BIN).map(PathBuf::from)
+    sensei_foundation::util::which_binary(SENSEI_MCP_BIN).map(PathBuf::from)
 }
 
 pub fn find_claude_binary() -> Option<PathBuf> {
-    if let Some(p) = sensei_bootstrap::util::which_binary("claude") {
+    if let Some(p) = sensei_foundation::util::which_binary("claude") {
         return Some(PathBuf::from(p));
     }
     // Extra fallback: Claude installs to ~/.claude/bin/ which may not be in PATH
@@ -41,7 +41,7 @@ pub fn find_claude_binary() -> Option<PathBuf> {
 }
 
 pub fn find_muse_binary() -> Option<PathBuf> {
-    if let Some(p) = sensei_bootstrap::util::which_binary("muse") {
+    if let Some(p) = sensei_foundation::util::which_binary("muse") {
         return Some(PathBuf::from(p));
     }
     // Extra fallback: the launcher installs to ~/.local/bin/ which may not
@@ -140,7 +140,7 @@ pub fn upsert_sensei_in_json(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let raw = sensei_bootstrap::config::read_existing(path)
+    let raw = sensei_foundation::config::read_existing(path)
         .map_err(|e| format!("read {}: {e}", path.display()))?
         .unwrap_or_default();
     // A config that does not parse is refused and left as it is (D83 batch A,
@@ -280,7 +280,7 @@ mod tests {
         let path = dir.path().join("settings.json");
         let body = format!(
             "// user header\n{{\"mcpServers\": {{\"{}\": {{\"command\": \"sensei-mcp\"}}, \"other\": {{\"command\": \"o\"}}}}}}",
-            sensei_bootstrap::MCP_REGISTRY_KEY
+            sensei_foundation::MCP_REGISTRY_KEY
         );
         std::fs::write(&path, &body).unwrap();
 

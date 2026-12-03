@@ -202,7 +202,7 @@ pub(super) fn merge_frontmatter(existing: &str, fm: &Frontmatter) -> Result<Stri
 /// is not valid YAML, is refused and left as it is — never rewritten without the
 /// user's content. A README that does not exist is created.
 pub fn write_frontmatter(readme: &Path, fm: &Frontmatter) -> Result<(), String> {
-    let existing = sensei_bootstrap::config::read_existing(readme)
+    let existing = sensei_foundation::config::read_existing(readme)
         .map_err(|e| format!("read {}: {e}", readme.display()))?;
     let merged = merge_frontmatter(existing.as_deref().unwrap_or(""), fm)
         .map_err(|e| format!("{}: {e}", readme.display()))?;

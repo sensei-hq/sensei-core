@@ -977,7 +977,7 @@ async fn grant_next_waiter(
 /// `/` on a single-volume Unix, the system drive on Windows. Null when
 /// unreadable — the screen degrades, the read never fails for it.
 fn disk_free_gb() -> Option<u64> {
-    let home = sensei_bootstrap::config::try_home_dir()?;
+    let home = sensei_foundation::config::try_home_dir()?;
     let disks: Vec<(std::path::PathBuf, u64)> = sysinfo::Disks::new_with_refreshed_list()
         .iter()
         .map(|d| (d.mount_point().to_path_buf(), d.available_space()))

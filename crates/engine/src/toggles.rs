@@ -6,7 +6,7 @@
 //! present-but-invalid manifest fails closed to the last good one (or
 //! all-off when none was ever verified).
 
-use sensei_bootstrap::toggles::{ToggleManifest, module_on};
+use sensei_foundation::toggles::{ToggleManifest, module_on};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -29,7 +29,7 @@ pub const PUSHED_OVERRIDES_KEY: &str = "toggles.pushed_overrides";
 
 /// Re-exports: the key + path helpers live in bootstrap so the MCP server
 /// (a separate binary) reads the same signed file as the daemon.
-pub use sensei_bootstrap::toggles::{
+pub use sensei_foundation::toggles::{
     DEV_RELEASE_PUBKEY_HEX, manifest_path, release_pubkey, using_dev_key,
 };
 
@@ -77,8 +77,8 @@ impl ToggleState {
     }
 
     fn verified(text: &str, key: &ed25519_dalek::VerifyingKey) -> Option<ToggleManifest> {
-        let signed: sensei_bootstrap::toggles::SignedManifest = serde_json::from_str(text).ok()?;
-        sensei_bootstrap::toggles::verify_manifest(&signed, key).ok().cloned()
+        let signed: sensei_foundation::toggles::SignedManifest = serde_json::from_str(text).ok()?;
+        sensei_foundation::toggles::verify_manifest(&signed, key).ok().cloned()
     }
 
     fn last_good_path(path: &Path) -> PathBuf {
@@ -130,13 +130,13 @@ impl ToggleState {
         for (module, state) in modules {
             inner.modules.insert(
                 module.clone(),
-                sensei_bootstrap::toggles::ModuleState { state: state.clone() },
+                sensei_foundation::toggles::ModuleState { state: state.clone() },
             );
         }
         for (module, state) in self.local.read().unwrap().iter() {
             inner.modules.insert(
                 module.clone(),
-                sensei_bootstrap::toggles::ModuleState { state: state.clone() },
+                sensei_foundation::toggles::ModuleState { state: state.clone() },
             );
         }
     }
@@ -173,7 +173,7 @@ impl ToggleState {
                 local.insert(id.clone(), state.to_string());
                 inner.modules.insert(
                     id.clone(),
-                    sensei_bootstrap::toggles::ModuleState { state: state.to_string() },
+                    sensei_foundation::toggles::ModuleState { state: state.to_string() },
                 );
                 honored.push(id.clone());
             } else {
@@ -646,12 +646,12 @@ mod tests {
                 .map(|(id, s)| {
                     (
                         id.to_string(),
-                        sensei_bootstrap::toggles::ModuleState { state: s.to_string() },
+                        sensei_foundation::toggles::ModuleState { state: s.to_string() },
                     )
                 })
                 .collect(),
         };
-        let signed = sensei_bootstrap::toggles::sign_manifest(&m, &sk, "k1");
+        let signed = sensei_foundation::toggles::sign_manifest(&m, &sk, "k1");
         std::fs::write(&path, serde_json::to_string(&signed).unwrap()).unwrap();
         ToggleState::load(&path, &vk)
     }
@@ -804,8 +804,8 @@ mod tests {
         assert!(!state.is_on("relay-crews"));
     }
 
-    fn v1_manifest() -> sensei_bootstrap::toggles::ToggleManifest {
-        sensei_bootstrap::toggles::ToggleManifest {
+    fn v1_manifest() -> sensei_foundation::toggles::ToggleManifest {
+        sensei_foundation::toggles::ToggleManifest {
             release: "v1".to_string(),
             modules: [
                 ("relay-crews".to_string(), mod_state("on")),
@@ -816,16 +816,16 @@ mod tests {
         }
     }
 
-    fn mod_state(state: &str) -> sensei_bootstrap::toggles::ModuleState {
-        sensei_bootstrap::toggles::ModuleState { state: state.to_string() }
+    fn mod_state(state: &str) -> sensei_foundation::toggles::ModuleState {
+        sensei_foundation::toggles::ModuleState { state: state.to_string() }
     }
 
     fn signed_text(
-        m: &sensei_bootstrap::toggles::ToggleManifest,
+        m: &sensei_foundation::toggles::ToggleManifest,
         sk: &ed25519_dalek::SigningKey,
         key_id: &str,
     ) -> String {
-        let signed = sensei_bootstrap::toggles::sign_manifest(m, sk, key_id);
+        let signed = sensei_foundation::toggles::sign_manifest(m, sk, key_id);
         serde_json::to_string(&signed).unwrap()
     }
 

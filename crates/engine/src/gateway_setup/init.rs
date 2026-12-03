@@ -422,7 +422,7 @@ fn baseline_production_config() -> GatewayConfig {
     routers.insert(
         "ollama".into(),
         RouterConfig {
-            url: format!("http://localhost:{}", sensei_bootstrap::OLLAMA_PORT),
+            url: format!("http://localhost:{}", sensei_foundation::OLLAMA_PORT),
             api_key_env: None,
             api_key: None,
             enabled: true,
@@ -964,7 +964,7 @@ async fn probe_ollama() -> bool {
         .unwrap_or_default();
 
     client
-        .get(format!("http://localhost:{}/api/tags", sensei_bootstrap::OLLAMA_PORT))
+        .get(format!("http://localhost:{}/api/tags", sensei_foundation::OLLAMA_PORT))
         .send()
         .await
         .map(|r| r.status().is_success())

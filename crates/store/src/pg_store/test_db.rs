@@ -156,7 +156,7 @@ fn is_orphan(name: &str) -> bool {
         .and_then(|rest| rest.split('_').nth(1))
         .and_then(|p| p.parse::<u32>().ok());
     created < now_secs().saturating_sub(STALE_AFTER_SECS)
-        || pid.is_some_and(|p| !sensei_bootstrap::util::pid_alive(p))
+        || pid.is_some_and(|p| !sensei_foundation::util::pid_alive(p))
 }
 
 /// The template against the DDL tree it must match: the fingerprint
@@ -210,7 +210,7 @@ fn default_base() -> String {
             let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../scripts/lane-db-url.sh");
             lane_template_url(&script).unwrap_or_else(|| {
-                format!("postgresql://localhost:{}/sensei_test", sensei_bootstrap::POSTGRES_PORT)
+                format!("postgresql://localhost:{}/sensei_test", sensei_foundation::POSTGRES_PORT)
             })
         })
         .clone()

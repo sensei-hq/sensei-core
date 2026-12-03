@@ -50,7 +50,7 @@ impl Assistant for McpFileAssistant {
             }
         }
         for bin in self.bin_names {
-            if sensei_bootstrap::util::which_binary(bin).is_some() {
+            if sensei_foundation::util::which_binary(bin).is_some() {
                 return true;
             }
         }

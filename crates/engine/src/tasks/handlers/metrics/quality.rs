@@ -1075,7 +1075,7 @@ mod tests {
         // a miss now means only the CLI is absent. Resolve it THE SAME WAY production
         // does (the shared resolver, incl. ~/.qlty/bin) — NOT a bare `Command::new`,
         // whose PATH-only view is exactly what silently emptied quality in the daemon.
-        let qlty_present = sensei_bootstrap::util::which_binary("qlty").is_some();
+        let qlty_present = sensei_foundation::util::which_binary("qlty").is_some();
         if qlty_present {
             assert!(
                 written > 0,

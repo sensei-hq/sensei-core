@@ -100,7 +100,7 @@ async-trait = "0.1"
 chrono = { workspace = true, features = ["serde"] }
 dirs = "6"
 # Free disk for the relay resource gate, on every platform (Windows has no
-# statvfs). Same version as sensei-bootstrap.
+# statvfs). Same version as sensei-foundation.
 sysinfo = "0.34"
 reqwest = { workspace = true, features = ["blocking", "stream"] }
 # v0.4.0 split the old gateway/gateway-embedded monolith five ways. sensei
@@ -129,7 +129,7 @@ dojo-protocol = { path = "../dojo-protocol" }
 # release ≥7 days old (1.2.0 published 2026-07-07). Default features only — no
 # `unstable_*` features enabled.
 agent-client-protocol = "=1.2.0"
-sensei-bootstrap = { workspace = true }
+sensei-foundation = { workspace = true }
 sensei-logger = { path = "../logger" }
 ed25519-dalek = "3"
 

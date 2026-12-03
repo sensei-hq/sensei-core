@@ -5,7 +5,7 @@
 # ONE path for production (release.yml's deploy-dojo) and for CI (a fresh
 # Supabase before the dōjō's access-rule tests), so every schema change
 # rehearses the exact steps production takes. Tested with a fake dbd by
-# crates/bootstrap/tests/deploy_dojo_db_script.rs.
+# crates/foundation/tests/deploy_dojo_db_script.rs.
 set -euo pipefail
 
 # Refuse to "succeed" without deploying anything.

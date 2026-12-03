@@ -11,7 +11,7 @@
 -- session's attribution. This renames them first, so the reconcile finds them
 -- already in place.
 --
--- WHEN IT RUNS. The daemon's deploy (`sensei_bootstrap::database::deploy_to`)
+-- WHEN IT RUNS. The daemon's deploy (`sensei_foundation::database::deploy_to`)
 -- runs `apply` — which runs this hook — and only then plans the reconcile, so
 -- the reconcile sees the renamed schema. A bare `dbd reconcile` plans BEFORE its
 -- hooks run and would collide with a column renamed here: on a database that

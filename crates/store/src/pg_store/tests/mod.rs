@@ -120,12 +120,12 @@ async fn the_test_suite_fits_postgres_connection_budget() {
 
     const ADMIN_HEADROOM: u32 = 10;
     let worst =
-        threads * super::TEST_POOL_MAX_CONNECTIONS + sensei_bootstrap::DB_POOL_MAX_CONNECTIONS;
+        threads * super::TEST_POOL_MAX_CONNECTIONS + sensei_foundation::DB_POOL_MAX_CONNECTIONS;
     assert!(
         worst + ADMIN_HEADROOM <= max,
         "{threads} threads × {} + daemon {} = {worst}, + {ADMIN_HEADROOM} headroom > max_connections {max}",
         super::TEST_POOL_MAX_CONNECTIONS,
-        sensei_bootstrap::DB_POOL_MAX_CONNECTIONS
+        sensei_foundation::DB_POOL_MAX_CONNECTIONS
     );
 }
 

@@ -10,9 +10,9 @@ app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	144	HIGH	componen
 app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	145	HIGH	score={health?.health_score ?? null}
 app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	146	HIGH	ratedMetrics={health?.rated_metrics ?? 0}
 app/src/routes/(workspace)/workspace/[id]/tickets/tickets-state.svelte.ts	221	HIGH	const total = this.tasks?.length ?? 0;
-crates/bootstrap/src/config.rs	329	HIGH	.ok()
-crates/bootstrap/src/config.rs	330	HIGH	.and_then(|s| serde_json::from_str(&s).ok())
-crates/bootstrap/src/config.rs	331	HIGH	.unwrap_or_default()
+crates/foundation/src/config.rs	329	HIGH	.ok()
+crates/foundation/src/config.rs	330	HIGH	.and_then(|s| serde_json::from_str(&s).ok())
+crates/foundation/src/config.rs	331	HIGH	.unwrap_or_default()
 crates/cli/src/doctor.rs	188	HIGH	let health: serde_json::Value = match client.get(format!("{base}/api/assistants/health")).send()
 crates/cli/src/doctor.rs	209	HIGH	let adapters = health["adapters"].as_array().cloned().unwrap_or_default();
 crates/cli/src/main.rs	522	HIGH	.ok()

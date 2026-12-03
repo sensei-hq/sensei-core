@@ -2,23 +2,23 @@
 
 use std::path::PathBuf;
 
-pub use sensei_bootstrap::config::{
+pub use sensei_foundation::config::{
     BREW_TAP, GITHUB_ORG, GITHUB_REPO, MARKETPLACE_RAW_URL, MARKETPLACE_REPO,
 };
 
 /// Default daemon port.
 pub fn default_port() -> u16 {
-    sensei_bootstrap::SenseiConfig::from_env().daemon_port
+    sensei_foundation::SenseiConfig::from_env().daemon_port
 }
 
-/// User's home directory. Panics if HOME is not set — see [`sensei_bootstrap::home_dir`].
+/// User's home directory. Panics if HOME is not set — see [`sensei_foundation::home_dir`].
 pub fn home() -> PathBuf {
-    sensei_bootstrap::home_dir()
+    sensei_foundation::home_dir()
 }
 
 /// Sensei data directory: `~/.sensei/`.
 pub fn sensei_dir() -> PathBuf {
-    sensei_bootstrap::SenseiConfig::from_env().sensei_dir()
+    sensei_foundation::SenseiConfig::from_env().sensei_dir()
 }
 
 /// Log file

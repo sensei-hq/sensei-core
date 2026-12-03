@@ -59,7 +59,7 @@ flowchart TD
   `make bump` or `SENSEI_DDL_DIR`.
 - **Apply via dbd** (`dbd reconcile`/`apply`/`graph`), never `dbd combine`'s dump.
   An install converges with **reconcile**, not apply alone:
-  `sensei_bootstrap::database::deploy` (install, the app's upgrade, doctor, and
+  `sensei_foundation::database::deploy` (install, the app's upgrade, doctor, and
   the daemon's own boot when its version differs from `sensei.config`
   `schema_deployed_version` — `brew upgrade` neither deploys nor restarts) plans a
   reconcile of the `default` scope; when the plan drops data it copies every
@@ -76,7 +76,7 @@ flowchart TD
 - **One dbd version** — `dbd-core` (declared once in the root `Cargo.toml`'s
   `[workspace.dependencies]`, inherited by `crates/bootstrap` and `crates/senseid`)
   and the `dbd-cli` CI and the release install are pinned to the same tag
-  (`crates/bootstrap/tests/dbd_pins.rs`).
+  (`crates/foundation/tests/dbd_pins.rs`).
 - **Full-DDL, no ALTERs** in source — a table's `.ddl` is its whole definition;
   migrations are dbd's job.
 - **Seeding is idempotent + guarded** — staging tables + import procedures with

@@ -120,7 +120,7 @@ pub async fn apply_to_session(pg: &PgStore, payload: &serde_json::Value) {
     // a missing host — never clear one. Unmapped env changes nothing.
     let term_program = payload.get("term_program").and_then(|v| v.as_str());
     let cursor_trace = payload.get("cursor_trace").and_then(|v| v.as_bool()).unwrap_or(false);
-    if let Some(host) = sensei_bootstrap::host::detect_host_from_env(term_program, cursor_trace) {
+    if let Some(host) = sensei_foundation::host::detect_host_from_env(term_program, cursor_trace) {
         match pg.catalogue_names().await {
             Ok(names) if names.kind(host) == "editor" => {
                 match pg.fill_session_host(session_id, host).await {

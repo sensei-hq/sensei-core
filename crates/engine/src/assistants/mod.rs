@@ -419,7 +419,7 @@ pub fn configure(
         .map(|a| a.id().to_string())
         .collect();
     if let Err(e) =
-        sensei_bootstrap::SenseiLocalConfig::update(&sensei_model::paths::sensei_dir(), |c| {
+        sensei_foundation::SenseiLocalConfig::update(&sensei_model::paths::sensei_dir(), |c| {
             c.configured_assistants = configured
         })
     {
@@ -596,7 +596,7 @@ pub fn installed_mcp_keys() -> HashSet<String> {
 mod tests {
     use super::*;
     use helpers::{remove_sensei_from_json, upsert_sensei_in_json};
-    use sensei_bootstrap::MCP_REGISTRY_KEY;
+    use sensei_foundation::MCP_REGISTRY_KEY;
     use sensei_model::model::catalogue::CatalogueWordRow;
 
     // ── ConfigureResult: warnings vs errors ───────────────────────────────────

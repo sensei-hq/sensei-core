@@ -76,7 +76,7 @@ fn is_opted_in(adapter_id: &str, opted_in: &[String]) -> bool {
 /// `events` freshness check to the `claude` family.
 pub async fn health_report(pg: &PgStore, now_ms: i64) -> Vec<AdapterHealth> {
     let window = load_window(pg).await;
-    let opted_in = sensei_bootstrap::SenseiLocalConfig::load(&sensei_model::paths::sensei_dir())
+    let opted_in = sensei_foundation::SenseiLocalConfig::load(&sensei_model::paths::sensei_dir())
         .configured_assistants;
     let mut out = Vec::new();
     for status in crate::assistants::detect() {
