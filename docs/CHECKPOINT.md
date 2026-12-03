@@ -1,17 +1,19 @@
 # CHECKPOINT — develop (2026-12-03): repo split in progress; #588 slice 1 landed
 
-**Repo split in progress** (this session). develop = `cd74a5e5b`.
-- Done: step 9 (crates model/indexer/transcript/relay/store/engine; `senseid`
-  = API + entry point); rename to private `sensei-hq/sensei-core`; empty
-  private `sensei-hq/sensei` (pavan-katakam: maintain).
-- Done: `sensei-foundation` (config, paths, schema + deploy, toggles, engines)
-  out of bootstrap; `database/` and `logger` are core. Guard:
-  `architecture::the_core_names_nothing_public`. Full suite green.
-- Decided (user): dōjō → its own private repo; `packages/` + theme public with
-  the app. User asked to extract relay to its own private repo too — scoping.
-- Next: relay scope → dōjō repo → public `sensei` tree (core as tagged git
-  dep, deploy key) → make public → run its CI (user approved).
-- Filed #590: tests read seed jsonl instead of the seeded tables.
+**Repo split in progress** (this session). develop = `c60ee7a9d`.
+- Done: step 9; private `sensei-core` (renamed); empty private `sensei`;
+  `sensei-foundation` (core names nothing public); `database/` + `logger` core.
+- Done: split manifest + gate (`make check-split`: every file one owner, every
+  cross-repo read follows depends_on); frontends read the core via
+  `packages/testing/core.ts` (`.core/` at the pinned tag, `scripts/fetch-core.sh`).
+- Decided (user): four repos — core, sensei (public), dōjō (private), relay
+  (private, a PAID ADD-ON to sensei + dōjō; nothing names it). Relay slices all
+  land here first; then one coordinated cut; nothing public before relay leaves.
+- Relay spec `docs/spec/relay/2026-12-03-relay-as-its-own-repo.md` (S1–S9).
+  S1 DONE: `make check-relay-ratchet` (rust 370, ts 138, db 48 → 0).
+- Next: S2 host renames (RelayRunStatus → model RunStatus, SegmentState →
+  StepState, host module id for runs/playbook/planner).
+- Filed #590 (tests read seed jsonl). Open: Q5, Q10 in the relay spec.
 
 **#588 slice 1 LANDED** (other session) — uncompiled files reach the ladder
 unstamped (`place_with` None arm). Floor parser arm 47.28% ≥ 45% ratchet;
