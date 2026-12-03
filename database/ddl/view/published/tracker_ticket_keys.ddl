@@ -8,4 +8,4 @@ select k.task_id as ticket_id
   from sensei.tracker_task_keys k;
 
 comment on view tracker_ticket_keys is
-'Published for add-ons (the host's read contract): every key each ticket has had. Columns are pinned by published_views_tests.';
+'Published for add-ons (the host read contract): every key each ticket has had. Columns are pinned by published_views_tests.';

@@ -36,7 +36,6 @@ pub mod plan_graph;
 pub mod planner;
 pub mod ranking;
 pub mod relay_drivers;
-pub mod relay_events;
 pub mod resolution;
 pub mod review;
 pub mod run_limits;

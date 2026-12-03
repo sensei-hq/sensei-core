@@ -2,7 +2,7 @@
 # Only ever lowered. The target is 0 for each: rust by slice S6, ts and db by S8
 # (docs/spec/relay/2026-12-03-relay-as-its-own-repo.md). Measured 2026-12-03.
 [ceiling]
-rust = 332
+rust = 326
 ts = 138
 # +3 (2026-12-03): apply/after/dojo_toggle_module_split.sql names the module it retires
 # (relay-runs-autonomy) and the add-on's new one; a one-time migration. It leaves with

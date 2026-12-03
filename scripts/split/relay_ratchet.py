@@ -32,9 +32,7 @@ CEILINGS = ROOT / "scripts/split/relay-ratchet.toml"
 
 # The add-on's own files: they leave whole, so they may name relay (spec §1.1, §2 (a)).
 RELAY_BOUND = [
-    "crates/relay/**",
-    "crates/store/src/pg_store/relay/**", "crates/store/src/pg_store/relay_janitor.rs",
-    "crates/engine/src/relay_events.rs", "crates/engine/src/tasks/relay_*.rs",
+    "crates/relay/**", "crates/relay-store/**", "crates/relay-engine/**",
     "crates/engine/src/relay_drivers/**", "crates/engine/src/dojo/relay_*.rs",
     "crates/senseid/src/api/handlers/relay.rs", "crates/senseid/src/store_tests/relay_*",
     "crates/dojo-protocol/src/relay.rs",
@@ -54,7 +52,7 @@ LANGUAGES = {
 }
 HOSTS = ("crates/", "app/", "packages/", "dojo/", "database/")
 # The add-on's local store: the SQL that will run in relayd against sensei's database.
-RELAY_STORE = ("crates/store/src/pg_store/relay/", "crates/store/src/pg_store/relay_janitor.rs")
+RELAY_STORE = ("crates/relay-store/src/",)
 HOST_TABLE = re.compile(r"\b(?:sensei|activity|inference|staging)\.[a-z_]+")
 WORD = re.compile(r"relay", re.IGNORECASE)
 

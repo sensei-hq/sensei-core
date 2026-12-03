@@ -142,9 +142,22 @@ def main() -> int:
                 if dst_repo not in deps[src_repo]:
                     bad[(src_repo, dst_repo)].append(f"{f}:{lineno} -> {probe}")
 
+    transition = manifest.get("transition", {})
     for (a, b), where in sorted(bad.items()):
+        cap = transition.get(f"{a} -> {b}")
+        if cap is not None and len(where) == cap:
+            print(f"split/check: {a} -> {b}: {cap} reference(s) left to remove before the cut.")
+            continue
+        if cap is not None and len(where) < cap:
+            findings.append(f"{a} -> {b}: {len(where)} reference(s), below the transition ceiling {cap} — "
+                            f"lower it in scripts/split/repos.toml")
+            continue
         findings.append(f"{a} -> {b} is not an allowed dependency ({len(where)} reference(s)):")
         findings.extend(f"    {w}" for w in where)
+    for edge, cap in transition.items():
+        a, _, b = edge.partition(" -> ")
+        if cap and (a, b) not in bad:
+            findings.append(f"{edge}: 0 reference(s) left — set its transition ceiling to 0")
     if edges_flag:
         for (a, b), n in sorted(edges.items()):
             print(f"edge {a} -> {b}: {n}")

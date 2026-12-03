@@ -7,4 +7,4 @@ select w.id
   from sensei.workspaces w;
 
 comment on view workspaces is
-'Published for add-ons (the host's read contract): each workspace''s id and name. Columns are pinned by published_views_tests.';
+'Published for add-ons (the host read contract): each workspace''s id and name. Columns are pinned by published_views_tests.';

@@ -72,7 +72,6 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("gateway_setup", Layer::Domain),
     ("installer", Layer::Domain),
     ("relay_drivers", Layer::Domain),
-    ("relay_events", Layer::Domain),
     ("sdlc", Layer::Domain),
     ("toggles", Layer::Domain),
     ("tool_discovery", Layer::Domain),
@@ -458,6 +457,53 @@ mod tests {
             "`relay` is still a senseid module"
         );
         assert!(crates.join("relay/src/lib.rs").exists(), "`relay` is not in sensei-relay");
+    }
+
+    /// Relay spec S4: the relay add-on's store is its own crate,
+    /// `sensei-relay-store`, standing on the host's store; the host's store names no
+    /// relay. At the cut the crate leaves with the add-on, and the host keeps
+    /// building because nothing in it ever named the crate.
+    ///
+    /// Breaking mutation: move `relay_janitor.rs` back into `sensei-store`.
+    #[test]
+    fn the_relay_store_is_its_own_crate() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert!(crates.join("relay-store/src/lib.rs").exists(), "`sensei-relay-store` is missing");
+        for gone in ["store/src/pg_store/relay", "store/src/pg_store/relay_janitor.rs"] {
+            assert!(!crates.join(gone).exists(), "`{gone}` is still in the host's store");
+        }
+        let manifest = std::fs::read_to_string(crates.join("store/Cargo.toml")).unwrap();
+        assert!(
+            !manifest.lines().any(|l| l.trim_start().starts_with("sensei-relay")),
+            "the host's store depends on a relay crate"
+        );
+    }
+
+    /// Relay add-on S4b: the crew lane's workers (the event stream, the health
+    /// sentinel, the janitor, the lease sweep) are `sensei-relay-engine`, which
+    /// stands on the engine; the engine names neither them nor the relay store.
+    ///
+    /// Breaking mutation: move `tasks/relay_lease_sweep.rs` back into the engine.
+    #[test]
+    fn the_relay_crew_workers_are_their_own_crate() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert!(
+            crates.join("relay-engine/src/lib.rs").exists(),
+            "`sensei-relay-engine` is missing"
+        );
+        for gone in [
+            "engine/src/relay_events.rs",
+            "engine/src/tasks/relay_health.rs",
+            "engine/src/tasks/relay_janitor.rs",
+            "engine/src/tasks/relay_lease_sweep.rs",
+        ] {
+            assert!(!crates.join(gone).exists(), "`{gone}` is still in the engine");
+        }
+        let manifest = std::fs::read_to_string(crates.join("engine/Cargo.toml")).unwrap();
+        assert!(
+            !manifest.lines().any(|l| l.trim_start().starts_with("sensei-relay-store")),
+            "the engine depends on the relay store"
+        );
     }
 
     /// Step 9b: the store is its own crate, `sensei-store`. It names nothing of
