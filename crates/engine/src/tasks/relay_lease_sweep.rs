@@ -8,6 +8,7 @@
 //! 300 s TTL over five); a missing relay schema (pre-convergence databases)
 //! warns, never fatals.
 
+use sensei_relay_store::RelayStoreExt;
 use std::sync::Arc;
 
 use tokio::sync::broadcast;
@@ -16,8 +17,8 @@ use crate::relay_events::{decision_asked, with_lane_row, with_run_row, with_task
 use sensei_model::model::events::{LaneChange, LaneReason, RunChange, StateEvent};
 use sensei_relay::RelayError;
 use sensei_relay::gate::GateRunner;
+use sensei_relay_store::{RelaySweepReport, RelaySweptTask};
 use sensei_store::pg_store::PgStore;
-use sensei_store::pg_store::relay::{RelaySweepReport, RelaySweptTask};
 
 /// One pass at wall-clock now.
 pub async fn tick<G: GateRunner>(
@@ -87,10 +88,11 @@ pub async fn pass<G: GateRunner>(
 ) -> Result<RelaySweepReport, RelayError> {
     let report = sweep_at(pg, event_tx, now).await?;
     for gate_task in &report.gate_tasks {
-        let handed = pg.relay_gate_task(*gate_task).await?;
+        let handed = pg.relay().relay_gate_task(*gate_task).await?;
         let outcome = gate.run(&handed.spec.input()).await;
         // The gate took its own time: its outcome is stamped when it landed.
-        let written = pg.relay_gate_outcome(*gate_task, &outcome, chrono::Utc::now()).await?;
+        let written =
+            pg.relay().relay_gate_outcome(*gate_task, &outcome, chrono::Utc::now()).await?;
         tracing::info!(
             %gate_task,
             task = %written.task_id,
@@ -117,7 +119,7 @@ pub async fn sweep_at(
     event_tx: &broadcast::Sender<StateEvent>,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<RelaySweepReport, RelayError> {
-    let report = pg.relay_sweep_leases(now).await?;
+    let report = pg.relay().relay_sweep_leases(now).await?;
     for event in sweep_events(&report) {
         // Lane, run and task events carry their rows (#418).
         let id = |key: &str| -> Option<uuid::Uuid> {

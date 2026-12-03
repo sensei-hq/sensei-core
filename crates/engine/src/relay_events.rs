@@ -5,6 +5,7 @@
 //! already answers with a re-read — and a failure is logged, never masked
 //! by an invented row.
 
+use sensei_relay_store::RelayStoreExt;
 use uuid::Uuid;
 
 use sensei_model::model::events::StateEvent;
@@ -12,7 +13,7 @@ use sensei_store::pg_store::PgStore;
 
 /// `event` with the lane's Now row, when the lane can be read.
 pub async fn with_lane_row(pg: &PgStore, event: StateEvent, lane_id: &Uuid) -> StateEvent {
-    match pg.relay_lane_row(*lane_id).await {
+    match pg.relay().relay_lane_row(*lane_id).await {
         Ok(Some(row)) => event.with_row(row),
         Ok(None) => event,
         Err(e) => {
@@ -25,7 +26,7 @@ pub async fn with_lane_row(pg: &PgStore, event: StateEvent, lane_id: &Uuid) -> S
 /// `event` with the run's band row and its `id`, while the run is open.
 /// A run that left the band stays id-only: the screen reads Now for it.
 pub async fn with_run_row(pg: &PgStore, event: StateEvent, run_id: &Uuid) -> StateEvent {
-    match pg.relay_run_row(*run_id).await {
+    match pg.relay().relay_run_row(*run_id).await {
         Ok(Some(mut row)) => {
             row["id"] = serde_json::Value::String(run_id.to_string());
             event.with_row(row)
@@ -46,7 +47,7 @@ pub async fn decision_asked(
     decision_id: &Uuid,
     crew_id: &Uuid,
 ) -> Option<StateEvent> {
-    match pg.relay_decision_row(*decision_id).await {
+    match pg.relay().relay_decision_row(*decision_id).await {
         Ok(Some(row)) => {
             Some(StateEvent::relay_decision(false, decision_id, crew_id).with_row(row))
         }
@@ -62,7 +63,7 @@ pub async fn decision_asked(
 /// when it is not Needs you's or could not be read (logged) — the task or
 /// relay event beside it re-reads.
 pub async fn message_sent(pg: &PgStore, message_id: &Uuid, crew_id: &Uuid) -> Option<StateEvent> {
-    match pg.relay_person_message_row(*message_id).await {
+    match pg.relay().relay_person_message_row(*message_id).await {
         Ok(Some(row)) => Some(StateEvent::relay_message(message_id, crew_id).with_row(row)),
         Ok(None) => None,
         Err(e) => {
@@ -75,7 +76,7 @@ pub async fn message_sent(pg: &PgStore, message_id: &Uuid, crew_id: &Uuid) -> Op
 /// The item's queue row as an `add` (#418); `None` when it is not in the
 /// queue or could not be read (logged) — the screen's own read covers it.
 pub async fn item_added(pg: &PgStore, item_id: &Uuid, op: &str) -> Option<StateEvent> {
-    match pg.relay_item_row(*item_id).await {
+    match pg.relay().relay_item_row(*item_id).await {
         Ok(Some((stage, id, row))) => {
             Some(StateEvent::relay_item(true, op, stage.word(), &id).with_row(row))
         }
@@ -91,7 +92,7 @@ pub async fn item_added(pg: &PgStore, item_id: &Uuid, op: &str) -> Option<StateE
 /// write so it names the id the screen holds (a ticketed triage row is keyed
 /// by its ticket). `None` when it is not in the queue or could not be read.
 pub async fn item_leaving(pg: &PgStore, item_id: &Uuid, op: &str) -> Option<StateEvent> {
-    match pg.relay_item_row(*item_id).await {
+    match pg.relay().relay_item_row(*item_id).await {
         Ok(Some((stage, id, _))) => Some(StateEvent::relay_item(false, op, stage.word(), &id)),
         Ok(None) => None,
         Err(e) => {
@@ -104,7 +105,7 @@ pub async fn item_leaving(pg: &PgStore, item_id: &Uuid, op: &str) -> Option<Stat
 /// `event` with the task's header (as the task view serves it), when the
 /// task can be read.
 pub async fn with_task_row(pg: &PgStore, event: StateEvent, task_id: &Uuid) -> StateEvent {
-    match pg.relay_task_row(*task_id).await {
+    match pg.relay().relay_task_row(*task_id).await {
         Ok(Some(row)) => event.with_row(row),
         Ok(None) => event,
         Err(e) => {

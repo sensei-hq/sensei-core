@@ -607,8 +607,6 @@ pub mod personas;
 pub use personas::ForgeTokenRow;
 mod playbook;
 mod reasons;
-pub mod relay;
-pub mod relay_janitor;
 pub mod repo_key;
 mod runs;
 mod schedules;

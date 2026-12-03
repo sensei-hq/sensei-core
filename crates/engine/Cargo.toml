@@ -25,6 +25,7 @@ tempfile = { workspace = true, optional = true }
 sensei-indexer = { path = "../indexer" }
 sensei-model = { path = "../model" }
 sensei-relay = { path = "../relay" }
+sensei-relay-store = { path = "../relay-store" }
 sensei-store = { path = "../store" }
 sensei-transcript = { path = "../transcript" }
 # HTTP server

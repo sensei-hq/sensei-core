@@ -6,6 +6,7 @@
 //! warning watermark. Each stage reports what it reclaimed; a stage that
 //! fails logs and the cascade continues — hygiene never breaks work.
 
+use sensei_relay_store::RelayStoreExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -134,6 +135,7 @@ pub fn scavenge_dir(dir: &Path, older_than: Duration) -> u64 {
 pub async fn run(pg: &sensei_store::pg_store::PgStore) -> JanitorReport {
     let mut report = JanitorReport::default();
     let roots: Vec<PathBuf> = pg
+        .relay()
         .janitor_git_roots()
         .await
         .unwrap_or_else(|e| {
@@ -144,6 +146,7 @@ pub async fn run(pg: &sensei_store::pg_store::PgStore) -> JanitorReport {
         .map(PathBuf::from)
         .collect();
     let live: std::collections::HashSet<PathBuf> = pg
+        .relay()
         .janitor_live_worktrees()
         .await
         .unwrap_or_else(|e| {
@@ -153,13 +156,14 @@ pub async fn run(pg: &sensei_store::pg_store::PgStore) -> JanitorReport {
         .into_iter()
         .map(PathBuf::from)
         .collect();
-    let owned: std::collections::HashSet<PathBuf> = match pg.janitor_dead_lane_worktrees().await {
-        Ok(paths) => paths.into_iter().map(PathBuf::from).collect(),
-        Err(e) => {
-            tracing::warn!(error = %e, "janitor: dead lane worktrees unread; removal skipped");
-            std::collections::HashSet::new()
-        }
-    };
+    let owned: std::collections::HashSet<PathBuf> =
+        match pg.relay().janitor_dead_lane_worktrees().await {
+            Ok(paths) => paths.into_iter().map(PathBuf::from).collect(),
+            Err(e) => {
+                tracing::warn!(error = %e, "janitor: dead lane worktrees unread; removal skipped");
+                std::collections::HashSet::new()
+            }
+        };
 
     // Stage 1: dangling worktree pruning.
     for root in &roots {
@@ -191,7 +195,7 @@ pub async fn run(pg: &sensei_store::pg_store::PgStore) -> JanitorReport {
         }
     }
     // Stage 4: action-log compaction.
-    match pg.janitor_compact_action_logs(chrono::Utc::now()).await {
+    match pg.relay().janitor_compact_action_logs(chrono::Utc::now()).await {
         Ok(n) => report.compacted_actions = n,
         Err(e) => tracing::warn!(error = %e, "janitor: compaction failed"),
     }
