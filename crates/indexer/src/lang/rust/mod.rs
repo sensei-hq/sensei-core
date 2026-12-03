@@ -1386,6 +1386,42 @@ pub fn free(w: &Widget) -> u32 { w.width }
         assert!(edges.is_empty(), "an edge names the header's `T` as a type: {edges:?}");
     }
 
+    /// `impl OurTrait for TheirType` with `TheirType` imported from another
+    /// package: the type is declared THERE, so an `Owns` parent or `TraitImpl`
+    /// child spelled in THIS package (`p·m·Foreign·item`) is a type no
+    /// declaration mints — the resolver's R4 pin caught it over this repo
+    /// (`impl RelayStoreExt for PgStore` in `sensei-relay-store`). The block's
+    /// methods are still ours and still declared; they are owned by nobody.
+    ///
+    /// The mutation that must break it: drop the `imported_from_a_library`
+    /// check in `Walk::impl_block`.
+    #[test]
+    fn a_trait_impl_on_another_package_s_type_names_no_type_here() {
+        let facts = facts(
+            "m",
+            "use other_crate::store::Foreign;\n\
+             pub trait Ext { fn ext(&self) -> u32; }\n\
+             impl Ext for Foreign {\n    fn ext(&self) -> u32 { 0 }\n}\n",
+        );
+        let invented = "rust·p·m·Foreign·item";
+        let got = fqns(&facts);
+        assert!(!got.contains(&invented), "a symbol minted for the imported type: {got:?}");
+        let edges: Vec<String> = facts
+            .relations
+            .iter()
+            .filter(|r| {
+                r.child.as_str() == invented
+                    || matches!(&r.parent, Resolution::Resolved { fqn, .. } if fqn.as_str() == invented)
+            })
+            .map(|r| format!("{:?} {} → {:?}", r.kind, r.child, r.parent))
+            .collect();
+        assert!(edges.is_empty(), "an edge names the imported type as declared here: {edges:?}");
+        assert!(
+            got.iter().any(|f| f.ends_with("·ext·item") && f.contains("·Foreign·")),
+            "the block's method is still declared: {got:?}"
+        );
+    }
+
     /// A derive the walk does not know mints NOTHING, rather than a guess.
     #[test]
     fn an_unknown_derive_declares_no_member() {
