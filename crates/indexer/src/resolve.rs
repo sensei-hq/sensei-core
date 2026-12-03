@@ -1651,9 +1651,9 @@ mod tests {
     };
     use crate::{module_of, package_of};
     use sensei_model::model::code_graph::facts::{
-        FileFacts, RefKind, Reference, RelationKind, Resolution, Rung,
+        FileFacts, Fqn, Language, RefKind, Reference, RelationKind, Resolution, Rung,
     };
-    use sensei_model::model::code_graph::fqn;
+    use sensei_model::model::code_graph::fqn::{self, Form, Reach};
 
     fn placed(reference: &Reference) -> &str {
         match &reference.target {
@@ -3420,6 +3420,232 @@ mod tests {
 
         let unknown = ladder("m", "use senseid::db::PgStore;\nfn f(store: &PgStore) {}");
         assert_placed(&unknown, "lib·senseid·db::PgStore");
+    }
+
+    /// `ladder` with a caller-built world: the member-of-imported-type rung
+    /// reads the member inventory, so its tests name one.
+    fn ladder_world(
+        module: &str,
+        text: &str,
+        first_party: &[&str],
+        members: &[&str],
+        declared: BTreeSet<Fqn>,
+    ) -> FileFacts {
+        let facts = rust::read(&Source { package: "p", module, path: "src/fixture.rs", text })
+            .expect("the fixture parses");
+        let first_party: BTreeSet<String> =
+            first_party.iter().map(|p| (*p).to_string()).collect();
+        let members: BTreeSet<String> = members.iter().map(|m| (*m).to_string()).collect();
+        let scanned = BTreeSet::new();
+        resolve(
+            facts,
+            &rust::GRAMMAR,
+            &World {
+                first_party: &first_party,
+                first_party_members: &members,
+                declared_members: &declared,
+                returns: &BTreeMap::new(),
+                scanned: &scanned,
+            },
+        )
+    }
+
+    fn member(package: &str, module: &str, ty: &str, name: &str) -> Fqn {
+        fqn::refer(&Form::Member {
+            lang: Language::Rust,
+            package,
+            module,
+            ty,
+            member: name,
+            reach: Reach::Item,
+        })
+        .expect("mints")
+    }
+
+    fn via_of(facts: &FileFacts, fqn: &str) -> Rung {
+        facts
+            .references
+            .iter()
+            .find_map(|r| match &r.target {
+                Resolution::Resolved { fqn: f, via } if f.as_str() == fqn => Some(*via),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("nothing placed {fqn}"))
+    }
+
+    fn reasons_for(facts: &FileFacts, name: &str) -> Vec<String> {
+        facts
+            .references
+            .iter()
+            .filter(|r| r.kind == RefKind::Calls)
+            .map(|r| match &r.target {
+                Resolution::Resolved { fqn, .. } => format!("RESOLVED {}", fqn.as_str()),
+                Resolution::Unresolved { reason, evidence } => {
+                    format!("{reason:?}({})", evidence.name)
+                }
+            })
+            .filter(|shown| shown.contains(name))
+            .collect()
+    }
+
+    /// A MEMBER call on a receiver whose STATED type an import binds outside
+    /// the scan is a library edge (#588). The import says which crate and
+    /// path; the member inventory proves no first-party type declares the
+    /// member, so no first-party edge is stolen (R4).
+    #[test]
+    fn a_member_call_on_an_imported_type_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f() { let x: File = foo(); x.metadata(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·fs::File::metadata");
+        assert_eq!(via_of(&facts, "lib·std·fs::File::metadata"), Rung::MemberOfImportedType);
+    }
+
+    /// Parameters carry stated types exactly like annotated `let`s, so a
+    /// member call on one reaches the same rung (#588).
+    #[test]
+    fn a_member_call_on_a_parameter_of_imported_type_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·fs::File::metadata");
+        assert_eq!(via_of(&facts, "lib·std·fs::File::metadata"), Rung::MemberOfImportedType);
+    }
+
+    /// The iconic case: `unwrap` is plumbing by name, but with a stated
+    /// external receiver the rung names the library member instead of
+    /// filtering it.
+    #[test]
+    fn a_plumbing_call_on_a_stated_external_receiver_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::result::Result;\nfn f(r: Result<u8, String>) { r.unwrap(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·result::Result::unwrap");
+        assert_eq!(
+            via_of(&facts, "lib·std·result::Result::unwrap"),
+            Rung::MemberOfImportedType
+        );
+    }
+
+    /// A member SOME first-party type declares is left alone: it may come
+    /// from a first-party trait implemented on the external type, and minting
+    /// a library edge would steal it (R4).
+    #[test]
+    fn a_member_some_first_party_type_declares_is_left_alone() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &["clone", "metadata"],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "ExternalBoundary(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// Without an import binding the type, the ladder has no crate to name —
+    /// the walk's open question stands.
+    #[test]
+    fn without_an_import_the_type_stays_unplaced() {
+        let facts = ladder_world(
+            "m",
+            "fn f(x: File) { x.metadata(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "NoImportInScope(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// An empty member inventory is "not supplied", never a proof of absence:
+    /// with no world, nothing is reclassified.
+    #[test]
+    fn without_a_member_inventory_nothing_is_reclassified() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &[],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "ExternalBoundary(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// The same rung with a type the scan OWNS: a sibling crate's member is a
+    /// first-party edge, exact-matched against what the scan read declaring
+    /// (the walk can only call the import external — the manifest overrules).
+    #[test]
+    fn a_member_call_on_a_sibling_crates_type_is_first_party() {
+        let declared: BTreeSet<Fqn> =
+            [member("senseid", "db", "PgStore", "connect")].into_iter().collect();
+        let facts = ladder_world(
+            "m",
+            "use senseid::db::PgStore;\nfn f(s: &PgStore) { s.connect(); }",
+            &["senseid"],
+            &["clone"],
+            declared,
+        );
+        assert_placed(&facts, "rust·senseid·db·PgStore·connect·item");
+        assert_eq!(
+            via_of(&facts, "rust·senseid·db·PgStore·connect·item"),
+            Rung::DeclaredByItsType
+        );
+    }
+
+    /// Owned but undeclared: the exact match is the whole proof, so without
+    /// it the miss stands rather than minting an identity nothing declares.
+    #[test]
+    fn a_sibling_member_no_declaration_mints_stays_missed() {
+        let facts = ladder_world(
+            "m",
+            "use senseid::db::PgStore;\nfn f(s: &PgStore) { s.connect(); }",
+            &["senseid"],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "connect").iter().any(|r| r == "ExternalBoundary(connect)"),
+            "got {:?}",
+            reasons_for(&facts, "connect")
+        );
+    }
+
+    /// `UnplacedType` payloads come bare (`Widget`, what Rust emits) or
+    /// combined with the member (`Widget.wide`, `Widget\\wide` — other walks
+    /// combine; the member rides in the evidence either way). The rung reads
+    /// the type in both shapes, and never strips a bare type that merely ends
+    /// with the member's letters.
+    #[test]
+    fn unplaced_type_payloads_read_bare_or_combined_but_never_misstrip() {
+        use super::unplaced_type_name;
+        assert_eq!(unplaced_type_name("Widget", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Widget.wide", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Widget\\wide", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Foo", "oo"), "Foo");
+        assert_eq!(unplaced_type_name("a::B", "B"), "a::B");
     }
 
     /// Rung 3. A path that roots itself in the package needs no import at all,
