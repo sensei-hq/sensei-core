@@ -480,6 +480,33 @@ mod tests {
         );
     }
 
+    /// Relay add-on S4b: the crew lane's workers (the event stream, the health
+    /// sentinel, the janitor, the lease sweep) are `sensei-relay-engine`, which
+    /// stands on the engine; the engine names neither them nor the relay store.
+    ///
+    /// Breaking mutation: move `tasks/relay_lease_sweep.rs` back into the engine.
+    #[test]
+    fn the_relay_crew_workers_are_their_own_crate() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert!(
+            crates.join("relay-engine/src/lib.rs").exists(),
+            "`sensei-relay-engine` is missing"
+        );
+        for gone in [
+            "engine/src/relay_events.rs",
+            "engine/src/tasks/relay_health.rs",
+            "engine/src/tasks/relay_janitor.rs",
+            "engine/src/tasks/relay_lease_sweep.rs",
+        ] {
+            assert!(!crates.join(gone).exists(), "`{gone}` is still in the engine");
+        }
+        let manifest = std::fs::read_to_string(crates.join("engine/Cargo.toml")).unwrap();
+        assert!(
+            !manifest.lines().any(|l| l.trim_start().starts_with("sensei-relay-store")),
+            "the engine depends on the relay store"
+        );
+    }
+
     /// Step 9b: the store is its own crate, `sensei-store`. It names nothing of
     /// the daemon above it, tests included, and a crate boundary makes that a
     /// compile error. The store tests that drive the daemon live in
