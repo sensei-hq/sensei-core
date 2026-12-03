@@ -479,6 +479,31 @@ mod tests {
         );
     }
 
+    /// Relay leaves the shell (user, 2026-12-03): sensei-core, sensei and the
+    /// dōjō work with relay gone; relay is built in its own repository after.
+    /// No crate here is a relay crate, and none depends on one.
+    ///
+    /// Breaking mutation: add `sensei-relay = { path = "../relay" }` to any
+    /// crate's manifest, or put `crates/relay` back in the workspace.
+    #[test]
+    fn no_crate_here_is_or_names_relay() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for gone in ["relay", "relay-store", "relay-engine"] {
+            assert!(!crates.join(gone).exists(), "`crates/{gone}` is still in the workspace");
+        }
+        let workspace = std::fs::read_to_string(crates.join("../Cargo.toml")).unwrap();
+        assert!(!workspace.contains("crates/relay"), "the workspace lists a relay crate");
+        let mut naming = Vec::new();
+        for entry in std::fs::read_dir(&crates).unwrap() {
+            let manifest = entry.unwrap().path().join("Cargo.toml");
+            let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
+            if text.lines().any(|l| l.trim_start().starts_with("sensei-relay")) {
+                naming.push(manifest.display().to_string());
+            }
+        }
+        assert!(naming.is_empty(), "crates depending on a relay crate: {naming:?}");
+    }
+
     /// Relay add-on S4b: the crew lane's workers (the event stream, the health
     /// sentinel, the janitor, the lease sweep) are `sensei-relay-engine`, which
     /// stands on the engine; the engine names neither them nor the relay store.

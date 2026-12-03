@@ -8,11 +8,14 @@
   DONE: S1 ratchet; S2 renames + toggle modules; S3 `published.*` views; S4
   `sensei-relay-store` + `sensei-relay-engine`; S5 E1 registry
   (`~/.sensei/services/*.json`, foundation), E2 MCP lists/forwards service
-  tools, E3 `GET /api/addons` + app rail "Add-ons" + `/addons/[name]` frame.
+  tools, E3 `GET /api/addons` + app rail "Add-ons" + `/addons/[name]` frame,
+  E6 `/hook/gate` asks deciders first (strictest wins, silent = fail open),
+  E7 run nudges merge providers' (dōjō read failure now 500/502, not `[]`),
+  E8 host side (every seam checks the module). develop = `056d47da1`.
   Ratchet rust 326 / ts 138 / db 50; transition core→relay 2, sensei→relay 6.
-- Next: E6 `/hook/gate` asks `pre_tool_decision` services (timeout, fail open;
-  the relay classifier moves to relayd at S6), E7 run nudges, E8 entitlement,
-  add-on schedules via the registry. Then S6 relayd; S7 db; S8 dōjō; S9 cut.
+- Next: E5 generic event feed (SSE of StateEvents); add-on schedules via the
+  registry (host stops naming relay_health/janitor/lease). Then S6 relayd
+  (moves the relay gate classifier, dōjō nudges, crew API, UI); S7; S8; S9.
 - Open: Q5, Q10 in the relay spec. Filed #590.
 
 **#588 slice 2 LANDED** (other session) — member-of-imported-type rung mints
