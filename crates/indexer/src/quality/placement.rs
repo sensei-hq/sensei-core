@@ -247,9 +247,15 @@ async fn placement_never_falls_below_the_floor() {
     }
     let pshare = pplaced as f64 / (pplaced + pmissed).max(1) as f64;
     println!("parser arm TOTAL: {pplaced} placed, {pmissed} missed, {:.2}%", 100.0 * pshare);
-    assert!(below.is_empty(), "placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR);
-    assert!(
-        pshare >= PARSER_FLOOR,
-        "parser-only placed {pshare:.2}%, below the {PARSER_FLOOR} floor — the ladder is gagged again"
-    );
+    // Both verdicts always evaluate: one red arm must not hide the other's.
+    let mut failures: Vec<String> = Vec::new();
+    if !below.is_empty() {
+        failures.push(format!("placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR));
+    }
+    if pshare < PARSER_FLOOR {
+        failures.push(format!(
+            "parser-only placed {pshare:.2}%, below the {PARSER_FLOOR} floor — the ladder is gagged again"
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
