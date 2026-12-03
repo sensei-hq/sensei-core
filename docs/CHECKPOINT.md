@@ -1,13 +1,11 @@
-# CHECKPOINT — lane/ungag-ladder, landing
+# CHECKPOINT — lane/ungag-ladder on develop @ ca08f76ab
 
 Slice 1 (#588): uncompiled files reach the ladder unstamped.
-Red → green committed; floor parser arm 47.47% ≥ 45% ratchet
-(observed); engine arm unchanged (2 pre-existing ts-driver reds);
-indexer 990 + senseid suites + clippy + fmt + fabrication green.
+Merged origin/develop (step 9b store extraction, 281 files;
+only CHECKPOINT.md conflicted). Re-verifying on the merge.
 
-Remain: merge to develop → push → remove lane worktree.
-Next command: merge lane to develop, push, remove the lane.
-Open questions: none (ts-driver floor cells need a user decision
-as follow-up, not this slice).
+Remain: suites green → merge to develop → push → remove lane.
+Next command: clippy + indexer + senseid suites, then land.
+Open questions: none (ts-driver floor cells: follow-up decision).
 
 Known-broken: none on the lane. test-db env-blocked (Docker).

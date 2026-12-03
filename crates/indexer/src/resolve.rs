@@ -4552,7 +4552,7 @@ mod tests {
         // this slice to earn a print for that reason.
         // The ceiling the assertion below holds, named once so the printout
         // cannot drift from it (it read 1,193 after the ceiling moved to 1,165).
-        const CEILING: usize = 1_165;
+        const CEILING: usize = 1_147;
         println!(
             "  dangling first-party references: {other} of {resolved} over {} identities \
              (ceiling {CEILING}, headroom {})",
@@ -4796,6 +4796,12 @@ mod tests {
         // `Symbol·clone` 4, `Evidence·clone` 3, and one each of
         // `Resolution·clone`, `AssistantPartStatus·clone`, `ApiToken·clone`,
         // `WorkspaceShape·clone` and `FallbackCopy·into` (-28).
+        // Lowered 1,164 -> 1,147 on 2026-12-02 (architecture step 9b): the
+        // store is its own crate (`sensei-store`); 17 references over 11
+        // identities now resolve within it.
+        // Lowered 1,165 -> 1,164 on 2026-12-02 (architecture step 9b): the
+        // store tests that drive the daemon moved to `senseid::store_tests`,
+        // whose imports name each helper's own home rather than a re-export.
         assert!(
             other <= CEILING,
             "{other} of {resolved} first-party references ({} distinct identities) name an \
