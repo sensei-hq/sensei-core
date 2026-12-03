@@ -4,4 +4,7 @@
 [ceiling]
 rust = 332
 ts = 138
-db = 47
+# +3 (2026-12-03): apply/after/dojo_toggle_module_split.sql names the module it retires
+# (relay-runs-autonomy) and the add-on's new one; a one-time migration. It leaves with
+# the other dōjō relay rows at S8.
+db = 50

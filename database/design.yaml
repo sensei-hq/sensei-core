@@ -235,6 +235,9 @@ apply:
     # After, not before: it calls the functions the scan calls (adopt_stack_pack).
     # No-op afterwards.
     - apply/after/sensei_stack_packs_converted.sql
+    # relay-runs-autonomy split into runs-planning (host) and relay (add-on): carries
+    # a live flip to both before the import plants them. No-op afterwards.
+    - apply/after/dojo_toggle_module_split.sql
 
 import:
   staging:

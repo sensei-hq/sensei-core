@@ -55,8 +55,8 @@ begin
     raise exception 'a re-import must not overwrite a live flip.';
   end if;
   select count(*) into n from dojo.feature_toggles;
-  if n <> 16 then
-    raise exception 'a seed re-run should keep 16 rows, saw %.', n;
+  if n <> 17 then
+    raise exception 'a seed re-run should keep 17 rows, saw %.', n;
   end if;
 end $$;
 
