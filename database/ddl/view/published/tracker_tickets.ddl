@@ -16,4 +16,4 @@ select tt.id
   join sensei.trackers t on t.id = tt.tracker_id;
 
 comment on view tracker_tickets is
-'Published for add-ons (the host's read contract): each synced tracker ticket with its workspace and tracker kind. Columns are pinned by published_views_tests.';
+'Published for add-ons (the host read contract): each synced tracker ticket with its workspace and tracker kind. Columns are pinned by published_views_tests.';
