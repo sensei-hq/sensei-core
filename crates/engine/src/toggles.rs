@@ -340,10 +340,10 @@ fn verify_signature_bytes(
 /// `every_api_route_has_a_module` test enforces it against routes.rs.
 const MODULE_ROUTES: &[(&str, &str)] = &[
     ("/api/workspaces", "observatory-home"),
-    ("/api/relay/", "relay-runs-autonomy"),
-    ("/api/runs", "relay-runs-autonomy"),
-    ("/api/playbook", "relay-runs-autonomy"),
-    ("/api/planner", "relay-runs-autonomy"),
+    ("/api/relay/", "relay"),
+    ("/api/runs", "runs-planning"),
+    ("/api/playbook", "runs-planning"),
+    ("/api/planner", "runs-planning"),
     ("/api/transcripts", "setup-assistants"),
     ("/api/assistants", "setup-assistants"),
     ("/api/install", "setup-assistants"),
@@ -462,7 +462,8 @@ pub const ALL_MODULES: &[&str] = &[
     "setup-assistants",
     "health-ops",
     "observatory-home",
-    "relay-runs-autonomy",
+    "runs-planning",
+    "relay",
     "code-intelligence",
     "diagrams-codemap",
     "sessions-analysis",
@@ -554,11 +555,11 @@ mod tests {
 
     #[test]
     fn guard_denies_off_module_with_code() {
-        let state = state_with(&[("relay-runs-autonomy", "off"), ("observatory-home", "on")]);
+        let state = state_with(&[("relay", "off"), ("observatory-home", "on")]);
         let (status, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
         assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
         assert_eq!(body["code"], "feature_disabled");
-        assert_eq!(body["module"], "relay-runs-autonomy");
+        assert_eq!(body["module"], "relay");
     }
 
     #[test]
@@ -571,7 +572,7 @@ mod tests {
 
     #[test]
     fn guard_denial_carries_no_upgrade_hint_for_an_unpaid_module() {
-        let state = state_with(&[("relay-runs-autonomy", "off")]);
+        let state = state_with(&[("relay", "off")]);
         let (_, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
         assert!(body.get("upgrade").is_none());
     }
@@ -743,11 +744,11 @@ mod tests {
 
     #[test]
     fn effective_payload_carries_states_and_local_overrides() {
-        let state = state_with(&[("relay-runs-autonomy", "off")]);
-        state.apply_local(r#"{"relay-runs-autonomy": "on"}"#);
+        let state = state_with(&[("relay", "off")]);
+        state.apply_local(r#"{"relay": "on"}"#);
         let v = super::effective_payload(&state);
-        assert_eq!(v["states"]["relay-runs-autonomy"], serde_json::Value::Bool(true));
-        assert_eq!(v["local_overrides"], serde_json::json!(["relay-runs-autonomy"]));
+        assert_eq!(v["states"]["relay"], serde_json::Value::Bool(true));
+        assert_eq!(v["local_overrides"], serde_json::json!(["relay"]));
     }
 
     /// Test blob signer (mirrors the dojo signer's canonical bytes).
