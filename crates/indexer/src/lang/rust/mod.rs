@@ -3015,9 +3015,11 @@ pub fn free(w: &Widget) -> u32 { w.width }
 
         assert_eq!(
             miss("use serde_json::Widget;\npub fn go(w: Widget) -> u32 { w.wide() }\n"),
-            ("ExternalBoundary".to_string(), false),
+            ("ExternalBoundary".to_string(), true),
             "the file DID say where `Widget` lives — a package we never open — and that is the \
-             boundary, which is a verdict and not doubt about anything of ours"
+             boundary, which is a verdict and not doubt about anything of ours. The type rides \
+             along so the member-of-imported-type rung can name the library member (#588); the \
+             verdict still stands wherever the rung declines, which the ladder's negatives pin"
         );
     }
 

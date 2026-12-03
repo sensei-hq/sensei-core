@@ -1966,19 +1966,22 @@ impl<'a> Walk<'a> {
             // `NoImportInScope` — sending a reader after an import that was
             // never the issue.
             //
-            // Handing the ladder the PATH instead (`Path::join`, via
-            // `Observation::UnplacedType`) would be better still: it knows the
-            // imports and could name the library member directly, a resolved
-            // external edge. MEASURED and NOT DONE: a path with no import to
-            // bind it gets placed first-party by a later rung instead, which
-            // took dangling identities from 312 to 683. The ladder needs to be
-            // told the type is external, which a bare path cannot say.
+            // The TYPE rides along as `Observation::UnplacedType`, which is
+            // what the member-of-imported-type rung binds through the
+            // imports to name the library member directly (#588). The old
+            // note's warning stands and the rung answers it: a bare path
+            // gets placed first-party by a later rung (measured 312 to 683
+            // dangling), so the rung only fires where the member inventory
+            // proves no first-party type declares the member.
             Home::NotOurs => Miss {
                 reason: Reason::ExternalBoundary,
                 name: member.to_string(),
                 node_kind: node.kind().to_string(),
                 reach,
-                saw: vec![Observation::Receiver(receiver.to_string())],
+                saw: vec![
+                    Observation::Receiver(receiver.to_string()),
+                    Observation::UnplacedType(ty.to_string()),
+                ],
             },
             // THIS FILE SAYS NOTHING about where the type lives, and neither
             // does anything that has run. NOT the boundary: no import placed the
