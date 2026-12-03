@@ -33,7 +33,8 @@ sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
 from _rust_scan import TestCode  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = ROOT / "crates/senseid/src"
+# The daemon: its HTTP shell and the engine below it. Neither holds SQL.
+SRCS = [ROOT / "crates/senseid/src", ROOT / "crates/engine/src"]
 # The layer is its own crate (`sensei-store`, architecture step 9b), so every
 # statement in the daemon is outside it.
 LAYER = "crates/store/src/pg_store/"
@@ -43,12 +44,12 @@ CALL = re.compile(r"sqlx_core::query(_as)?::query(_as)?\b")
 def main() -> int:
     hits = subprocess.run(
         ["rg", "-n", "--no-ignore", "-g", "!target", "sqlx_core::query",
-         str(SRC), "--type", "rust"],
+         *map(str, SRCS), "--type", "rust"],
         capture_output=True, text=True,
     ).stdout.splitlines()
 
     offences = []
-    tests = TestCode(ROOT, sorted(SRC.rglob("*.rs")))
+    tests = TestCode(ROOT, sorted(f for src in SRCS for f in src.rglob("*.rs")))
     for line in hits:
         path_s, lineno, text = line.split(":", 2)
         rel = str(pathlib.Path(path_s).resolve().relative_to(ROOT))

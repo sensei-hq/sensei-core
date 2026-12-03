@@ -55,8 +55,8 @@ core is built and tested locally.
 |---|---|---|
 | 1 | Layering steps 2–6 remove the module cycles (`architecture::LAYERS` guards them) | yes |
 | 2 | Step 8: the pure crates split out inside this workspace | yes |
-| 2b | Step 9: the store (`sensei-store`), then the domain services and workers (`sensei-engine`); `senseid` keeps the API and entry point | yes |
-| 3 | Make targets for local core CI and the dōjō deploys | yes |
+| 2b | Step 9: the store (`sensei-store`), then the domain services and workers (`sensei-engine`); `senseid` keeps the API and entry point — **done 2026-12-02** | yes |
+| 3 | Make targets for local core CI and the dōjō deploys — **done**: `ci-core`, `ci-placement-floor`, `ci-dojo-db`, `dojo-deploy-prod`, `test-affected` | yes |
 | 4 | Rename `sensei` → `sensei-core` (private) | **ask first** |
 | 5 | Create the public `sensei`: the shell with fresh history, the core as a tagged git dependency, hardened CI, releases, and the tap repointed | **ask first** |
 | 6 | Later: dōjō to its own private repository | **ask first** |

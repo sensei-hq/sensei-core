@@ -133,7 +133,7 @@ scope level desc → mandatory-lock → dedup, cached 5 min
 - The `dojo-mind` Rust binary has been **removed** (retirement complete): the
   Worker `/v1` is the only dōjō backend, for the console and for senseid's
   federation (rules + artifacts over the `dojo_protocol` wire — see
-  `crates/senseid/src/federation` and `crates/senseid/src/dojo`).
+  `crates/engine/src/federation` and `crates/engine/src/dojo`).
 
 ## Budgets & controls (future — not yet built)
 

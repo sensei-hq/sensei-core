@@ -363,7 +363,7 @@ score and should not be presented as a graded signal. Source:
 `unit = "executions/day"`, `formula = "count(process_file task_executions) per
 file per day"`, `description = "process_file executions/day per source file"` —
 all describing the old file-*indexing* feed. The handler
-(`crates/senseid/src/tasks/handlers/metrics/churn.rs`) is explicit that this was
+(`crates/engine/src/tasks/handlers/metrics/churn.rs`) is explicit that this was
 replaced by `git log --numstat`, and the values confirm it. A chart that renders
 `unit` or `description` verbatim will caption a git metric as an indexing metric.
 Real unit is *files changed per day*.

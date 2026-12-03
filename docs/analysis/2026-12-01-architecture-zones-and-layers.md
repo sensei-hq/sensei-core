@@ -191,6 +191,14 @@ code moved to the worker as planned (`tasks::code_index`: `persist`, `reconcile`
 (`tasks`/`watcher`). `crates/transcript` (`sensei-transcript`) holds the assistant transcript parsers and their
 fixtures, out of the model; the daemon's `transcript` module keeps the ingest that writes their output.
 
+**Step 9 (2026-12-02): the store and the engine are crates.** `crates/relay` (`sensei-relay`) is the relay core.
+`crates/store` (`sensei-store`) is the data layer: every query, naming nothing above it; the store tests that drive
+the daemon live in `senseid::store_tests`. `crates/engine` (`sensei-engine`) is everything below the HTTP API: the
+domain services, the workers, the gateway setup (`gateway_setup`, out of `api`) and the pure modules they share,
+with the layer guard (`architecture`). `senseid` is the shell: `api`, `main.rs` and the daemon-level tests
+(`shell_tests::the_shell_is_the_api_and_the_entry_point`). Fixtures the shell's tests share sit behind each crate's
+`test-support` feature.
+
 **Separate repositories, later.** A pure indexer core (and a pure assistant core) can live in its own repository, as
 the gateway does. Move it only once its interface stops changing weekly. Until then, the ratchets and most indexer fixes
 touch both sides, and two repositories would turn each fix into two pull requests and a version bump.

@@ -1,12 +1,12 @@
 # Transcript Adapter Pattern — Implementation Guide
 
-> This document describes the **`TranscriptAdapter` trait** and the adapter pattern used in `crates/senseid/src/transcript/` for ingesting assistant transcripts. It covers the 6 built-in adapters (Claude Code, Zed, OpenCode, Cursor, VS Code, Copilot CLI), the common data contracts, and provides a skill/template for implementing new adapters.
+> This document describes the **`TranscriptAdapter` trait** and the adapter pattern used in `crates/engine/src/transcript/` for ingesting assistant transcripts. It covers the 6 built-in adapters (Claude Code, Zed, OpenCode, Cursor, VS Code, Copilot CLI), the common data contracts, and provides a skill/template for implementing new adapters.
 
 ---
 
 ## 1. The Adapter Trait (`TranscriptAdapter`)
 
-Defined in `crates/senseid/src/transcript/mod.rs:330-353`:
+Defined in `crates/engine/src/transcript/mod.rs:330-353`:
 
 ```rust
 pub trait TranscriptAdapter: Send + Sync {
@@ -167,7 +167,7 @@ The coordinator (`ingest_one` in mod.rs) handles the **orchestration**; adapters
 
 ### Step 1: Create the Adapter File
 ```bash
-touch crates/senseid/src/transcript/<name>.rs
+touch crates/engine/src/transcript/<name>.rs
 ```
 
 ### Step 2: Implement the 6 Trait Methods
@@ -309,8 +309,8 @@ ACP (Agent Client Protocol) is the protocol layer for agent ↔ client communica
 
 | Layer | Responsibility | Code Location |
 |-------|----------------|---------------|
-| **ACP Runtime** | Drive agent, handle tool calls, gates, streaming | `crates/senseid/src/tasks/relay_drivers/`, `crates/dojo-protocol/` |
-| **Transcript Ingest** | Read historical transcripts, backfill turns/events | `crates/senseid/src/transcript/` (this doc) |
+| **ACP Runtime** | Drive agent, handle tool calls, gates, streaming | `crates/engine/src/tasks/relay_drivers/`, `crates/dojo-protocol/` |
+| **Transcript Ingest** | Read historical transcripts, backfill turns/events | `crates/engine/src/transcript/` (this doc) |
 
 **They are separate pipelines.** ACP runtime produces live hook events; transcript ingest backfills historical sessions the hook stream missed.
 
@@ -339,7 +339,7 @@ ACP (Agent Client Protocol) is the protocol layer for agent ↔ client communica
 
 ## 10. Gap Assessment — ACP Configuration Adapters
 
-The current **relay drivers** (`crates/senseid/src/tasks/relay_drivers/`) implement the **ACP runtime** for driving agents:
+The current **relay drivers** (`crates/engine/src/tasks/relay_drivers/`) implement the **ACP runtime** for driving agents:
 
 | Driver | ACP Support | Status | Gaps |
 |--------|-------------|--------|------|
@@ -403,14 +403,14 @@ When adding a new adapter, verify all of these before considering it "done":
 
 | File | Purpose |
 |------|---------|
-| `crates/senseid/src/transcript/mod.rs` | Trait, contracts, coordinator, 6 adapters registered |
-| `crates/senseid/src/transcript/claude.rs` | Claude Code adapter |
-| `crates/senseid/src/transcript/zed.rs` | Zed adapter (zstd + SQLite) |
-| `crates/senseid/src/transcript/opencode.rs` | OpenCode adapter (SQLite, per-message usage) |
-| `crates/senseid/src/transcript/cursor.rs` | Cursor adapter (flat + nested JSONL) |
-| `crates/senseid/src/transcript/vscode.rs` | VS Code adapter (3 layers + OTel) |
-| `crates/senseid/src/transcript/copilot_cli.rs` | Copilot CLI adapter (JSONL + SQLite merged) |
-| `crates/senseid/src/transcript/consent.rs` | User consent gating |
-| `crates/senseid/src/tasks/transcript_scheduler.rs` | Scheduled ingestion dispatcher |
+| `crates/engine/src/transcript/mod.rs` | Trait, contracts, coordinator, 6 adapters registered |
+| `crates/transcript/src/claude.rs` | Claude Code adapter |
+| `crates/transcript/src/zed.rs` | Zed adapter (zstd + SQLite) |
+| `crates/transcript/src/opencode.rs` | OpenCode adapter (SQLite, per-message usage) |
+| `crates/transcript/src/cursor.rs` | Cursor adapter (flat + nested JSONL) |
+| `crates/transcript/src/vscode.rs` | VS Code adapter (3 layers + OTel) |
+| `crates/transcript/src/copilot_cli.rs` | Copilot CLI adapter (JSONL + SQLite merged) |
+| `crates/engine/src/transcript/consent.rs` | User consent gating |
+| `crates/engine/src/tasks/transcript_scheduler.rs` | Scheduled ingestion dispatcher |
 | `docs/design/transcript-adapters.md` | State + gaps from 2026-08-26 review |
 | `docs/roadmap/06-gaps.md` | C-16..C-24 (transcript), ACP-1..ACP-6 (relay) |

@@ -50,7 +50,7 @@ Sensei already mirrors the *shape* of this pattern, part built, part designed:
 is worth building rather than just installing superpowers:
 
 1. **Daemon-owned** — the coordinator survives session death (the vacation-run requirement),
-   because the run engine is a daemon task (`crates/senseid/src/tasks/handlers/advance_run.rs`),
+   because the run engine is a daemon task (`crates/engine/src/tasks/handlers/advance_run.rs`),
    not a harness skill. **EXISTS** (the engine; the coordinator loop is **BUILD**).
 2. **Graph-derived** parallelism/overlap instead of human-declared independence. **BUILD**.
 3. **Remote supervision** (phone / Dōjō, zero-knowledge) via relay. **EXISTS** (relay P0–P5).
@@ -68,7 +68,7 @@ local-model brain today:
 
 - `crates/senseid/src/agent_spawn.rs` — a process-supervision primitive only (spawn + hard
   timeout + no-zombie). **No** gateway/model wiring. **EXISTS** as a primitive.
-- `crates/senseid/src/tasks/handlers/advance_run.rs` `drive_run` — spawns **one** headless
+- `crates/engine/src/tasks/handlers/advance_run.rs` `drive_run` — spawns **one** headless
   `claude -p` step. `agent_cmd` defaults to `"claude"`, overridable via `SENSEI_RUN_AGENT_CMD`
   (`advance_run.rs:150,159`). The spawned agent carries the sensei plugin, so it can *call* the
   MCP `infer` tool — but its **own reasoning loop is Claude**. **EXISTS**, single-shot, drive
@@ -93,7 +93,7 @@ local-model brain today:
 
 **The seam** (where a local-model subagent plugs in) is the same one `remote.md` names:
 
-- **Driver level — `RunDriver`** (`crates/senseid/src/relay_drivers/trait_def.rs`): `id()`,
+- **Driver level — `RunDriver`** (`crates/engine/src/relay_drivers/trait_def.rs`): `id()`,
   `capability() → {Hooks|Acp|Fallback}`, `drive_step(DriveStep) → AgentOutput`, `observe_update()`.
   Selection is `relay_drivers/mod.rs::driver_for` — **hardcoded to always return `ClaudeDriver`**
   (`mod.rs:29-31`), with a `// FOLLOW-UP` to "dispatch on a driver id → `Box<dyn RunDriver>`".
@@ -212,7 +212,7 @@ drives + supervises → attribution feeds the learning loop → the router impro
 Two placement options (see Open Decisions):
 
 - **Daemon (recommended)** — the router is a pure fn plus a `driver_for` dispatch inside
-  `crates/senseid/src/relay_drivers/`, and the loop is the body of `advance_run::drive_run`. This
+  `crates/engine/src/relay_drivers/`, and the loop is the body of `advance_run::drive_run`. This
   keeps it **daemon-owned** (survives session death), reuses the run engine wholesale, and puts the
   router next to the gateway it routes to. Matches the "daemon-owned coordinator" differentiator.
 - **Plugin / harness** — a `superpowers`-style meta-skill that dispatches Task-tool subagents. This

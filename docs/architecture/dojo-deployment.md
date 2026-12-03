@@ -4,7 +4,7 @@ How the Dōjō pieces deploy and connect. **One deployable + one database:** the
 `/v1` API lives *inside* the dojo Worker (SvelteKit server routes) — there is no
 separate Rust host. The `dojo-mind` Rust crate (`sensei-dojo` binary) has been
 **removed**; the Worker `/v1` is the only dōjō backend, and senseid's federation
-targets that Worker (`crates/senseid/src/federation`, `crates/senseid/src/dojo`).
+targets that Worker (`crates/engine/src/federation`, `crates/engine/src/dojo`).
 
 ```
  dojo.sensei-hq.com                         Supabase (cloud)
@@ -64,7 +64,7 @@ Then add the custom domain `dojo.sensei-hq.com` (Worker → Settings → Domains
 
 **Supabase prerequisites** (one-time, dashboard): Settings → API → **Exposed schemas**: add `dojo` (+ `sensei`); and set the Worker env `SUPABASE_SERVICE_ROLE_KEY` (private). Then `PUBLIC_DOJO_API_URL` is left **unset** — the console calls itself same-origin.
 
-The `dojo-mind` Rust binary has been **removed** (retirement complete): the Worker `/v1` is the only dōjō backend, for the console *and* for senseid's federation (rules + artifacts ride the Worker's tenant path over the `dojo_protocol` wire — see `crates/senseid/src/federation` and `crates/senseid/src/dojo`). `dojo-api.sensei-hq.com` is **not needed**.
+The `dojo-mind` Rust binary has been **removed** (retirement complete): the Worker `/v1` is the only dōjō backend, for the console *and* for senseid's federation (rules + artifacts ride the Worker's tenant path over the `dojo_protocol` wire — see `crates/engine/src/federation` and `crates/engine/src/dojo`). `dojo-api.sensei-hq.com` is **not needed**.
 
 > Status: the `engagements` resource is ported as the reference pattern (`ccd08bc2`). Remaining console resources — incidents, members, identities, policies, triage — follow the same three-line shape (`resolveTenantAccess` floor → `dojoDb().from(table)` → JSON).
 

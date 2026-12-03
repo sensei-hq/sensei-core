@@ -106,7 +106,7 @@ pub fn guard_sources() -> Vec<(String, String)> {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let root_of = |name: &str| match name {
         "facts.rs" | "fqn.rs" => crates.join("model/src/model/code_graph"),
-        "persist.rs" | "reconcile.rs" => crates.join("senseid/src/tasks/code_index"),
+        "persist.rs" | "reconcile.rs" => crates.join("engine/src/tasks/code_index"),
         _ => crates.join("indexer/src"),
     };
     let mut out = Vec::new();

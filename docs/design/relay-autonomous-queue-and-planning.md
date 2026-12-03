@@ -1380,7 +1380,7 @@ When a peer review approves a task (`POST /api/relay/tasks/{id}/review` with `ve
 2. Decouple `GET /api/relay/tasks` from state mutation (pure read-only).
 3. Implement `checkpoint_task` endpoint in `crates/senseid/src/api/handlers/relay.rs`.
 4. Add `scrub_secrets()` checks to `report` and `review` payload handlers.
-5. Update `crates/senseid/src/tasks/relay_lease_sweep.rs` with floating review recovery and quota pause preservation.
+5. Update `crates/engine/src/tasks/relay_lease_sweep.rs` with floating review recovery and quota pause preservation.
 
 ### Phase 3: UI & One-Stop Sprint Integration (`app`)
 1. Add "Create Sprint" modal to Relay screen allowing multi-select of backlog items.

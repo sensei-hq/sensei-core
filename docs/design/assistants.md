@@ -11,7 +11,7 @@ docs say what the user sees; this says how connect + observe actually work.
 
 ## Registration — the Assistant trait
 
-- Crate: `crates/senseid/src/assistants/` — `trait_def.rs` defines `Assistant`
+- Crate: `crates/engine/src/assistants/` — `trait_def.rs` defines `Assistant`
   (`detect` · `configure` · `remove` · `upgrade`).
 - `claude_code.rs` — bespoke impl: runs `claude plugin install`, registers the
   sensei plugin (MCP + hooks + skills + commands + agents as one unit).
@@ -92,7 +92,7 @@ docs say what the user sees; this says how connect + observe actually work.
 
 ## ACP adapters (Zed and future non-Claude agents)
 
-- Crate: `crates/senseid/src/relay_drivers/acp.rs` — the relay P5.2
+- Crate: `crates/engine/src/relay_drivers/acp.rs` — the relay P5.2
   **observe-first** ACP backend. The daemon acts as an ACP *client* watching an
   ACP-speaking agent's `session/update` stream (spec types from the
   `agent-client-protocol` SDK); `acp_update_to_segments` projects

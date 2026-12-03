@@ -76,6 +76,7 @@ fn no_test_passes_by_skipping_a_failed_test_db_connect() {
     let mut files = Vec::new();
     rust_files(&src.join("store/src"), &mut files);
     rust_files(&src.join("senseid/src"), &mut files);
+    rust_files(&src.join("engine/src"), &mut files);
     // Spelled at runtime so this test's own text never matches itself.
     let opener = format!("{}::connect_test().await else", "PgStore");
     let mut skips = Vec::new();

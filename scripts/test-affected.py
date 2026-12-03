@@ -26,7 +26,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GUARDS = [
     ("sensei-indexer", ["the_references_that_name_no_declaration_are_a_measured_and_split_set",
                         "no_reference_names_a_declaration_that_differs_only_in_its_reach"]),
-    ("senseid", ["architecture::"]),
+    ("sensei-engine", ["architecture::"]),
+    ("senseid", ["shell_tests::"]),
 ]
 EVERYTHING = {"sensei-model"}
 

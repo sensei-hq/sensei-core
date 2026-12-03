@@ -6,7 +6,7 @@ hand-written: the spec's Wrong gate.
     GITHUB_TOKEN=$(gh auth token) scripts/record-github-fixtures.py \\
         --owner <org> --project <n> --no-field-project <n> --repo <name> \\
         --on <issue n> --off <issue n> --pr <pr n> \\
-        --out crates/senseid/tests/fixtures/github
+        --out crates/engine/tests/fixtures/github
 
 The token is read from the environment only and never written. The queries are
 the adapter's own documents (crates/senseid/src/tracker/github_queries/), so the
