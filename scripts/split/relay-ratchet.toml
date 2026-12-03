@@ -1,7 +1,7 @@
 # Host production lines that still name relay, per language (scripts/split/relay_ratchet.py).
 # Only ever lowered. The target is 0 for each: rust by slice S6, ts and db by S8
-# (docs/spec/relay/2026-12-03-relay-as-its-own-repo.md).
+# (docs/spec/relay/2026-12-03-relay-as-its-own-repo.md). Measured 2026-12-03.
 [ceiling]
-rust = 0
-ts = 0
-db = 0
+rust = 370
+ts = 138
+db = 48

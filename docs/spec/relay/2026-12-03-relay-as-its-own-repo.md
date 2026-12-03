@@ -316,6 +316,19 @@ The dōjō split (plan step 6) and S8 interact. If dōjō leaves first, S8 runs 
 
 ---
 
+## Decisions (user, 2026-12-03)
+
+| Question | Decision |
+|---|---|
+| Q1, c1: run drive | **Relay (paid).** Free sensei keeps run records and the plan and execute skills. |
+| Q4: dōjō mount | **Relay's own Worker** on an add-on route prefix, sharing dōjō auth; the inbox is fed through a source contract. |
+| Q9: relay absent | **Hidden.** Hosts list only what the registry holds; no host names relay. |
+| Order | **All relay slices in this monorepo first** (S1–S8, dōjō's seams included), behind `make check-split`; then core, sensei, dōjō and relay are cut in one coordinated export. Nothing goes public before relay has left the shell. |
+
+Taken as recommended unless the user says otherwise: Q2 relay-only, Q3 Web Push becomes a dōjō channel, Q6 adopt
+`dojo.relay_*` in place, Q7 drop the unused Supabase `relay` schema, Q8 one paid module `relay`. Still open, needed by
+S9: Q5 (dōjō kit components for relay's pages) and Q10 (release-only repo, `relayd` lifecycle and port).
+
 ## 6. Open questions
 
 1. **c1, the run drive:** is autonomous driving part of paid relay? **Recommend:** yes. Free sensei keeps run records
