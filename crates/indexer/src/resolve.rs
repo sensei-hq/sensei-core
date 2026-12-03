@@ -4552,7 +4552,7 @@ mod tests {
         // this slice to earn a print for that reason.
         // The ceiling the assertion below holds, named once so the printout
         // cannot drift from it (it read 1,193 after the ceiling moved to 1,165).
-        const CEILING: usize = 1_147;
+        const CEILING: usize = 1_145;
         println!(
             "  dangling first-party references: {other} of {resolved} over {} identities \
              (ceiling {CEILING}, headroom {})",
@@ -4796,6 +4796,9 @@ mod tests {
         // `Symbol·clone` 4, `Evidence·clone` 3, and one each of
         // `Resolution·clone`, `AssistantPartStatus·clone`, `ApiToken·clone`,
         // `WorkspaceShape·clone` and `FallbackCopy·into` (-28).
+        // Lowered 1,147 -> 1,145 on 2026-12-02 (architecture step 9c): the
+        // API's tracker handlers name `ConnectError::code` and
+        // `TrackerMetric::to_string` in the engine crate, where they resolve.
         // Lowered 1,164 -> 1,147 on 2026-12-02 (architecture step 9b): the
         // store is its own crate (`sensei-store`); 17 references over 11
         // identities now resolve within it.

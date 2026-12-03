@@ -62,7 +62,7 @@ pub fn degraded_note(db_name: &str) -> (NotifyLevel, String, String) {
 /// Shared test support: a recording notifier. `#[cfg(test)]` like the
 /// `RecordingNotifier` in `mod tests` below, but visible across modules so
 /// executor and ticker tests can assert on what was notified.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 pub mod test_support {
     use super::{Notifier, NotifyLevel};
     use std::sync::{Arc, Mutex};
