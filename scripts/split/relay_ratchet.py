@@ -32,7 +32,7 @@ CEILINGS = ROOT / "scripts/split/relay-ratchet.toml"
 
 # The add-on's own files: they leave whole, so they may name relay (spec §1.1, §2 (a)).
 RELAY_BOUND = [
-    "crates/relay/**", "crates/relay-store/**", "crates/relay-engine/**",
+    "crates/relay/**",
     "crates/engine/src/relay_drivers/**", "crates/engine/src/dojo/relay_*.rs",
     "crates/senseid/src/api/handlers/relay.rs", "crates/senseid/src/store_tests/relay_*",
     "crates/dojo-protocol/src/relay.rs",
@@ -52,7 +52,7 @@ LANGUAGES = {
 }
 HOSTS = ("crates/", "app/", "packages/", "dojo/", "database/")
 # The add-on's local store: the SQL that will run in relayd against sensei's database.
-RELAY_STORE = ("crates/relay-store/src/",)
+RELAY_STORE: tuple[str, ...] = ()
 HOST_TABLE = re.compile(r"\b(?:sensei|activity|inference|staging)\.[a-z_]+")
 WORD = re.compile(r"relay", re.IGNORECASE)
 
@@ -120,6 +120,8 @@ def measure() -> tuple[Counter, dict[str, Counter]]:
 
 def host_reads() -> list[str]:
     """Each line of the add-on's store that names a host table, as `file:line`."""
+    if not RELAY_STORE:
+        return []  # the add-on's store has left this repository
     files = subprocess.run(["git", "ls-files", *RELAY_STORE], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split()
     found = []

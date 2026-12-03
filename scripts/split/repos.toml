@@ -68,7 +68,7 @@ github = "sensei-hq/relay"
 depends_on = ["sensei", "core", "dojo"]
 # Filled by the relay extraction (docs/spec/relay/2026-12-03-relay-as-its-own-repo.md).
 paths = [
-  "crates/relay", "crates/relay-store", "crates/relay-engine",
+  "crates/relay",
   "scripts/relay-queue-smoke.sh", "scripts/relay-rls-check.sh", "scripts/relay-roundtrip.sh",
   "scripts/check-no-now-relay.py",
 ]
@@ -77,10 +77,7 @@ paths = [
 # Each count only goes down, and the cut needs them all at 0 (nothing depends on relay).
 [transition]
 "core -> relay" = 2
-# +2 (2026-12-03, S4b): the crew workers left the engine for sensei-relay-engine, so the
-# daemon's relay shell (handlers/relay.rs, store_tests/relay_*) names that crate itself
-# instead of reaching it through the engine. The shell leaves whole at S6.
-"sensei -> relay" = 6
+"sensei -> relay" = 0
 
 # Repository infrastructure each listed repository gets its own copy of. Copies are
 # expected to diverge as each repository's needs do.
