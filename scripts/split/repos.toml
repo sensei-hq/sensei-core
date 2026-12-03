@@ -1,0 +1,99 @@
+# Which repository each tracked path belongs to once the monorepo splits
+# (docs/plan/2026-12-01-private-core-public-shell.md). Read by scripts/split/check.py,
+# which fails when a tracked file has no owner or two, or when a file references a
+# repository its own may not depend on.
+#
+# A path is a file or a directory prefix. The longest matching path wins, so a
+# directory can be given to one repository and a file inside it to another.
+#
+# Dependencies run one way. Nothing depends on relay (an add-on); nothing in the
+# core depends on anything.
+
+[repos.core]
+visibility = "private"
+github = "sensei-hq/sensei-core"
+depends_on = []
+paths = [
+  "crates/model", "crates/indexer", "crates/transcript", "crates/relay", "crates/store",
+  "crates/engine", "crates/foundation", "crates/logger", "crates/dojo-protocol",
+  "crates/transcript-formats",
+  "database", "docs", "openspec", "tools", ".sensei",
+  "scripts/_rust_scan.py", "scripts/anonymize-transcript.py", "scripts/backfill-edge-verdicts.sh",
+  "scripts/baseline-report.py", "scripts/check-ddl-comments.py", "scripts/check-grant-targets.py",
+  "scripts/check-sql-against-schema.py", "scripts/check-sql-in-layer.py",
+  "scripts/check-tracker-readonly-docs.sh", "scripts/db-backup-essential.sh",
+  "scripts/jira-create-sensei-fields.py", "scripts/lane-db-url.sh", "scripts/record-github-fixtures.py",
+  "scripts/record-gitlab-fixtures.py", "scripts/relocate-ddl-comments.py",
+  "scripts/self-test-lane-db-url.sh", "scripts/split", "scripts/test-affected.py", "scripts/test-template-fingerprint.sh",
+  "flake.nix", "flake.lock", "Taskfile.yaml", "process-compose.yaml", ".envrc", ".env.dev",
+  ".github/workflows/placement-floor.yml",
+  # The dōjō's schema is the core's (database/), so its deploy is too; the dōjō's CI
+  # runs it from its .core/ checkout.
+  "scripts/deploy-dojo-db.sh", ".github/workflows/dojo-db.yml",
+]
+
+[repos.sensei]
+visibility = "public"
+github = "sensei-hq/sensei"
+depends_on = ["core"]
+paths = [
+  "crates/senseid", "crates/cli", "crates/mcp", "crates/bootstrap",
+  "app", "packages", "homebrew", "marketplace",
+  "docs/architecture/frontend-svelte-guidelines.md",
+  "scripts/check-brew-tokens.py", "scripts/ci-import-signing-cert.sh", "scripts/ci-notarize.sh",
+  "scripts/codesign-local.sh", "scripts/create-dev-signing-cert.sh", "scripts/fetch-core.sh",
+  "scripts/llama-cmake-prelude.cmake", "scripts/release-guard.sh", "scripts/render-homebrew-tap.py",
+  "scripts/senseid-pure-coverage.sh",
+  "CHANGELOG.md", "LICENSE", "VERSION", "sensei.svg", ".deepsource.toml",
+  ".github/ISSUE_TEMPLATE", ".github/actions", ".github/workflows/cleanup-workflow-runs.yml",
+  ".github/workflows/coverage.yml", ".github/workflows/qlty-plugin-bump.yml",
+  ".github/workflows/release.yml", ".github/workflows/rust.yml",
+]
+
+[repos.dojo]
+visibility = "private"
+github = "sensei-hq/dojo"
+depends_on = ["sensei", "core"]
+paths = [
+  "dojo", "supabase",
+  "scripts/check-shared-js-specs.py", "scripts/shared-js-specs-allow.tsv",
+  ".claude/skills/kavach-authorization", ".claude/skills/kavach-data-access",
+  ".claude/skills/kavach-providers", ".claude/skills/kavach-setup",
+  ".claude/agents/kavach-authorization-reviewer.md", ".claude/agents/kavach-integration-reviewer.md",
+]
+
+[repos.relay]
+visibility = "private"
+github = "sensei-hq/relay"
+depends_on = ["sensei", "core", "dojo"]
+# Filled by the relay extraction (docs/spec/relay/2026-12-03-relay-as-its-own-repo.md).
+paths = [
+  "scripts/relay-queue-smoke.sh", "scripts/relay-rls-check.sh", "scripts/relay-roundtrip.sh",
+  "scripts/check-no-now-relay.py",
+]
+
+# Repository infrastructure each listed repository gets its own copy of. Copies are
+# expected to diverge as each repository's needs do.
+[shared]
+"rustfmt.toml" = ["core", "sensei", "relay"]
+".cargo" = ["core", "sensei", "relay"]
+".qlty" = ["core", "sensei", "dojo", "relay"]
+".githooks" = ["core", "sensei", "dojo", "relay"]
+".gitattributes" = ["core", "sensei", "dojo", "relay"]
+".claude/settings.json" = ["core", "sensei", "dojo", "relay"]
+".claude/hooks" = ["core", "sensei", "dojo", "relay"]
+".claude/commands" = ["core"]
+".claude/agents" = ["core", "sensei", "dojo", "relay"]
+".claude/skills" = ["sensei", "dojo", "relay"]
+"scripts/check-no-fabrication.py" = ["core", "sensei", "dojo", "relay"]
+"scripts/fabrication-allow.tsv" = ["core", "sensei", "dojo", "relay"]
+"scripts/fabrication-baseline.json" = ["core", "sensei", "dojo", "relay"]
+"scripts/fabrication-known-masks.tsv" = ["core", "sensei", "dojo", "relay"]
+"scripts/fixtures/no-fabrication" = ["core", "sensei", "dojo", "relay"]
+"scripts/check-doc-links.py" = ["core", "sensei", "dojo", "relay"]
+"scripts/doc-links-allow.tsv" = ["core", "sensei", "dojo", "relay"]
+
+# Written per repository by the export (its own members, scripts and targets),
+# never copied: each would otherwise name the other repositories' paths.
+[generated]
+paths = ["Cargo.toml", "Cargo.lock", "Makefile", "CLAUDE.md", "AGENTS.md", ".gitignore", "README.md"]
