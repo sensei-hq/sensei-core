@@ -21,8 +21,9 @@
 //! not a prompt body); the daemon set it, so it is safe to mirror.
 
 use dojo_protocol::relay::{
-    RelayConstitution, RelaySegment, RelaySessionUpdate, RelayWorkspaceInfo, SegmentState,
+    RelayConstitution, RelaySegment, RelaySessionUpdate, RelayWorkspaceInfo,
 };
+use dojo_protocol::runs::StepState;
 use sensei_model::runs::{Run, RunEvent, RunEventKind};
 
 /// A short, single-line label bounded to `max` chars (ellipsized). Keeps the
@@ -142,7 +143,7 @@ pub fn plan_events_to_segments(events: &[RunEvent]) -> Vec<RelaySegment> {
 
     // First-seen phase order + the strongest state seen for each phase.
     let mut phases: Vec<String> = Vec::new();
-    let mut state_by_phase: std::collections::HashMap<String, SegmentState> =
+    let mut state_by_phase: std::collections::HashMap<String, StepState> =
         std::collections::HashMap::new();
 
     for e in ordered {
@@ -163,7 +164,7 @@ pub fn plan_events_to_segments(events: &[RunEvent]) -> Vec<RelaySegment> {
         .into_iter()
         .enumerate()
         .map(|(i, phase)| {
-            let state = state_by_phase.get(&phase).copied().unwrap_or(SegmentState::Pending);
+            let state = state_by_phase.get(&phase).copied().unwrap_or(StepState::Pending);
             RelaySegment {
                 id: None,
                 parent_id: None,
@@ -190,14 +191,14 @@ pub fn plan_events_to_segments(events: &[RunEvent]) -> Vec<RelaySegment> {
 /// changes a phase segment). A phase that only ever `phase_started` is `Active`;
 /// a `phase_done` marks it `Done`; a run-level failure/stall/crash/block on a
 /// phase reflects onto that phase.
-fn phase_event_state(kind: RunEventKind) -> Option<SegmentState> {
+fn phase_event_state(kind: RunEventKind) -> Option<StepState> {
     match kind {
-        RunEventKind::PhaseStarted => Some(SegmentState::Active),
-        RunEventKind::PhaseDone => Some(SegmentState::Done),
-        RunEventKind::Failed => Some(SegmentState::Failed),
-        RunEventKind::Crashed | RunEventKind::Stalled => Some(SegmentState::Blocked),
-        RunEventKind::GateRaised => Some(SegmentState::Blocked),
-        RunEventKind::GatePassed => Some(SegmentState::Active),
+        RunEventKind::PhaseStarted => Some(StepState::Active),
+        RunEventKind::PhaseDone => Some(StepState::Done),
+        RunEventKind::Failed => Some(StepState::Failed),
+        RunEventKind::Crashed | RunEventKind::Stalled => Some(StepState::Blocked),
+        RunEventKind::GateRaised => Some(StepState::Blocked),
+        RunEventKind::GatePassed => Some(StepState::Active),
         // Feature/housekeeping/limit/etc. events don't themselves define a phase's
         // outline state (they carry a `feature`, not a phase transition).
         _ => None,
@@ -219,14 +220,14 @@ pub fn run_workspace(
 /// both run kinds the same way.
 pub fn segment_progress(segments: &[RelaySegment]) -> (i32, i32) {
     let total = segments.len() as i32;
-    let done = segments.iter().filter(|s| s.state == SegmentState::Done).count() as i32;
+    let done = segments.iter().filter(|s| s.state == StepState::Done).count() as i32;
     (done, total)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dojo_protocol::relay::RelayRunStatus;
+    use dojo_protocol::runs::RunStatus;
     use uuid::Uuid;
 
     #[test]
@@ -249,7 +250,7 @@ mod tests {
             workspace_id: None,
             plan_ref: "docs/plan/relay-engine.md".into(),
             goal: Some("ship the relay supervision bridge".into()),
-            status: RelayRunStatus::Running,
+            status: RunStatus::Running,
             paused_until: None,
             pause_reason: None,
             current_phase: Some("P1".into()),
@@ -271,7 +272,7 @@ mod tests {
         let r = run(|_| {});
         let u = run_to_session_update(&r, Some("2026-07-24T10:04:30Z"), 2, 5);
         assert_eq!(u.run_id, Uuid::from_u128(0x1111).to_string());
-        assert_eq!(u.status, RelayRunStatus::Running);
+        assert_eq!(u.status, RunStatus::Running);
         assert_eq!(u.progress_done, 2);
         assert_eq!(u.progress_total, 5);
         assert_eq!(u.last_event_at.as_deref(), Some("2026-07-24T10:04:30Z"));
@@ -285,21 +286,21 @@ mod tests {
     fn surfaces_the_watchdog_stalled_status() {
         // The whole point of the bridge over the TodoWrite path: a run the
         // watchdog flipped to `stalled` publishes `stalled`, not `running`.
-        let r = run(|r| r.status = RelayRunStatus::Stalled);
+        let r = run(|r| r.status = RunStatus::Stalled);
         let u = run_to_session_update(&r, None, 0, 0);
-        assert_eq!(u.status, RelayRunStatus::Stalled);
+        assert_eq!(u.status, RunStatus::Stalled);
         assert!(u.status.needs_attention(), "stalled drives the 'needs you' band");
     }
 
     #[test]
     fn surfaces_a_limit_pause_with_reason_and_resume() {
         let r = run(|r| {
-            r.status = RelayRunStatus::Paused;
+            r.status = RunStatus::Paused;
             r.paused_until = Some("2026-07-24T11:29:00Z".into());
             r.pause_reason = Some("rate/usage limit reached".into());
         });
         let u = run_to_session_update(&r, None, 1, 4);
-        assert_eq!(u.status, RelayRunStatus::Paused);
+        assert_eq!(u.status, RunStatus::Paused);
         assert_eq!(u.paused_until.as_deref(), Some("2026-07-24T11:29:00Z"));
         assert_eq!(u.pause_reason.as_deref(), Some("rate/usage limit reached"));
     }
@@ -356,11 +357,11 @@ mod tests {
     #[test]
     fn terminal_run_mirrors_done() {
         let r = run(|r| {
-            r.status = RelayRunStatus::Done;
+            r.status = RunStatus::Done;
             r.completed_at = Some("2026-07-24T12:00:00Z".into());
         });
         let u = run_to_session_update(&r, Some("2026-07-24T12:00:00Z"), 5, 5);
-        assert_eq!(u.status, RelayRunStatus::Done);
+        assert_eq!(u.status, RunStatus::Done);
         assert!(u.status.is_terminal());
     }
 
@@ -392,10 +393,10 @@ mod tests {
         assert_eq!(segs.len(), 2, "two distinct phases");
         assert_eq!(segs[0].title, "P1");
         assert_eq!(segs[0].seq, 0);
-        assert_eq!(segs[0].state, SegmentState::Done, "P1 started then done");
+        assert_eq!(segs[0].state, StepState::Done, "P1 started then done");
         assert_eq!(segs[1].title, "P2");
         assert_eq!(segs[1].seq, 1);
-        assert_eq!(segs[1].state, SegmentState::Active, "P2 started, not done");
+        assert_eq!(segs[1].state, StepState::Active, "P2 started, not done");
         // Server ids are None; the Worker upserts by session+seq.
         assert!(segs.iter().all(|s| s.id.is_none() && s.parent_id.is_none() && !s.is_gate));
     }
@@ -410,7 +411,7 @@ mod tests {
         ];
         let segs = plan_events_to_segments(&events);
         assert_eq!(segs.len(), 1);
-        assert_eq!(segs[0].state, SegmentState::Blocked);
+        assert_eq!(segs[0].state, StepState::Blocked);
     }
 
     #[test]

@@ -1075,7 +1075,8 @@ mod tests {
     #[tokio::test]
     async fn relay_post_retries_transient_failures() {
         use axum::{Router, extract::State, routing::post};
-        use dojo_protocol::relay::{RelayRunStatus, RelaySessionUpdate};
+        use dojo_protocol::relay::RelaySessionUpdate;
+        use dojo_protocol::runs::RunStatus;
         use std::sync::Arc;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1104,7 +1105,7 @@ mod tests {
 
         let update = RelaySessionUpdate {
             run_id: "run-1".into(),
-            status: RelayRunStatus::Running,
+            status: RunStatus::Running,
             title: "t".into(),
             goal: None,
             assistant: None,
@@ -1229,9 +1230,10 @@ mod tests {
     async fn relay_publishes_serialize_and_succeed() {
         use axum::{Json, Router, routing::post};
         use dojo_protocol::relay::{
-            GateSeverity, RelayInboxItem, RelayInboxKind, RelayMessageDirection, RelayRunStatus,
-            RelaySegment, RelaySegmentsPublish, RelaySessionUpdate, SegmentState,
+            GateSeverity, RelayInboxItem, RelayInboxKind, RelayMessageDirection, RelaySegment,
+            RelaySegmentsPublish, RelaySessionUpdate,
         };
+        use dojo_protocol::runs::{RunStatus, StepState};
 
         // Handlers use the typed `Json<T>` extractor: if the client serialized the
         // wrong wire shape, extraction 422s → the client sees Status(422) and the
@@ -1269,7 +1271,7 @@ mod tests {
 
         let update = RelaySessionUpdate {
             run_id: "run-1".into(),
-            status: RelayRunStatus::Running,
+            status: RunStatus::Running,
             title: "Relay engine".into(),
             goal: None,
             assistant: None,
@@ -1295,7 +1297,7 @@ mod tests {
                 title: "Phase 1".into(),
                 summary: Some("vertical slice".into()),
                 detail: None,
-                state: SegmentState::Active,
+                state: StepState::Active,
                 is_gate: false,
                 gate_severity: None,
                 response_verdict: None,
@@ -1312,7 +1314,7 @@ mod tests {
                 title: "Gate".into(),
                 summary: None,
                 detail: None,
-                state: SegmentState::Blocked,
+                state: StepState::Blocked,
                 is_gate: true,
                 gate_severity: Some(GateSeverity::Blocking),
                 response_verdict: None,
@@ -1344,7 +1346,8 @@ mod tests {
     #[tokio::test]
     async fn publish_session_update_returning_id_decodes_the_cloud_session_id() {
         use axum::{Json, Router, routing::post};
-        use dojo_protocol::relay::{RelayRunStatus, RelaySessionUpdate};
+        use dojo_protocol::relay::RelaySessionUpdate;
+        use dojo_protocol::runs::RunStatus;
 
         // The Worker's `POST relay/session` returns `{ id }` — the upserted cloud
         // session id. Typed `Json<RelaySessionUpdate>` extraction 422s on a wrong
@@ -1354,7 +1357,7 @@ mod tests {
             Json(u): Json<RelaySessionUpdate>,
         ) -> Json<dojo_protocol::relay::RelaySessionAck> {
             // The bridge's status + heartbeat crossed the wire intact.
-            assert_eq!(u.status, RelayRunStatus::Stalled);
+            assert_eq!(u.status, RunStatus::Stalled);
             assert_eq!(u.heartbeat_at.as_deref(), Some("2026-07-24T10:05:00Z"));
             Json(dojo_protocol::relay::RelaySessionAck { id: "cloud-sess-77".into() })
         }
@@ -1373,7 +1376,7 @@ mod tests {
 
         let update = RelaySessionUpdate {
             run_id: "run-1".into(),
-            status: RelayRunStatus::Stalled,
+            status: RunStatus::Stalled,
             title: "sensei".into(),
             goal: None,
             assistant: None,

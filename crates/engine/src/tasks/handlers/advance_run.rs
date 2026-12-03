@@ -138,27 +138,27 @@ pub async fn advance_run(ctx: &TaskContext, task: &Task) -> Result<u32, String> 
         return Ok(0);
     };
 
-    use dojo_protocol::relay::RelayRunStatus;
+    use dojo_protocol::runs::RunStatus;
     match run.status {
         // Terminal — no further progress. (Crashed is unexpected-death, also
         // terminal for the tick: recovery is a later, deliberate action.)
-        RelayRunStatus::Done | RelayRunStatus::Failed | RelayRunStatus::Crashed => Ok(0),
+        RunStatus::Done | RunStatus::Failed | RunStatus::Crashed => Ok(0),
         // Still paused: the scheduler's resume_due_runs flips a *due* pause to
         // running before this handler ever sees it, so a run that reaches here
         // still paused is not due yet — a no-op tick. The handler never resumes.
-        RelayRunStatus::Paused => Ok(0),
+        RunStatus::Paused => Ok(0),
         // Stalled: the watchdog (P3.6) EXCLUSIVELY owns stalled runs. This tick
         // is a deliberate no-op — critically, we must NOT heartbeat a stalled
         // run here, because a fresh heartbeat would make it look alive and mask
         // the staleness the watchdog escalates on (stalled → bounded recover →
         // crashed). The watchdog's own recover_run refreshes the heartbeat when
         // it flips a run back to running.
-        RelayRunStatus::Stalled => Ok(0),
+        RunStatus::Stalled => Ok(0),
         // Blocked: waiting on a hard-block gate (a human reply). No autonomous
         // progress until the gate clears, so the tick is a no-op — but we still
         // want a live heartbeat so a blocked run isn't mistaken for a crash.
         // Fall through to the heartbeat path.
-        RelayRunStatus::Running | RelayRunStatus::Blocked => {
+        RunStatus::Running | RunStatus::Blocked => {
             // Liveness: keep the heartbeat fresh so stall detection sees an
             // advancing (or at least alive) run.
             ctx.pg()
@@ -189,7 +189,7 @@ pub async fn advance_run(ctx: &TaskContext, task: &Task) -> Result<u32, String> 
             // autonomous progress past a hard gate), and Stalled never reaches
             // this arm (the watchdog owns it).
             let cfg = DriveConfig::from_env();
-            if cfg.enabled && run.status == RelayRunStatus::Running {
+            if cfg.enabled && run.status == RunStatus::Running {
                 drive_run(ctx, &cfg, &run).await?;
             }
 
@@ -350,7 +350,7 @@ async fn apply_outcome(
     label: &str,
     outcome: DriveOutcome,
 ) -> Result<(), String> {
-    use dojo_protocol::relay::RelayRunStatus;
+    use dojo_protocol::runs::RunStatus;
     match outcome {
         DriveOutcome::Limit { paused_until, reason, reset_at } => {
             // A limit is a PAUSE, never a stop (§5, degrade-not-stop). Flip the
@@ -360,12 +360,7 @@ async fn apply_outcome(
             // supersedes the exit code.
             tracing::info!(run_id = %run_id, %paused_until, "relay drive: paused on limit; will auto-resume");
             ctx.pg()
-                .update_run_status(
-                    run_id,
-                    RelayRunStatus::Paused,
-                    Some(&paused_until),
-                    Some(&reason),
-                )
+                .update_run_status(run_id, RunStatus::Paused, Some(&paused_until), Some(&reason))
                 .await
                 .map_err(|e| format!("update_run_status(Paused) failed: {e}"))?;
             // Logical detail only: reason + reset window. Never raw output/code.
@@ -389,7 +384,7 @@ async fn apply_outcome(
             )
             .await?;
             ctx.pg()
-                .update_run_status(run_id, RelayRunStatus::Stalled, None, None)
+                .update_run_status(run_id, RunStatus::Stalled, None, None)
                 .await
                 .map_err(|e| format!("update_run_status(Stalled) failed: {e}"))
         }
@@ -546,7 +541,7 @@ mod tests {
     use super::*;
     use crate::tasks::TaskKind;
     use crate::tasks::queue::TaskQueue;
-    use dojo_protocol::relay::RelayRunStatus;
+    use dojo_protocol::runs::RunStatus;
     use sensei_model::runs::NewRun;
     use std::sync::Arc;
     use std::time::Duration;
@@ -630,14 +625,9 @@ mod tests {
         };
         let pg = ctx.pg();
         let id = pg.create_run(&NewRun::default()).await.unwrap();
-        pg.update_run_status(
-            &id,
-            RelayRunStatus::Paused,
-            Some("2999-01-01T00:00:00Z"),
-            Some("cap"),
-        )
-        .await
-        .unwrap();
+        pg.update_run_status(&id, RunStatus::Paused, Some("2999-01-01T00:00:00Z"), Some("cap"))
+            .await
+            .unwrap();
 
         let task = Task::new(TaskKind::AdvanceRun, "", &id.to_string());
         assert_eq!(advance_run(&ctx, &task).await.unwrap(), 0, "a paused run is a no-op tick");
@@ -660,7 +650,7 @@ mod tests {
         };
         let pg = ctx.pg();
         let id = pg.create_run(&NewRun::default()).await.unwrap();
-        pg.complete_run(&id, RelayRunStatus::Done).await.unwrap();
+        pg.complete_run(&id, RunStatus::Done).await.unwrap();
 
         let task = Task::new(TaskKind::AdvanceRun, "", &id.to_string());
         assert_eq!(advance_run(&ctx, &task).await.unwrap(), 0, "a done run is a no-op tick");
@@ -680,7 +670,7 @@ mod tests {
         };
         let pg = ctx.pg();
         let id = pg.create_run(&NewRun::default()).await.unwrap();
-        pg.update_run_status(&id, RelayRunStatus::Stalled, None, None).await.unwrap();
+        pg.update_run_status(&id, RunStatus::Stalled, None, None).await.unwrap();
 
         let task = Task::new(TaskKind::AdvanceRun, "", &id.to_string());
         assert_eq!(advance_run(&ctx, &task).await.unwrap(), 0, "a stalled run is a no-op tick");
@@ -974,7 +964,7 @@ mod tests {
         assert_eq!(run.current_feature.as_deref(), Some("drive the next step"));
         assert_eq!(
             run.status,
-            RelayRunStatus::Running,
+            RunStatus::Running,
             "0-exit leaves the run Running for the next tick"
         );
 
@@ -1025,7 +1015,7 @@ mod tests {
         );
         // Status untouched — the run stays Running for a human / a later tick.
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Running);
+        assert_eq!(run.status, RunStatus::Running);
 
         sqlx_core::query::query("DELETE FROM sensei.stances WHERE user_key = $1")
             .bind(&author)
@@ -1130,7 +1120,7 @@ mod tests {
 
         // progress-over-asking: Flagged-but-Running (not Failed).
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Running, "non-zero exit keeps the run Running");
+        assert_eq!(run.status, RunStatus::Running, "non-zero exit keeps the run Running");
 
         pg_delete_run(pg, &id).await;
         cleanup_workspace(pg, &workspace_id, &root_id, &dir).await;
@@ -1200,11 +1190,7 @@ mod tests {
 
         // The run is Paused with a future paused_until…
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(
-            run.status,
-            RelayRunStatus::Paused,
-            "a limit pauses the run (never fails/stops)"
-        );
+        assert_eq!(run.status, RunStatus::Paused, "a limit pauses the run (never fails/stops)");
         let paused_until = run.paused_until.as_deref().expect("paused_until must be set");
         let pu = chrono::DateTime::parse_from_rfc3339(paused_until).unwrap();
         assert!(pu.with_timezone(&chrono::Utc) > chrono::Utc::now(), "paused into the future");

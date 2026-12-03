@@ -209,14 +209,9 @@ impl PgStore {
         }
         // Agent progress on a stalled run = it's back → revive to running first,
         // so the appended events + the fresh heartbeat land on a running row.
-        if run.status == dojo_protocol::relay::RelayRunStatus::Stalled {
-            self.update_run_status(
-                &run.id,
-                dojo_protocol::relay::RelayRunStatus::Running,
-                None,
-                None,
-            )
-            .await?;
+        if run.status == dojo_protocol::runs::RunStatus::Stalled {
+            self.update_run_status(&run.id, dojo_protocol::runs::RunStatus::Running, None, None)
+                .await?;
             self.append_run_event(
                 &run.id,
                 &crate::pg_store::RunEventRow {
@@ -284,7 +279,7 @@ impl PgStore {
     pub async fn update_run_status(
         &self,
         id: &uuid::Uuid,
-        status: RelayRunStatus,
+        status: RunStatus,
         paused_until: Option<&str>,
         pause_reason: Option<&str>,
     ) -> Result<(), String> {
@@ -363,11 +358,7 @@ impl PgStore {
 
     /// Mark a run terminal — sets `status` (expected `Done`/`Failed`) and stamps
     /// `completed_at = now()` (+ `updated_at`).
-    pub async fn complete_run(
-        &self,
-        id: &uuid::Uuid,
-        status: RelayRunStatus,
-    ) -> Result<(), String> {
+    pub async fn complete_run(&self, id: &uuid::Uuid, status: RunStatus) -> Result<(), String> {
         sqlx_core::query::query(
             "UPDATE activity.runs
                 SET status = $2::sensei.run_status, completed_at = now(), updated_at = now()

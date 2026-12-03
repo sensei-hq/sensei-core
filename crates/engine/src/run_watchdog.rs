@@ -32,7 +32,7 @@
 //! [`WatchdogConfig::default`] at the boundary.
 
 use chrono::{DateTime, Utc};
-use dojo_protocol::relay::RelayRunStatus;
+use dojo_protocol::runs::RunStatus;
 
 /// Watchdog tuning. `stale_after` is how long a run's heartbeat may go untouched
 /// before it is considered stale; `max_recovery` is the bounded number of
@@ -119,7 +119,7 @@ fn is_stale(now: DateTime<Utc>, since: DateTime<Utc>, window: std::time::Duratio
 /// - `Paused` (intentional / limit-wait — auto-resumes), `Blocked`
 ///   (waiting-on-human), terminal → [`Healthy`].
 pub fn assess_run(
-    status: RelayRunStatus,
+    status: RunStatus,
     last_progress: DateTime<Utc>,
     last_heartbeat: DateTime<Utc>,
     now: DateTime<Utc>,
@@ -129,7 +129,7 @@ pub fn assess_run(
     match status {
         // Agent-stuck signal: a running run that hasn't progressed in the window
         // is a stall (nudgeable). "Progress" excludes the every-tick housekeeping.
-        RelayRunStatus::Running => {
+        RunStatus::Running => {
             if is_stale(now, last_progress, cfg.progress_stale_after) {
                 WatchdogAction::Stall
             } else {
@@ -139,7 +139,7 @@ pub fn assess_run(
         // Daemon-crash ladder: keyed on the heartbeat (which freezes once a run is
         // stalled, since advance_run stops heartbeating it). A stalled run whose
         // heartbeat is still fresh is left alone (agent quiet, daemon alive).
-        RelayRunStatus::Stalled => {
+        RunStatus::Stalled => {
             if is_stale(now, last_heartbeat, cfg.stale_after) {
                 if recovery_attempts < cfg.max_recovery {
                     WatchdogAction::Recover { attempt: recovery_attempts + 1 }
@@ -150,11 +150,11 @@ pub fn assess_run(
                 WatchdogAction::Healthy
             }
         }
-        RelayRunStatus::Paused
-        | RelayRunStatus::Blocked
-        | RelayRunStatus::Done
-        | RelayRunStatus::Failed
-        | RelayRunStatus::Crashed => WatchdogAction::Healthy,
+        RunStatus::Paused
+        | RunStatus::Blocked
+        | RunStatus::Done
+        | RunStatus::Failed
+        | RunStatus::Crashed => WatchdogAction::Healthy,
     }
 }
 
@@ -199,7 +199,7 @@ mod tests {
     fn running_with_fresh_progress_is_healthy() {
         // Progress fresh; heartbeat age is irrelevant for a running run.
         assert_eq!(
-            assess_run(RelayRunStatus::Running, fresh(), ago(9999), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Running, fresh(), ago(9999), fixed_now(), 0, &cfg()),
             WatchdogAction::Healthy
         );
     }
@@ -210,7 +210,7 @@ mod tests {
         // fresh (the daemon is ticking — this is the bug the old heartbeat-only
         // signal missed).
         assert_eq!(
-            assess_run(RelayRunStatus::Running, ago(6 * 60), fresh(), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Running, ago(6 * 60), fresh(), fixed_now(), 0, &cfg()),
             WatchdogAction::Stall
         );
     }
@@ -219,12 +219,12 @@ mod tests {
     fn running_progress_boundary_is_inclusive_fresh() {
         // Exactly 300s → fresh (check is `>`); 301s → stale.
         assert_eq!(
-            assess_run(RelayRunStatus::Running, ago(300), fresh(), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Running, ago(300), fresh(), fixed_now(), 0, &cfg()),
             WatchdogAction::Healthy,
             "exact-boundary progress age is still fresh"
         );
         assert_eq!(
-            assess_run(RelayRunStatus::Running, ago(301), fresh(), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Running, ago(301), fresh(), fixed_now(), 0, &cfg()),
             WatchdogAction::Stall,
             "one second past the progress window is stale"
         );
@@ -237,7 +237,7 @@ mod tests {
         // Agent quiet (progress a day old) but the daemon is alive (heartbeat
         // fresh) → leave it stalled + nudgeable; do NOT recover/crash.
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), fresh(), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), fresh(), fixed_now(), 0, &cfg()),
             WatchdogAction::Healthy
         );
     }
@@ -246,11 +246,11 @@ mod tests {
     fn stalled_and_heartbeat_stale_recovers_while_under_the_cap() {
         let hb = ago(21 * 60); // 21 min > 20 min heartbeat window
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), hb, fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 0, &cfg()),
             WatchdogAction::Recover { attempt: 1 }
         );
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), hb, fixed_now(), 2, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 2, &cfg()),
             WatchdogAction::Recover { attempt: 3 }
         );
     }
@@ -259,11 +259,11 @@ mod tests {
     fn stalled_and_heartbeat_stale_crashes_at_and_over_the_cap() {
         let hb = ago(21 * 60);
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), hb, fixed_now(), 3, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 3, &cfg()),
             WatchdogAction::Crash
         );
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), hb, fixed_now(), 4, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 4, &cfg()),
             WatchdogAction::Crash
         );
     }
@@ -274,11 +274,11 @@ mod tests {
     fn paused_blocked_terminal_are_healthy_even_when_stale() {
         let old = ago(24 * 60 * 60); // a full day stale on both signals
         for status in [
-            RelayRunStatus::Paused,  // intentional / limit-wait — auto-resumes
-            RelayRunStatus::Blocked, // waiting on a human — not a stall
-            RelayRunStatus::Done,
-            RelayRunStatus::Failed,
-            RelayRunStatus::Crashed,
+            RunStatus::Paused,  // intentional / limit-wait — auto-resumes
+            RunStatus::Blocked, // waiting on a human — not a stall
+            RunStatus::Done,
+            RunStatus::Failed,
+            RunStatus::Crashed,
         ] {
             assert_eq!(
                 assess_run(status, old, old, fixed_now(), 0, &cfg()),
@@ -295,12 +295,12 @@ mod tests {
         let future = fixed_now() + Duration::hours(1);
         // Future progress (skew) → running never stalls.
         assert_eq!(
-            assess_run(RelayRunStatus::Running, future, fresh(), fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Running, future, fresh(), fixed_now(), 0, &cfg()),
             WatchdogAction::Healthy
         );
         // Future heartbeat (skew) → stalled never recovers off skew.
         assert_eq!(
-            assess_run(RelayRunStatus::Stalled, ago(86_400), future, fixed_now(), 0, &cfg()),
+            assess_run(RunStatus::Stalled, ago(86_400), future, fixed_now(), 0, &cfg()),
             WatchdogAction::Healthy
         );
     }

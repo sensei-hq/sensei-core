@@ -13,7 +13,7 @@ pub const WORKSPACE_NAMESPACE_JOIN: &str =
 /// bump (`reinforce_memory` caps the running total at 5.0). Shared by the
 /// reinforce route and the verdict-driven reinforce (#569 D65).
 pub const REINFORCE_AMOUNT: f64 = 1.0;
-use dojo_protocol::relay::RelayRunStatus;
+use dojo_protocol::runs::RunStatus;
 use sensei_foundation::{
     DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS, DB_POOL_MAX_CONNECTIONS,
     DB_POOL_MAX_LIFETIME_SECS, DB_POOL_MIN_CONNECTIONS,
@@ -813,7 +813,7 @@ impl PgStore {
            FROM activity.runs";
 
     /// Map a raw run row tuple to a [`Run`]. `status` arrives as text and is
-    /// parsed with [`RelayRunStatus::from_db_str`]; an unknown value is a hard
+    /// parsed with [`RunStatus::from_db_str`]; an unknown value is a hard
     /// error (never a silent default) — the enum and the DDL must agree.
     #[allow(clippy::type_complexity)]
     fn map_run_row(
@@ -854,7 +854,7 @@ impl PgStore {
             created_at,
             updated_at,
         ) = row;
-        let status = RelayRunStatus::from_db_str(&status)
+        let status = RunStatus::from_db_str(&status)
             .ok_or_else(|| format!("unknown run_status from DB: {status:?}"))?;
         Ok(Run {
             id,

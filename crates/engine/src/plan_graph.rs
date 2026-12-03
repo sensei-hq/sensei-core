@@ -15,7 +15,8 @@
 //! (`agent`/`model`/`spec_ref`) still cross — zero-knowledge (D10): labels, never
 //! spec bodies.
 
-use dojo_protocol::relay::{RelaySegment, SegmentState};
+use dojo_protocol::relay::RelaySegment;
+use dojo_protocol::runs::StepState;
 use serde::{Deserialize, Serialize};
 
 /// The authored plan: an ordered list of phases, each an ordered list of tasks.
@@ -53,13 +54,13 @@ pub struct PlanTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default = "default_pending")]
-    pub state: SegmentState,
+    pub state: StepState,
     #[serde(default)]
     pub deps: Vec<String>,
 }
 
-fn default_pending() -> SegmentState {
-    SegmentState::Pending
+fn default_pending() -> StepState {
+    StepState::Pending
 }
 
 impl PlanGraph {
@@ -131,31 +132,32 @@ pub fn plan_to_segments(graph: &PlanGraph) -> Vec<RelaySegment> {
 /// The state a phase segment shows, rolled up from its tasks: any failure wins
 /// (Failed), then any block/needs-review (Blocked), then all-terminal (Done),
 /// then any progress (Active), else Pending. An empty phase is Pending.
-fn phase_rollup(tasks: &[PlanTask]) -> SegmentState {
+fn phase_rollup(tasks: &[PlanTask]) -> StepState {
     if tasks.is_empty() {
-        return SegmentState::Pending;
+        return StepState::Pending;
     }
-    if tasks.iter().any(|t| t.state == SegmentState::Failed) {
-        return SegmentState::Failed;
+    if tasks.iter().any(|t| t.state == StepState::Failed) {
+        return StepState::Failed;
     }
-    if tasks.iter().any(|t| matches!(t.state, SegmentState::Blocked | SegmentState::NeedsReview)) {
-        return SegmentState::Blocked;
+    if tasks.iter().any(|t| matches!(t.state, StepState::Blocked | StepState::NeedsReview)) {
+        return StepState::Blocked;
     }
-    if tasks.iter().all(|t| matches!(t.state, SegmentState::Done | SegmentState::Skipped)) {
-        return SegmentState::Done;
+    if tasks.iter().all(|t| matches!(t.state, StepState::Done | StepState::Skipped)) {
+        return StepState::Done;
     }
-    if tasks.iter().any(|t| {
-        matches!(t.state, SegmentState::Active | SegmentState::Done | SegmentState::Skipped)
-    }) {
-        return SegmentState::Active;
+    if tasks
+        .iter()
+        .any(|t| matches!(t.state, StepState::Active | StepState::Done | StepState::Skipped))
+    {
+        return StepState::Active;
     }
-    SegmentState::Pending
+    StepState::Pending
 }
 
 /// Set a task's state in place. Returns `true` if the task id was found (and
 /// updated), `false` otherwise — the caller turns `false` into a 404 rather than
 /// silently writing back an unchanged graph.
-pub fn set_task_state(graph: &mut PlanGraph, task_id: &str, state: SegmentState) -> bool {
+pub fn set_task_state(graph: &mut PlanGraph, task_id: &str, state: StepState) -> bool {
     for phase in &mut graph.phases {
         for task in &mut phase.tasks {
             if task.id == task_id {
@@ -193,7 +195,7 @@ pub fn task_progress(graph: &PlanGraph) -> (i32, i32) {
     for phase in &graph.phases {
         for task in &phase.tasks {
             total += 1;
-            if matches!(task.state, SegmentState::Done | SegmentState::Skipped) {
+            if matches!(task.state, StepState::Done | StepState::Skipped) {
                 done += 1;
             }
         }
@@ -317,8 +319,8 @@ mod tests {
         assert!(g.has_task("t2"));
         assert!(!g.has_task("nope"));
         // t2 authored without a state → defaults to pending.
-        assert_eq!(g.phases[0].tasks[1].state, SegmentState::Pending);
-        assert_eq!(g.phases[0].tasks[0].state, SegmentState::Done);
+        assert_eq!(g.phases[0].tasks[1].state, StepState::Pending);
+        assert_eq!(g.phases[0].tasks[0].state, StepState::Done);
         assert_eq!(g.phases[1].tasks[0].deps, vec!["t1", "t2"]);
     }
 
@@ -344,19 +346,19 @@ mod tests {
         assert_eq!(segs[1].agent.as_deref(), Some("general-purpose"));
         assert_eq!(segs[1].model.as_deref(), Some("sonnet"));
         assert_eq!(segs[1].spec_ref.as_deref(), Some("docs/plan/x/tasks/t1.md"));
-        assert_eq!(segs[1].state, SegmentState::Done);
-        assert_eq!(segs[2].state, SegmentState::Pending, "t2 default pending");
+        assert_eq!(segs[1].state, StepState::Done);
+        assert_eq!(segs[2].state, StepState::Pending, "t2 default pending");
     }
 
     #[test]
     fn phase_state_rolls_up_from_tasks() {
         // Schema: t1 done, t2 pending → some progress but not all done → Active.
         let g = sample();
-        assert_eq!(phase_rollup(&g.phases[0].tasks), SegmentState::Active);
+        assert_eq!(phase_rollup(&g.phases[0].tasks), StepState::Active);
         // Daemon: t3 pending → Pending.
-        assert_eq!(phase_rollup(&g.phases[1].tasks), SegmentState::Pending);
+        assert_eq!(phase_rollup(&g.phases[1].tasks), StepState::Pending);
         // Empty phase → Pending.
-        assert_eq!(phase_rollup(&[]), SegmentState::Pending);
+        assert_eq!(phase_rollup(&[]), StepState::Pending);
     }
 
     #[test]
@@ -369,7 +371,7 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Done,
+                state: StepState::Done,
                 deps: vec![],
             },
             PlanTask {
@@ -379,11 +381,11 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Failed,
+                state: StepState::Failed,
                 deps: vec![],
             },
         ];
-        assert_eq!(phase_rollup(&failed), SegmentState::Failed);
+        assert_eq!(phase_rollup(&failed), StepState::Failed);
         let blocked = vec![
             PlanTask {
                 id: "a".into(),
@@ -392,7 +394,7 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Done,
+                state: StepState::Done,
                 deps: vec![],
             },
             PlanTask {
@@ -402,11 +404,11 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Blocked,
+                state: StepState::Blocked,
                 deps: vec![],
             },
         ];
-        assert_eq!(phase_rollup(&blocked), SegmentState::Blocked);
+        assert_eq!(phase_rollup(&blocked), StepState::Blocked);
         // All terminal (done + skipped) → Done.
         let alldone = vec![
             PlanTask {
@@ -416,7 +418,7 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Done,
+                state: StepState::Done,
                 deps: vec![],
             },
             PlanTask {
@@ -426,28 +428,28 @@ mod tests {
                 model: None,
                 spec_ref: None,
                 summary: None,
-                state: SegmentState::Skipped,
+                state: StepState::Skipped,
                 deps: vec![],
             },
         ];
-        assert_eq!(phase_rollup(&alldone), SegmentState::Done);
+        assert_eq!(phase_rollup(&alldone), StepState::Done);
     }
 
     #[test]
     fn set_task_state_finds_and_updates_or_reports_missing() {
         let mut g = sample();
-        assert!(set_task_state(&mut g, "t3", SegmentState::Active));
-        assert_eq!(g.phases[1].tasks[0].state, SegmentState::Active);
+        assert!(set_task_state(&mut g, "t3", StepState::Active));
+        assert_eq!(g.phases[1].tasks[0].state, StepState::Active);
         // Unknown id → false, graph unchanged.
-        assert!(!set_task_state(&mut g, "ghost", SegmentState::Done));
+        assert!(!set_task_state(&mut g, "ghost", StepState::Done));
     }
 
     #[test]
     fn task_progress_counts_terminal_over_total() {
         let mut g = sample();
         assert_eq!(task_progress(&g), (1, 3), "t1 done of 3");
-        set_task_state(&mut g, "t2", SegmentState::Skipped);
-        set_task_state(&mut g, "t3", SegmentState::Done);
+        set_task_state(&mut g, "t2", StepState::Skipped);
+        set_task_state(&mut g, "t3", StepState::Done);
         assert_eq!(task_progress(&g), (3, 3), "all terminal");
     }
 
