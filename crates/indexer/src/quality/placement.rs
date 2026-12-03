@@ -15,26 +15,28 @@
 //! that is no edge (a local, a parameter, an anonymous function) is neither
 //! placed nor missed — it was never an edge.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::compiler_session::{CompilerSessions, canonical};
 use crate::index::{FileInput, Indexed, Mode, index_file};
 use crate::lang::compiler::Compiled;
+use crate::lang::{Source, TypeHomes};
 use crate::repo::EntryClass;
-use sensei_model::model::code_graph::facts::{RefKind, Resolution};
+use crate::resolve::{member_names_of, members_declared_by, returns_declared_by};
+use crate::tell_file::TellFile;
+use sensei_model::model::code_graph::facts::{FileFacts, RefKind, Resolution};
 
 /// Nothing placed by a compiler engine may fall below this share.
 const FLOOR: f64 = 0.90;
 
 /// What the walk and ladder place with NO compile may not fall below this
-/// share (#588). Ratcheted at measured-minus-margin: the ungag landed at
-/// 47.47% over this repository (179,982 of 379,162), and 45% keeps
-/// corpus-mix drift from failing the run while any real regression —
-/// a reintroduced gag reads 0% — fails loudly. Raised toward per-cell
-/// parity with the floor by the later slices that close the
-/// receiver/ambiguity gap.
-const PARSER_FLOOR: f64 = 0.45;
+/// share (#588). Ratcheted at measured-minus-margin: the imported-type
+/// member rung landed at 49.16% over this repository (186,626 of 379,654),
+/// and 47% keeps corpus-mix drift from failing the run while any real
+/// regression fails loudly. Raised toward per-cell parity with the floor by
+/// the later slices that close the receiver/ambiguity gap.
+const PARSER_FLOOR: f64 = 0.47;
 
 #[derive(Default)]
 struct Cell {
@@ -118,6 +120,43 @@ async fn placement_never_falls_below_the_floor() {
         }
     }
 
+    // THE WORLD, production-faithful (#588): the worker hands every file the
+    // repo-wide sets a completed pass established (`shared_world`); the floor
+    // builds the same sets from a first walk over this corpus so the ladder
+    // runs here as it runs in production. Without it every barrier rung —
+    // member inventory, declared members, returns — declines and the parser
+    // arm measures the file-local ladder only. Both arms share it; both
+    // walks use unknown homes, so the set spellings match the minting they
+    // are checked against on both sides.
+    let mut walked: Vec<FileFacts> = Vec::new();
+    let mut owned_packages: BTreeSet<String> = BTreeSet::new();
+    for (rel, abs, language, _, _) in &files {
+        let Some(placement) = crate::placement_on_disk::placement_on_disk(abs, &repo, *language)
+        else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(abs) else { continue };
+        let ext = abs.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+        let Some(adapter) = crate::lang::adapter_for_ext(&format!(".{ext}")) else { continue };
+        let source = Source {
+            package: &placement.package,
+            module: &placement.module,
+            path: rel,
+            text: &text,
+        };
+        if let Ok(facts) = adapter.read(&source, &TypeHomes::unknown()) {
+            walked.push(facts);
+            owned_packages.insert(placement.package.clone());
+        }
+    }
+    let refs: Vec<&FileFacts> = walked.iter().collect();
+    let told = TellFile::of_repo(
+        owned_packages,
+        member_names_of(refs.iter().copied()),
+        members_declared_by(refs.iter().copied()),
+        returns_declared_by(refs.iter().copied()),
+    );
+
     let mut cells: BTreeMap<(&'static str, String, &'static str), Cell> = BTreeMap::new();
     let mut pcells: BTreeMap<(&'static str, String, &'static str), Cell> = BTreeMap::new();
     for (rel, abs, language, engine, package_dir) in &files {
@@ -137,7 +176,6 @@ async fn placement_never_falls_below_the_floor() {
             }
             _ => None,
         };
-        let told = crate::tell_file::TellFile::about(&placement.package);
         let indexed = index_file(FileInput {
             repo: &repo.to_string_lossy(),
             path: rel,
