@@ -27,6 +27,15 @@ use sensei_model::model::code_graph::facts::{RefKind, Resolution};
 /// Nothing placed by a compiler engine may fall below this share.
 const FLOOR: f64 = 0.90;
 
+/// What the walk and ladder place with NO compile may not fall below this
+/// share (#588). Ratcheted at measured-minus-margin: the ungag landed at
+/// 47.47% over this repository (179,982 of 379,162), and 45% keeps
+/// corpus-mix drift from failing the run while any real regression —
+/// a reintroduced gag reads 0% — fails loudly. Raised toward per-cell
+/// parity with the floor by the later slices that close the
+/// receiver/ambiguity gap.
+const PARSER_FLOOR: f64 = 0.45;
+
 #[derive(Default)]
 struct Cell {
     placed: u64,
@@ -110,6 +119,7 @@ async fn placement_never_falls_below_the_floor() {
     }
 
     let mut cells: BTreeMap<(&'static str, String, &'static str), Cell> = BTreeMap::new();
+    let mut pcells: BTreeMap<(&'static str, String, &'static str), Cell> = BTreeMap::new();
     for (rel, abs, language, engine, package_dir) in &files {
         let Some(placement) = crate::placement_on_disk::placement_on_disk(abs, &repo, *language)
         else {
@@ -143,6 +153,32 @@ async fn placement_never_falls_below_the_floor() {
             let Some(kind) = edge_kind_of(reference.kind) else { continue };
             let cell =
                 cells.entry((language_of(rel), placement.package.clone(), kind)).or_default();
+            match &reference.target {
+                Resolution::Resolved { .. } => cell.placed += 1,
+                Resolution::Unresolved { reason, .. } => {
+                    *cell.missed.entry(reason.as_label().to_string()).or_default() += 1
+                }
+            }
+        }
+        // THE PARSER ARM (#588): the same file with no compile — the walk
+        // and ladder alone. In the same loop, so the two arms can never
+        // drift apart in file set or world; parse costs milliseconds, so
+        // the second read is not the budget (the compiles are).
+        let uncompiled = index_file(FileInput {
+            repo: &repo.to_string_lossy(),
+            path: rel,
+            mode: Mode::New,
+            package: &placement.package,
+            module: &placement.module,
+            text: &text,
+            world: &told.world(),
+            compiled: crate::index::Compile::NotRun,
+        });
+        let Indexed::Read(pfacts) = uncompiled.indexed else { continue };
+        for reference in &pfacts.references {
+            let Some(kind) = edge_kind_of(reference.kind) else { continue };
+            let cell =
+                pcells.entry((language_of(rel), placement.package.clone(), kind)).or_default();
             match &reference.target {
                 Resolution::Resolved { .. } => cell.placed += 1,
                 Resolution::Unresolved { reason, .. } => {
@@ -191,5 +227,35 @@ async fn placement_never_falls_below_the_floor() {
             format!("{language} {package} {kind}: {:.2}%", 100.0 * cell.share())
         })
         .collect();
-    assert!(below.is_empty(), "placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR);
+
+    // The parser arm's report (#588): same cells, no compile. Reported
+    // BEFORE either assert fires, so one red arm never hides the other.
+    println!();
+    println!("parser arm (no compile):");
+    let mut pplaced = 0u64;
+    let mut pmissed = 0u64;
+    for ((language, package, kind), cell) in &pcells {
+        println!(
+            "{language:<8} {package:<30} {kind:<11} {:>8} {:>7} {:>7.2}%  {:?}",
+            cell.placed,
+            cell.missed(),
+            100.0 * cell.share(),
+            cell.missed
+        );
+        pplaced += cell.placed;
+        pmissed += cell.missed();
+    }
+    let pshare = pplaced as f64 / (pplaced + pmissed).max(1) as f64;
+    println!("parser arm TOTAL: {pplaced} placed, {pmissed} missed, {:.2}%", 100.0 * pshare);
+    // Both verdicts always evaluate: one red arm must not hide the other's.
+    let mut failures: Vec<String> = Vec::new();
+    if !below.is_empty() {
+        failures.push(format!("placement fell below {:.0}%: {below:#?}", 100.0 * FLOOR));
+    }
+    if pshare < PARSER_FLOOR {
+        failures.push(format!(
+            "parser-only placed {pshare:.2}%, below the {PARSER_FLOOR} floor — the ladder is gagged again"
+        ));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

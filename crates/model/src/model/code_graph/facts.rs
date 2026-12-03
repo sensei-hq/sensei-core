@@ -482,9 +482,11 @@ pub enum Reason {
     /// the list above instead would hide the walk's incompleteness behind a
     /// cause that is not true of it (R4).
     Unplaced,
-    /// The compiler for this file's language was not run over the project the
-    /// file belongs to — the engine is missing, or the project was never handed
-    /// to it. Root cause to fix: run it (docs/history/plan/2026-10-13-indexer-full-call-placement.md).
+    /// The project was compiled but the index holds no answers for this file —
+    /// a different root, a file the engine never read. Root cause to fix:
+    /// cover it (docs/history/plan/2026-10-13-indexer-full-call-placement.md).
+    /// A file with NO compile takes the ladder instead (#588); that is
+    /// `NotRun`, and it no longer reports here.
     EngineNotRun,
     /// The file was parsed ahead of its project's compile (an edit, while the
     /// compile was stale) and its calls wait for the placement pass that runs

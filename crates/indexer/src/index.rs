@@ -402,8 +402,8 @@ pub struct FileInput<'a> {
     pub world: &'a World<'a>,
     /// **WHAT THE LANGUAGE'S COMPILER SAID**, when the task layer compiled this
     /// file's project (docs/history/plan/2026-10-13-indexer-full-call-placement.md).
-    /// See [`Compile`]: for a language whose adapter declares an engine, a call is
-    /// placed only by its compiler — never by the walk standing in.
+    /// See [`Compile`]: a compile refines what the walk and ladder placed;
+    /// with no compile the ladder's answer stands (#588).
     pub compiled: Compile<'a>,
 }
 
@@ -415,7 +415,8 @@ pub enum Compile<'a> {
     /// Parsed ahead of its project's compile (a live edit): every call is
     /// `placement_pending`, and a placement pass follows the compile.
     Pending,
-    /// No compile for this file: every call is `engine_not_run`.
+    /// No compile for this file: the walk and ladder place what the source
+    /// alone proves, and a later compile refines it (#588).
     NotRun,
 }
 
@@ -635,11 +636,12 @@ pub fn index_file(input: FileInput<'_>) -> FileIndex {
                 tracing::debug_span!("indexer.phase", phase = "resolve", file = path).entered();
             let t1 = std::time::Instant::now();
             // THE COMPILER STEP, for a language that has one, BEFORE the ladder:
-            // every call placed by what its compiler resolved (or named as not
-            // run). Before, because the walk's raw call site carries the name
-            // the SOURCE spells — `open()` through `use … bind as open` — and
-            // the ladder would replace it with an identity named for the
-            // declaration, which the compiler's occurrence does not spell.
+            // every call placed by what its compiler resolved — or left for
+            // the ladder where no compile ran (#588). Before, because the
+            // walk's raw call site carries the name the SOURCE spells —
+            // `open()` through `use … bind as open` — and the ladder would
+            // replace it with an identity named for the declaration, which
+            // the compiler's occurrence does not spell.
             let mut facts = facts;
             if let Some(engine) = adapter.compiler() {
                 let references = std::mem::take(&mut facts.references);
