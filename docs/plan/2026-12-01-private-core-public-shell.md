@@ -7,8 +7,8 @@ core is built and tested locally.
 
 | Repository | Visibility | Holds |
 |---|---|---|
-| `sensei-core` (today's `sensei`, renamed) | private | the full history; the pure crates (model, indexer, transcript, relay), the store (`sensei-store`: every query, metric SQL included), the domain services and workers (`sensei-engine`), `database/` DDL, `dojo-protocol`, and dōjō |
-| `sensei` (new) | public, fresh history | the shell: `senseid`'s HTTP API and entry point; `cli`, `mcp`, `bootstrap`, `logger`; the desktop app; releases; the tap and marketplace mirrors |
+| `sensei-core` (today's `sensei`, renamed) | private | the full history; the pure crates (model, indexer, transcript, relay), the store (`sensei-store`: every query, metric SQL included), the domain services and workers (`sensei-engine`), `dojo-protocol`, and dōjō |
+| `sensei` (new) | public, fresh history | the shell: `senseid`'s HTTP API and entry point; `cli`, `mcp`, `bootstrap`, `logger`; the desktop app; `database/` (the DDL); releases; the tap and marketplace mirrors |
 | `gateway`, `website`, `marketplace`, `homebrew-tap` | public | unchanged |
 
 - **One private core repo, not one per library.** The libraries share one model, and most changes cross two of them.
@@ -18,6 +18,10 @@ core is built and tested locally.
   its own private repo once `dojo-protocol` is versioned and stable.
 - **The crates are pure** (see `docs/analysis/2026-12-01-architecture-zones-and-layers.md`, step 8). They never touch
   the store; the workers read from the database, call the pure crates, and write back.
+- **The DDL is public; the queries are private (user, 2026-12-02).** `sensei-bootstrap` compiles every tracked file
+  under `database/` into its binary to create the database, and `cli`, `mcp` and the desktop app depend on it. The
+  shipped binaries are public downloads, so the schema is published with every release anyway. `database/` therefore
+  lives in the public repository; the SQL that reads and writes it stays in the private store (`sensei-store`).
 - **The store and the workers are core too (user, 2026-12-02).** The store is a data layer independent of the other
   libraries; the daemon and its workers use it, and the app talks only to the daemon. So everything below the API is
   private: the pure crates, the store, the domain services and the workers. The public shell is the HTTP API and the
