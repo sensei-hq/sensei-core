@@ -11,7 +11,8 @@ guards. A `sensei-model` change, or `--full`, runs the whole workspace.
     scripts/test-affected.py --dry-run   # print the plan, run nothing
 
 A crate that reaches Postgres (it depends on sqlx-postgres) runs with
-`--test-threads=1`; the rest run threaded. Exits non-zero on the first failure.
+`--test-threads=1`; the rest run threaded. Every step runs; it exits non-zero
+when any failed, listing them.
 """
 
 from __future__ import annotations
@@ -133,13 +134,20 @@ def main() -> int:
     if not plan:
         print("test-affected: no Rust changed — nothing to run here (the static gates run in test-fast).")
         return 0
+    # Every step runs, so one run reports every failure instead of the first.
+    failed = []
     for cmd in plan:
         print("  $ " + " ".join(cmd), flush=True)
         if dry:
             continue
         if subprocess.run(cmd, cwd=ROOT, env=os.environ).returncode != 0:
-            print("test-affected: FAILED — " + " ".join(cmd), file=sys.stderr)
-            return 1
+            failed.append(" ".join(cmd))
+            print("test-affected: FAILED — " + " ".join(cmd), file=sys.stderr, flush=True)
+    if failed:
+        print(f"test-affected: {len(failed)} step(s) failed:", file=sys.stderr)
+        for f in failed:
+            print("  " + f, file=sys.stderr)
+        return 1
     return 0
 
 
