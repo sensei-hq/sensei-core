@@ -33,7 +33,7 @@ guard. The dōjo scope includes the metric enums and the staging pair by name
 |---|---|---|---|
 | 1 | Hard-rule violations | none | `sensei.rule_check_runs` (`ddl/table/sensei/rule_check_runs.ddl:15–23`: rule, verdict, `ran_at`; no commit sha), written by `checker.rs:87 run_checkers` |
 | 2 | Coverage on guarded paths | `coverage` (ratio, higher_better, task `coverage`) | lcov ingest in `tasks/handlers/metrics/coverage.rs` (`parse_lcov` :109 sums LH/LF across every record; no per-file split) |
-| 3 | New layer violations | none | computed on demand, not persisted: `crates/senseid/src/model/analysis/layering.rs` (Tarjan over module/structure edges; under derived layering every violation is a cycle edge, doc :36–60), so target 3 = the Up-edge count. Declared layers do not exist. #156 (L2) persists it |
+| 3 | New layer violations | none | computed on demand, not persisted: `crates/model/src/model/analysis/layering.rs` (Tarjan over module/structure edges; under derived layering every violation is a cycle edge, doc :36–60), so target 3 = the Up-edge count. Declared layers do not exist. #156 (L2) persists it |
 | 4 | New dependency cycles | none | the same `layering.rs` cycle computation, on demand; #156 (L2) persists a cycle count |
 | 5 | Modules in the zone of pain | none | `sensei.component_zones(p_workspace_id)` (`ddl/function/sensei/component_zones.ddl:17`), current graph only |
 | 6 | Changed functions over complexity 10 | none | `sensei.file_complexity` (`ddl/table/sensei/file_complexity.ddl:3–12`): per FILE `complex` count at HEAD; no per-function row |
@@ -126,7 +126,7 @@ a folder id. Ordering is `enforcement desc, scope level desc` (`db/pg_store/gove
 
 **Daemon → dōjō.** `tasks/dojo_sync.rs`: `tick` (:172) loops `pg.signed_in_personas()`
 (`pg_store/personas.rs:79`), token by `persona_token` (:235, private, wraps
-`api/handlers/auth.rs:956 live_access_token`), plan, push (`push_allowed` :899). The plan's
+`dojo_client/live_session.rs live_access_token`), plan, push (`push_allowed` :899). The plan's
 `MappedRepo` carries `repo_key`, `tenant` (`{origin}/{slug}`, :32), `tenant_id` and `repo_id`
 (`dojo_client/user_plane.rs:25–36`). Sync verdicts go to `sensei.sync_state` with enum
 `sensei.sync_entity` (`ddl/enum/sensei/sync_entity.ddl`).
@@ -724,7 +724,7 @@ the cwd repository; else 404 `no_tracker_for_key`.
 - `LinkSource::Fetch` (`tracker/mod.rs:198`) with `as_str() = "fetch"`; the enum-labels test stays
   green.
 
-**Daemon routes** (handlers in `crates/senseid/src/targets/http.rs`; one hunk in `api/routes.rs`):
+**Daemon routes** (handlers in `crates/senseid/src/api/handlers/tickets.rs`; one hunk in `api/routes.rs`):
 - `POST /api/tickets/{key}/fetch` body `{ session_id?, folder }` → live `read_ticket`; on `None`
   → 404 and **no link**. On a hit: find the mirror row (`tracker_task_detail`, else the existing
   `discover_on_miss` path), map `session_id` → `activity.sessions.id` by `client_session_id`, and
@@ -910,7 +910,7 @@ viewer.
 | TG2 | L3 | `ddl/enum/sensei/target_{level,mode}.ddl`, `ddl/table/dojo/targets.ddl`, `ddl/function/dojo/target_*.ddl`, `targets_for_workspace.ddl`, `policies/dojo/targets.sql`, `routes/v1/t/[origin]/[org]/targets/**`, `lib/server/targets-data.ts` | definer gate test lines (L3 adds; the file is shared by every dōjō lane); WP8 must merge first (L1) |
 | TG3 | L3 | `targets_resolve*.ddl`, `ddl/table/sensei/target_resolutions.ddl`, `crates/senseid/src/targets/{sync,resolve}.rs` | `sync_entity` values, `schedules.jsonl` row, `tasks/mod.rs` line |
 | TG4 | L3 | `targets/{verdict,ratchet,readers/*}.rs`, `target_verdict.ddl`, `target_results.ddl` (both planes), `target_baselines.ddl`, `target_results_*.ddl`, `policies/dojo/target_results.sql` | `coverage.rs` `parse_lcov_by_file` (unowned); `InsightKind::TargetMissed` (L2); graph readers wait on #156 rows from `layering.rs` (L2); `label` on the plan wire `GraphBranch` (L1) |
-| TG5 | L3 + **L7** | L3: `targets/http.rs`, MCP hunk, `api/routes.rs` hunk. L7: `TicketReader`, `TicketDetail`, Jira and GitHub Issues readers, `link_source 'fetch'`, `started_at`, relink exclusion, `LinkSource::Fetch` | `knowledge.rs` `resolve_repo_ruleset` → `pub(crate)` |
+| TG5 | L3 + **L7** | L3: `api/handlers/tickets.rs`, MCP hunk, `api/routes.rs` hunk. L7: `TicketReader`, `TicketDetail`, Jira and GitHub Issues readers, `link_source 'fetch'`, `started_at`, relink exclusion, `LinkSource::Fetch` | `knowledge.rs` `resolve_repo_ruleset` → `pub(crate)` |
 | TG6 | L3 | `target_acceptances.ddl`, `target_deviation_accept.ddl`, `targets_needing_acceptance.ddl`, `target_follow_up_record.ddl`, policy | `written` waits on L7's writeback flag and a writer (D49/#310) |
 | TG7 | L4 (screens) + L3 (state/load of `workspace/[id]/metrics/**`) | wire types appended to `app/src/lib/types.ts` | Notice helper placement (L4) |
 | #156 metrics | **L2** | catalogue rows + computation (cycles, zone of pain, complexity outliers) | each lands with its `metric_gating` row from L3 |

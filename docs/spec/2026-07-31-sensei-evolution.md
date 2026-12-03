@@ -321,7 +321,7 @@ version and records `current` / `lowest-used` / `available` per library.
 new/changed skills+agents flow in, and mark superseded ones.
 
 **Owner files:** `crates/senseid/src/tasks/` (new `library_update_scheduler.rs`),
-`crates/senseid/src/model/libraries/version.rs`, a vuln-source adapter.
+`crates/model/src/model/libraries/version.rs`, a vuln-source adapter.
 **Effort:** L (phased: v0 poll+notify → v1 auto-patch → v2 security scan). **Risk:** medium
 (auto-apply must be conservative; never auto-change code).
 

@@ -35,14 +35,14 @@ jobs:
       # dependencies installed, exactly as a developer's checkout has them.
       - name: Install the front ends' dependencies
         run: |
-          for package in app dojo crates/senseid/ts-driver; do
+          for package in app dojo crates/indexer/ts-driver; do
             (cd "$package" && bun install --frozen-lockfile)
           done
       - name: Install the TypeScript engine's packages
         run: |
           mkdir -p ~/.sensei/engines
-          cp crates/senseid/ts-driver/package.json ~/.sensei/engines/package.json
+          cp crates/indexer/ts-driver/package.json ~/.sensei/engines/package.json
           npm install --prefix ~/.sensei/engines --no-audit --no-fund
 
       - name: Placement floor
-        run: cargo test -p senseid --bin senseid placement_never_falls_below_the_floor -- --ignored --nocapture
+        run: cargo test -p sensei-indexer --lib placement_never_falls_below_the_floor -- --ignored --nocapture

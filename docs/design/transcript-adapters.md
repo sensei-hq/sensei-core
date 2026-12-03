@@ -6,7 +6,7 @@
 
 ## Current state by adapter
 
-### Copilot CLI (`crates/senseid/src/transcript/copilot_cli.rs`) — **FIXED**
+### Copilot CLI (`crates/transcript/src/copilot_cli.rs`) — **FIXED**
 
 | Issue | Was | Now | Evidence |
 |---|---|---|---|
@@ -23,7 +23,7 @@
 - Token totals from `session.shutdown` (cumulative, last wins; summed across models; camelCase usage keys; `requests.cost` for premium)
 - Session IDs and cwds
 
-### VS Code (`crates/senseid/src/transcript/vscode.rs`) — **FIXED**
+### VS Code (`crates/transcript/src/vscode.rs`) — **FIXED**
 
 | Issue | Was | Now | Evidence |
 |---|---|---|---|
@@ -40,7 +40,7 @@
 2. Newer transcript event streams (37 files)
 3. OTel span store (SQLite, `agent-traces.db`)
 
-### Cursor (`crates/senseid/src/transcript/cursor.rs`) — **DESIGN ONLY**
+### Cursor (`crates/transcript/src/cursor.rs`) — **DESIGN ONLY**
 
 | Aspect | Status |
 |---|---|
@@ -107,5 +107,5 @@ These are **not fixed in code** and are tracked in [`roadmap/06-gaps.md`](../roa
 ## Related
 
 - [`roadmap/06-gaps.md`](../roadmap/06-gaps.md) — C-16..C-24
-- [`crates/senseid/src/transcript/`](../../crates/senseid/src/transcript/) — three adapter files
+- [`crates/engine/src/transcript/`](../../crates/engine/src/transcript/) — three adapter files
 - [`docs/reorg.md`](../reorg.md) §12 — gap register framework

@@ -8,7 +8,7 @@ Everything #314 names is built and was verified on the local dōjō:
   `mapped=56 allowed=31 pushed=198`, 37 projects filed (#299).
 - **Relay.** `publish_run` federates `activity.runs` to `dojo.relay_sessions` and stores the cloud id
   in `activity.runs.dojo_session_id` (`crates/senseid/src/tasks/handlers/publish_run.rs:138-154`);
-  the field is serialized on `Run` (`crates/senseid/src/runs.rs:156`) and listed by `GET /api/runs`
+  the field is serialized on `Run` (`crates/model/src/runs.rs:156`) and listed by `GET /api/runs`
   (`routes.rs:492`).
 - **Push.** The session and inbox routes fire `sendRelayPushFromEnv` on crash / approval / decision /
   stall (`dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts:73-85`, `…/relay/inbox/+server.ts:62`).

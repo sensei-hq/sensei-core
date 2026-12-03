@@ -124,6 +124,19 @@ pub(crate) fn test_only_helper(pg: &Pg) -> Vec<Row> {
     pg.list_rows().await.unwrap_or_default()
 }
 
+// A crate's test helpers that another crate's tests use: built for tests, and
+// under the `test-support` feature only a dev-dependency turns on.
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_support_helper(pg: &Pg) -> Vec<Row> {
+    pg.list_rows().await.unwrap_or_default()
+}
+
+// Any other feature is production code.
+#[cfg(feature = "cloud")]
+pub fn cloud_only(pg: &Pg) -> Vec<Row> {
+    pg.list_rows().await.unwrap_or_default() // expect: R1
+}
+
 pub async fn after_a_test_helper(pg: &Pg) -> Vec<Row> {
     pg.list_rows().await.unwrap_or_default() // expect: R1
 }

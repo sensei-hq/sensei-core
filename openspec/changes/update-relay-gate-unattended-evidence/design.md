@@ -37,7 +37,7 @@ flowchart TD
 2. **Unclear goes through `unanswered_decision`** with why = `"the reply was not a clear approve or deny"`. That
    keeps D28 in one place: unattended hard-block denies, everything else allows.
 3. **The run record reuses existing event kinds.** No new enum values, so no DDL hook and no KindInfo/`ALL` pin
-   change (`crates/senseid/src/runs.rs:57-80`).
+   change (`crates/model/src/runs.rs:57-80`).
    - `gate_raised`: the gate was put to a phone. The dōjō projection already shows it as Blocked
      (`crates/senseid/src/dojo/relay_run_project.rs:195`).
    - `gate_passed`: a person approved (`outcome: "approved"`).

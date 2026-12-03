@@ -41,7 +41,7 @@ hand-off: the lane loop is `relay_claim_next` → work → `relay_checkpoint_tas
 floats for a peer) → `relay_submit_review`, and the broker's deterministic gate (`crates/senseid/src/relay/gate.rs`)
 merges what a peer approved. The person's loop is register lanes → **Create sprint** on the Relay screen
 (`POST /relay/runs`; Task 0 plans, a peer approves, the plan unpacks) → watch the band. The sweeper
-(`crates/senseid/src/tasks/relay_lease_sweep.rs`) expires leases, re-offers, ends pauses, releases abandoned review
+(`crates/engine/src/tasks/relay_lease_sweep.rs`) expires leases, re-offers, ends pauses, releases abandoned review
 claims, nudges about floating reviews and runs the gate. Design and deviations:
 [`../design/relay-autonomous-queue-and-planning.md`](../design/relay-autonomous-queue-and-planning.md),
 plan [`../plan/2026-11-10-relay-autonomous-queue/README.md`](../plan/2026-11-10-relay-autonomous-queue/README.md).

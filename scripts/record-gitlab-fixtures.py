@@ -5,7 +5,7 @@ hand-written: the spec's Wrong gate.
 
     GITLAB_TOKEN=glpat-... scripts/record-gitlab-fixtures.py \\
         --base https://gitlab.example.com --group my-group --project my-group/backend \\
-        --out crates/senseid/tests/fixtures/gitlab/ce-no-milestones
+        --out crates/engine/tests/fixtures/gitlab/ce-no-milestones
 
 The token is read from the environment only and never written. Every response is
 scrubbed before it is saved: titles and descriptions, names, usernames, emails,

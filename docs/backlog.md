@@ -68,6 +68,14 @@ status — open or closed is GitHub's answer.
 
 ## Open — not yet filed
 
+- **Two Kotlin grammars define one C symbol (2026-12-02, found in architecture step 8).** `tree-sitter-kotlin-ng` and
+  the grammar `crates/indexer/build.rs` compiles from `crates/indexer/grammars/kotlin` both define
+  `tree_sitter_kotlin`. The linker silently keeps the vendored one (it is pulled first), and the Kotlin walk is written
+  against its node kinds (`simple_identifier`, `binding_pattern_kind`), so `tree_sitter_kotlin_ng::LANGUAGE` is in fact
+  the vendored grammar. Found when the indexer became a crate and its test binary briefly got `-ng`'s grammar instead;
+  `tasks::code_index::tests::the_daemon_reads_kotlin_with_the_vendored_grammar` now pins it for the daemon. Option:
+  drop the `-ng` dependency and bind the vendored grammar's `LANGUAGE` directly, so one grammar is linked by
+  construction (Swift's vendored 0.6.0 and the `tree-sitter-swift` crate have the same shape).
 - **The dev daemon runs behind its branch's schema (2026-11-10, found completing A5).** With `SENSEI_DDL_DIR` set, the
   boot deploy still runs only when `sensei.config.schema_deployed_version` differs from the binary's version
   (`tasks/schema_deploy.rs`), so a branch that adds tables leaves `dojo_sync` failing every tick (here: no

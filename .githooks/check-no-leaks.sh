@@ -99,7 +99,7 @@ scan_paths() {
       # the control: a fixture is machine-generated from an out-of-repo capture,
       # never hand-copied from a live session — which is the exact move that
       # caused the incident this whole script exists for.
-      crates/senseid/tests/fixtures/transcripts/*) continue ;;
+      crates/transcript/tests/fixtures/transcripts/*) continue ;;
     esac
     case "$f" in
       *.jsonl|*.log|*chatSessions/*|*workspaceStorage/*|*/transcripts/*|*/facets/*)
@@ -291,7 +291,7 @@ self_test() {
   # its version and the anonymiser that produced it. A hand-copied session has
   # no such sibling, which is the check that matters here.
   fail=0
-  scan_paths 'crates/senseid/tests/fixtures/transcripts/claude/tool-use.jsonl' 2>/dev/null
+  scan_paths 'crates/transcript/tests/fixtures/transcripts/claude/tool-use.jsonl' 2>/dev/null
   [ $fail -eq 0 ] && { pass=$((pass+1)); echo "  ok    anonymised fixture allowed"; } || echo "  FAIL  anonymised fixture allowed"; t=$((t+1))
   fail=0
   scan_paths 'crates/senseid/src/transcripts/session.jsonl' 2>/dev/null

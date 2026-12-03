@@ -46,7 +46,7 @@ separate commits. Rust DB tests run serial (`--test-threads=1`). Before Rust com
 - [x] 2.5 Red (sweep, `relay_lease_sweep.rs`): `pass` emits `run.archived` per archived run, after
   the `run.completed` events `sweep_at` sends (`sweep_events` is fed only by the sweep transaction's
   report, so the archive step's events go out from `pass` after it commits); the report `pass`
-  returns gains `archived_runs`. Note `with_run_row` (`relay/rows.rs:27`) reads `relay_run_row`,
+  returns gains `archived_runs`. Note `with_run_row` (`relay_events.rs`) reads `relay_run_row`,
   which must find the run in the archive for the event to carry its row.
 - [x] 2.6 Green: `PgStore::relay_archive_runs(now)` — per root: lock run `for update`, re-check state,
   lock its tasks, `insert … select` children then root into `relay_archive`, delete in reverse order,

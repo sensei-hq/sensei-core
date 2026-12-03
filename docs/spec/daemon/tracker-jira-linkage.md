@@ -601,8 +601,8 @@ rows); it never marks anything removed and never deletes a link.
   session that is a candidate (R1) of a tracker, enqueue `TaskKind::TrackerDiscover`
   for that tracker unless one is already pending (coalescing:
   `TaskQueue::has_pending_kind_path`, path = tracker id). The seam is
-  `tracker::discover::after_ingest(pg, queue, client_session_id)`, called from
-  `transcript::run_ingest_capture`. Latency: within the
+  `tasks::handlers::tracker_discover::after_ingest(pg, queue, client_session_id)`,
+  called from `tasks::handlers::transcript::run_ingest_capture`. Latency: within the
   `ingest_captures` interval (300 s) plus seconds. Live session hooks are not a
   trigger in this slice.
 - **Lookup.** `GET …/tracker-tasks/{key}` that misses (R8), for a key in the board's
@@ -752,7 +752,7 @@ Unattended (CI):
 2a. `rg -n -i '\b(select|insert|update|delete)\b.*\b(from|into|set|where)\b' crates/senseid/src/tracker` → no hits **outside `#[cfg(test)]` modules** (test fixtures may seed rows, as `check-sql-in-layer` allows; `make check-sql-in-layer` only matches `sqlx_core::query*` call sites, so SQL text in a `const` would slip past it).
 2b. Outside `#[cfg(test)]` modules: `rg -n -i 'jira|atlassian'` over `crates/senseid/src/tracker/{http,sync,status,sprint,transport,runtime,secret,connect}.rs` (and `link.rs`/`usage.rs` once F3/F4 add them) → no output; in `tracker/mod.rs` the only hits are `mod jira;`, the `JiraAdapter` entry in `adapters()`, the `TrackerKind::Jira` variant with its `"jira"` label (the `tracker_kind` enum), and doc comments. Naming the adapter in the registry, the CLI's `jira` subcommand and `SENSEI_JIRA_TOKEN` is expected; Jira **logic** (key shape, endpoints, auth, host rule) lives only in `tracker/jira.rs`.
 3. `rg -n 'api_token|SENSEI_JIRA_TOKEN' crates/senseid/src crates/cli/src` hits only the connect request type, its keyring call, and the CLI token reader; no DDL column holds a token.
-3b. `rg -n 'discover::after_ingest' crates/senseid/src/transcript/mod.rs` → 1 hit (the R11 ingest trigger; its unit test can't see a missing call).
+3b. `rg -n 'tracker_discover::after_ingest' crates/senseid/src/tasks/handlers/transcript.rs` → 1 hit (the R11 ingest trigger; its unit test can't see a missing call).
 4. `tracker_sync` is in `SCHEDULABLE`, `DESCRIPTIONS` and `schedules.jsonl`; `every_schedulable_worker_has_a_description`, `every_schedulable_worker_has_a_schedule_row`, `every_schedule_row_names_a_real_worker` and `schedulable_names_are_unique_and_sorted` pass; `rg -n 'tracker_sync::spawn' crates/senseid/src/api/server.rs` → 1 hit (the tests above can't see a missing spawn).
 5. `rg -n 'const ALLOWED_ORIGINS|fn origin_may_mutate' crates/senseid/src` → exactly one definition each, in `api/origin_guard.rs`.
 

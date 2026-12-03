@@ -54,7 +54,7 @@ import pathlib
 import re
 import sys
 
-FIXTURE_ROOT = pathlib.Path("crates/senseid/tests/fixtures/transcripts")
+FIXTURE_ROOT = pathlib.Path("crates/transcript/tests/fixtures/transcripts")
 ANONYMISER_VERSION = "1"
 
 # Synthetic vocabularies. Small and obviously fake on sight — a reader must never

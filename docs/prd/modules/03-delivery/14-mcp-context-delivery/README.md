@@ -64,8 +64,8 @@ sets them, what a blocking miss means — are owned by
   over stdio `tools/call`), `/refresh`.
 - **Daemon** — `api/handlers/query.rs::context_pack`; `api/handlers/mcp.rs::call`;
   `api/handlers/mcp_manifests.rs` (kind/summary for workspace tool stats);
-  `tasks/mcp_probe.rs` (stdio session: probe and call);
-  `tasks/mcp_discovery.rs` (boot + every 60s, 24h stale prune); `tool_discovery.rs`.
+  `tool_discovery/mcp_probe.rs` (stdio session: probe and call);
+  `tool_discovery/mcp_discovery.rs` (boot + every 60s, 24h stale prune); `tool_discovery.rs`.
 - **MCP** — tools declared **inline** in `crates/mcp/src/lib.rs`: `context_pack`,
   `get_layered_context`, `search`, `get_patterns`, `get_workspace_summary`,
   `match_pattern`, `get_pattern_for`, `update_session`, `find_workspaces`,
@@ -227,4 +227,4 @@ gap register (reorg §6.4).
   ladder, the missed-target handoff and acceptance. [plan/2026-11-03-parallel-lanes.md §0](../../../../plan/2026-11-03-parallel-lanes.md) — D61–D63.
 - [prd/02-objectives.md](../../../02-objectives.md) · [prd/01-vision.md](../../../01-vision.md#the-core-loop).
 - Crates: `crates/mcp/src/lib.rs` · `crates/senseid/src/{api/handlers/query.rs,
-  api/handlers/mcp.rs, tasks/mcp_discovery.rs, tool_discovery.rs}`.
+  api/handlers/mcp.rs, tool_discovery/mcp_discovery.rs, tool_discovery.rs}`.

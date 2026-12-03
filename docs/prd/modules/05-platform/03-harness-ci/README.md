@@ -57,7 +57,7 @@ e2e**. The user feels this as *main is always shippable — I trust the gate.*
 - **Lead.** The release order is canonical: version bump → crate publish →
   Homebrew formula update → git tag → GitHub Release.
 - **Lead.** The qlty `exclude_patterns` includes `docs/mockups/**` and
-  `crates/senseid/grammars/**` — these are prototype/generated and not our
+  `crates/indexer/grammars/**` — these are prototype/generated and not our
   code quality signal.
 
 ## Signals shown

@@ -96,10 +96,10 @@ the fuller narrative; this is the code map.
 
 ## Learning loop + auto-select
 
-- Task: `crates/senseid/src/tasks/handlers/learn_playbooks.rs`
+- Task: `crates/engine/src/tasks/handlers/learn_playbooks.rs`
   (`TaskKind::LearnPlaybooks`), enqueued hourly by
-  `crates/senseid/src/tasks/analyzer_scheduler.rs` (line ~99) alongside the
-  other global analyzer passes; dispatch in `crates/senseid/src/tasks/mod.rs`.
+  `crates/engine/src/tasks/analyzer_scheduler.rs` (line ~99) alongside the
+  other global analyzer passes; dispatch in `crates/engine/src/tasks/mod.rs`.
 - Pipeline: `attribute_playbook_outcomes()` (join FTR from the run's session,
   confirmed + FTR-scored runs only) → `playbook_combo_stats()` → pure
   `playbook::learn(stats, rules)` → `apply_learn_plan()`. Idempotent —

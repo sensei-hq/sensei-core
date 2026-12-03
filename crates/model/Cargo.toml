@@ -1,0 +1,33 @@
+[package]
+name = "sensei-model"
+version = "0.28.2"
+edition = "2024"
+description = "The sensei model: the types every layer of the daemon shares, and the pure modules they are built on."
+
+[features]
+# The fixtures and test-only accessors the daemon's tests use too. A dependency
+# is built without `cfg(test)`, so `senseid` turns this on for its tests only.
+test-support = []
+
+[dependencies]
+async-trait = "0.1"
+chrono = { workspace = true, features = ["serde"] }
+dojo-protocol = { path = "../dojo-protocol" }
+encoding_rs = "0.8"
+globset = "0.4"
+gateway = { package = "sensei-gateway", git = "https://github.com/sensei-hq/gateway.git", tag = "v0.7.0", features = ["cloud"] }
+hex = "0.4"
+ignore = "0.4"
+regex = "1"
+reqwest = { workspace = true, features = ["blocking", "stream"] }
+semver = "1"
+sensei-bootstrap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

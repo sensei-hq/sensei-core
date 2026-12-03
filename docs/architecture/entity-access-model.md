@@ -78,7 +78,7 @@ stripped). **No opt-out; applies to ALL work, not just client** — because all 
 
 - **Attribution ≠ dereference.** `attribution_mode` is credit only → should be `named |
   anonymous`. `dereferenced` is NOT an attribution mode; it's an always-on transform on the
-  publish path (`crates/senseid/src/model/dojo/attribution.rs::dereference()`, deterministic +
+  publish path (`crates/model/src/model/dojo/attribution.rs::dereference()`, deterministic +
   fail-closed). No `dereference=false` path exists.
 - Cross-boundary only: local data in your own private dōjō isn't self-stripped; the strip runs
   when data leaves to collective/client/upstream. See [[reference_universal_dereference_invariant]].

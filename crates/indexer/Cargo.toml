@@ -1,0 +1,55 @@
+[package]
+name = "sensei-indexer"
+version = "0.28.2"
+edition = "2024"
+description = "The sensei indexer: reads a checkout and returns its code graph as facts. Never touches the store."
+
+[features]
+# Test-only helpers (corpora, walks) the daemon's tests use too. A dependency is
+# built without `cfg(test)`, so `senseid` turns this on for its tests only.
+test-support = []
+
+[dependencies]
+sensei-model = { path = "../model" }
+async-trait = "0.1"
+dbd-core = { workspace = true }
+globset = "0.4"
+ignore = "0.4"
+oxc_allocator = "0.124"
+oxc_ast = "0.124"
+oxc_ast_visit = "0.124"
+oxc_parser = "0.124"
+oxc_span = "0.124"
+protobuf = "3.7"
+quick-xml = "0.41"
+regex = "1"
+reqwest = { workspace = true, features = ["blocking", "stream"] }
+scip = "0.10"
+semver = "1"
+sensei-bootstrap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde_yaml = "0.9"
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+toml = "0.8"
+tracing = { workspace = true }
+tree-sitter = "0.24"
+tree-sitter-c = "=0.23.4"
+tree-sitter-c-sharp = "=0.23.1"
+tree-sitter-java = "0.23"
+tree-sitter-kotlin-ng = "1.1"
+tree-sitter-php = "=0.23.11"
+tree-sitter-python = "0.23"
+tree-sitter-rust = "0.23"
+tree-sitter-sequel = "0.3"
+tree-sitter-swift = "=0.6.0"
+uuid = { workspace = true }
+walkdir = "2"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+sensei-model = { path = "../model", features = ["test-support"] }
+tempfile = { workspace = true }

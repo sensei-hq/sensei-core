@@ -1,6 +1,6 @@
 # 信 · Pipeline · Health signals
 
-**Owner file:** `crates/senseid/src/model/tool_signals.rs`
+**Owner file:** `crates/model/src/model/tool_signals.rs`
 **Called by:** `AggregateToolInsights` task (persistence) + `GET /api/observatory/tool-signals` (featured list)
 **Rebuild landed:** 2026-07-07 (this session)
 

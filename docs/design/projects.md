@@ -38,7 +38,7 @@ in a project; this says how the model, the graph, and the window mechanics work.
 - DDL: `database/ddl/table/sensei/nodes.ddl` + `edges.ddl`; kind enums
   `enum/sensei/node_kind.ddl`, `enum/sensei/edge_kind.ddl`,
   `enum/sensei/edge_confidence.ddl`.
-- Rust mirror: `crates/senseid/src/types.rs` — `NodeKind` (`Package`/`Module`/
+- Rust mirror: `crates/model/src/types.rs` — `NodeKind` (`Package`/`Module`/
   `Function`/`Method`/`Class`/`Struct`/`Interface`/`Enum`/`Const`/`Type`/
   `Component`/`Hook`/`File`/`Doc`/`Extension` — 16 kinds spanning code +
   documentation + marketplace-extension hierarchies) and `ParsedEdge`
@@ -46,14 +46,14 @@ in a project; this says how the model, the graph, and the window mechanics work.
 - `nodes.embedding vector(384)` (HNSW index) gives semantic search as one SQL
   query — no separate vector store (see [data layer](../architecture/data.md)).
   `edges.edge_confidence` is extracted/inferred/ambiguous.
-- Extraction: `crates/senseid/src/tasks/handlers/scan.rs` (the scan task) →
-  `crates/senseid/src/tasks/processors/code.rs` walks a repo and builds the
+- Extraction: `crates/engine/src/tasks/handlers/scan.rs` (the scan task) →
+  `crates/engine/src/tasks/processors/code.rs` walks a repo and builds the
   hierarchy; `crates/senseid/src/indexer/cross_repo.rs` links symbols across
   repo boundaries (imports/monorepo members).
-- Language-specific parsing: `crates/senseid/src/languages/*` (tree-sitter
+- Language-specific parsing: `crates/model/src/languages/*` (tree-sitter
   adapters); manifest/command discovery per-folder:
   `crates/senseid/src/adapters/manifest/*` (e.g. `pyproject.rs`).
-- Incremental keep-current: `crates/senseid/src/watcher/root_watcher.rs` +
+- Incremental keep-current: `crates/engine/src/watcher/root_watcher.rs` +
   `scan_state` content-hash/mtime fingerprints (see
   [data layer §metadata model](../architecture/data.md)).
 - Atlas (project's code + architecture graph UI) reads this via
@@ -102,7 +102,7 @@ in a project; this says how the model, the graph, and the window mechanics work.
 
 ## Bind to a dōjō (opt-in, future-facing on the write side)
 
-- `projects.dojo_id` is the bind pointer; `crates/senseid/src/dojo/
+- `projects.dojo_id` is the bind pointer; `crates/engine/src/dojo/
   attribution.rs` + `relay_project.rs` carry the org-attribution and
   relay-scoping logic once bound.
 - Shipped: local read/UI wiring for identity/stack/repos/links/guidelines.

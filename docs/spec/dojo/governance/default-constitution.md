@@ -26,7 +26,7 @@ output, not the source. The base bundle is therefore **seed data**, not a docume
    `dojo.seed_global_dojo`), via a new **idempotent `dojo.seed_default_governance()`**
    procedure (mirrors the `ON CONFLICT DO NOTHING` pattern; safe to run every deploy).
 2. **Distributed down** to every install over the **already-built** Dōjō path
-   (`pull_artifacts` → `collective/inbox` → `federation::run_pull_loop`), landing as
+   (`pull_artifacts` → `collective/inbox` → `tasks::federation_pull::run_pull_loop`), landing as
    global-scope `sensei.memories` carrying an `enforcement` level.
 3. **Resolved + served** via `resolve_global_rules` → the **`get_rules` MCP tool** — the
    assistant reads the constitution through MCP, in-context, on every session.

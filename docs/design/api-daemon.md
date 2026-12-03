@@ -40,7 +40,7 @@ runs it. See also [`../architecture/daemon.md`](../architecture/daemon.md) and
 ## SSE event stream
 
 - Single shape for every stream: `StateEvent { action, entity, data }`
-  (`src/api/events.rs`) — mirrors the app's `StateEvent<T>` client interface.
+  (`src/model/events.rs`) — mirrors the app's `StateEvent<T>` client interface.
   `action` ∈ Add/Update/Remove/Set; `entity` routes the payload to the right
   client-side state context.
 - Transport: `broadcast::Sender<StateEvent>` on `SharedState`, fanned out over
