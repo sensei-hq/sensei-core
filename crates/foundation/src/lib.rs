@@ -14,6 +14,7 @@ pub mod host;
 pub mod pg_container;
 pub mod process_util;
 pub mod schema;
+pub mod services;
 pub mod toggles;
 pub mod util;
 
