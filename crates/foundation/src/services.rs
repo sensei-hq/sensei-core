@@ -76,6 +76,11 @@ pub fn services_dir(sensei_dir: &Path) -> PathBuf {
     sensei_dir.join("services")
 }
 
+/// `base_url` joined with an endpoint or UI path.
+pub fn join_url(base_url: &str, path: &str) -> String {
+    format!("{}{path}", base_url.trim_end_matches('/'))
+}
+
 /// Read every `*.json` manifest in `dir`. A missing directory is an empty
 /// registry (no add-on installed); a directory that cannot be read is an error.
 pub fn load(dir: &Path) -> std::io::Result<ServiceRegistry> {
@@ -168,6 +173,22 @@ mod tests {
     #[test]
     fn the_services_dir_is_under_the_sensei_dir() {
         assert_eq!(services_dir(Path::new("/h/.sensei")), PathBuf::from("/h/.sensei/services"));
+    }
+
+    #[test]
+    fn a_url_joins_the_base_url_and_a_path() {
+        assert_eq!(
+            join_url("http://127.0.0.1:7799", "/mcp/tools"),
+            "http://127.0.0.1:7799/mcp/tools"
+        );
+        assert_eq!(
+            join_url("http://127.0.0.1:7799/", "/mcp/call"),
+            "http://127.0.0.1:7799/mcp/call"
+        );
+        assert_eq!(
+            join_url("http://127.0.0.1:7799/api", "/mcp/call"),
+            "http://127.0.0.1:7799/api/mcp/call"
+        );
     }
 
     #[test]
