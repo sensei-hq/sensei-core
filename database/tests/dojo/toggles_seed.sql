@@ -1,6 +1,6 @@
 -- `dojo.feature_toggles` — the v1 seed through the real path (#549).
 --
--- WHAT BREAKS THIS TEST: the seed drifting from releases/v1.toggles.json
+-- WHAT BREAKS THIS TEST: the seed drifting from crates/bootstrap/toggles/v1.toggles.json
 -- (a module renamed, dropped, added, or flipped); the import proc touching
 -- rows the seed did not plant (a live flip must survive a re-import).
 --
@@ -24,7 +24,7 @@ declare
   got_off text[];
 begin
   -- Sixteen modules, the v1 states: everything on except the four held
-  -- for later releases (spec §Module map; mirrors releases/v1.toggles.json).
+  -- for later releases (spec §Module map; mirrors crates/bootstrap/toggles/v1.toggles.json).
   select array_agg(module order by module) into got_on
     from dojo.feature_toggles where state = 'on';
   select array_agg(module order by module) into got_off
