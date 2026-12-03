@@ -10,12 +10,11 @@ impl PgStore {
     /// never the janitor's to touch (#543).
     pub async fn janitor_git_roots(&self) -> Result<Vec<String>, String> {
         sqlx_core::query_scalar::query_scalar(
-            "select f.abs_path from sensei.folders f
-               join sensei.repositories r on r.id = f.repository_id
-              where f.kind = 'git'
-                and r.repo_key in (select repo_key from relay.tasks
+            "select c.abs_path from published.checkouts c
+              where c.kind = 'git'
+                and c.repo_key in (select repo_key from relay.tasks
                                    union select repo_key from relay_archive.tasks)
-              order by f.abs_path",
+              order by c.abs_path",
         )
         .fetch_all(self.pool())
         .await
