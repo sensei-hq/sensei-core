@@ -283,27 +283,22 @@ mod tests {
         let pg = PgStore::test_store().await;
         let queue = TaskQueue::with_max_repos(16);
 
-        use dojo_protocol::relay::RelayRunStatus;
+        use dojo_protocol::runs::RunStatus;
         use sensei_model::runs::NewRun;
         // Drain any pre-existing due pauses left by other tests so our resume_due
         // sees a clean slate and provably resumes only the run we create.
         pg.resume_due_runs().await.unwrap();
 
         let due = pg.create_run(&NewRun::default()).await.unwrap();
-        pg.update_run_status(
-            &due,
-            RelayRunStatus::Paused,
-            Some("2000-01-01T00:00:00Z"),
-            Some("cap"),
-        )
-        .await
-        .unwrap();
+        pg.update_run_status(&due, RunStatus::Paused, Some("2000-01-01T00:00:00Z"), Some("cap"))
+            .await
+            .unwrap();
 
         resume_due(&queue, &pg).await;
 
         // Our run is now running with its pause cleared…
         let run = pg.get_run(&due).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Running);
+        assert_eq!(run.status, RunStatus::Running);
         assert!(run.paused_until.is_none());
         // …a Resumed event was logged for it (resume_due appends per resumed id)…
         let events = pg.list_run_events(&due, 10).await.unwrap();

@@ -116,13 +116,12 @@ impl PgStore {
         let mut tx = self.pool().begin().await.map_err(db_err)?;
         let tickets: Vec<(Uuid, String, Option<String>, Option<String>, Uuid)> =
             sqlx_core::query_as::query_as(
-                "select tt.id, tt.key, tt.summary, tt.issue_type, t.workspace_id
-                   from sensei.tracker_tasks tt
-                   join sensei.trackers t on t.id = tt.tracker_id
-                  where t.kind::text = $1 and tt.removed_at is null
+                "select tt.id, tt.key, tt.summary, tt.issue_type, tt.workspace_id
+                   from published.tracker_tickets tt
+                  where tt.tracker_kind = $1 and tt.removed_at is null
                     and (tt.key = $2 or exists (
-                          select 1 from sensei.tracker_task_keys k
-                           where k.task_id = tt.id and k.key = $2))",
+                          select 1 from published.tracker_ticket_keys k
+                           where k.ticket_id = tt.id and k.key = $2))",
             )
             .bind(provider.as_str())
             .bind(key)
@@ -152,7 +151,7 @@ impl PgStore {
                 where i.user_id = $1 and i.ticket_provider = $2
                   and i.state in ('triage', 'backlog', 'planned')
                   and (i.ticket_key = $3 or i.ticket_key in (
-                        select k.key from sensei.tracker_task_keys k where k.task_id = $4)))",
+                        select k.key from published.tracker_ticket_keys k where k.ticket_id = $4)))",
         )
         .bind(user_id)
         .bind(provider.as_str())

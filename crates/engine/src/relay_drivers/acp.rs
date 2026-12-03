@@ -39,20 +39,21 @@
 
 use super::trait_def::{DriveCapability, DriveStep, RunDriver};
 use agent_client_protocol::schema::v1::{PlanEntryStatus, SessionUpdate};
-use dojo_protocol::relay::{RelaySegment, SegmentState};
+use dojo_protocol::relay::RelaySegment;
+use dojo_protocol::runs::StepState;
 use sensei_model::agent_spawn::{AgentOutput, AgentSpawnError};
 
-/// Map an ACP [`PlanEntryStatus`] to a relay [`SegmentState`]. Mirrors the
+/// Map an ACP [`PlanEntryStatus`] to a relay [`StepState`]. Mirrors the
 /// TodoWrite projection's `todo_state` exactly (pending → Pending, in-progress →
 /// Active, completed → Done) so an ACP-observed run and a Claude-observed run
 /// render identically on the phone. `#[non_exhaustive]` on the SDK enum forces a
 /// wildcard arm → any future status defaults to `Pending` (safe, never leaks).
-fn plan_entry_state(status: &PlanEntryStatus) -> SegmentState {
+fn plan_entry_state(status: &PlanEntryStatus) -> StepState {
     match status {
-        PlanEntryStatus::Completed => SegmentState::Done,
-        PlanEntryStatus::InProgress => SegmentState::Active,
+        PlanEntryStatus::Completed => StepState::Done,
+        PlanEntryStatus::InProgress => StepState::Active,
         // Pending + any future non_exhaustive variant → Pending.
-        _ => SegmentState::Pending,
+        _ => StepState::Pending,
     }
 }
 
@@ -166,15 +167,15 @@ mod tests {
 
         assert_eq!(segs[0].seq, 0);
         assert_eq!(segs[0].title, "add publish_gate");
-        assert_eq!(segs[0].state, SegmentState::Done);
+        assert_eq!(segs[0].state, StepState::Done);
 
         assert_eq!(segs[1].seq, 1);
         assert_eq!(segs[1].title, "poll_inbox");
-        assert_eq!(segs[1].state, SegmentState::Active);
+        assert_eq!(segs[1].state, StepState::Active);
 
         assert_eq!(segs[2].seq, 2);
         assert_eq!(segs[2].title, "wire /v1/relay");
-        assert_eq!(segs[2].state, SegmentState::Pending);
+        assert_eq!(segs[2].state, StepState::Pending);
 
         // Same invariants as todos_to_segments: no gate, no server ids, no nesting.
         assert!(segs.iter().all(|s| !s.is_gate && s.id.is_none() && s.parent_id.is_none()));
@@ -188,9 +189,9 @@ mod tests {
 
     #[test]
     fn plan_entry_state_covers_all_statuses() {
-        assert_eq!(plan_entry_state(&PlanEntryStatus::Pending), SegmentState::Pending);
-        assert_eq!(plan_entry_state(&PlanEntryStatus::InProgress), SegmentState::Active);
-        assert_eq!(plan_entry_state(&PlanEntryStatus::Completed), SegmentState::Done);
+        assert_eq!(plan_entry_state(&PlanEntryStatus::Pending), StepState::Pending);
+        assert_eq!(plan_entry_state(&PlanEntryStatus::InProgress), StepState::Active);
+        assert_eq!(plan_entry_state(&PlanEntryStatus::Completed), StepState::Done);
     }
 
     // ---- ZERO-KNOWLEDGE: no code / diffs / tool args ever leak into a segment ----
@@ -303,6 +304,6 @@ mod tests {
         let segs = d.observe_update(&SessionUpdate::Plan(plan)).expect("acp driver observes");
         assert_eq!(segs.len(), 1);
         assert_eq!(segs[0].title, "do a thing");
-        assert_eq!(segs[0].state, SegmentState::Active);
+        assert_eq!(segs[0].state, StepState::Active);
     }
 }

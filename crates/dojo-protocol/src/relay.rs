@@ -13,108 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Cloud-side status of a run, mirrored from the daemon-local `activity.runs`.
-/// Matches `dojo.relay_run_status` (and the daemon-local `sensei.run_status`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RelayRunStatus {
-    /// Advancing.
-    Running,
-    /// Intentional pause (rate/weekly limit) — carries a resume time.
-    Paused,
-    /// No progress within the expected window — auto-diagnosed.
-    Stalled,
-    /// Unexpected death (distinct from `Failed`).
-    Crashed,
-    /// Waiting on a hard-block gate.
-    Blocked,
-    /// Terminal success.
-    Done,
-    /// Terminal failure verdict.
-    Failed,
-}
-
-impl RelayRunStatus {
-    /// Every variant, in DDL declaration order.
-    pub const ALL: [RelayRunStatus; 7] = [
-        RelayRunStatus::Running,
-        RelayRunStatus::Paused,
-        RelayRunStatus::Stalled,
-        RelayRunStatus::Crashed,
-        RelayRunStatus::Blocked,
-        RelayRunStatus::Done,
-        RelayRunStatus::Failed,
-    ];
-
-    /// The `dojo.relay_run_status` enum string. MUST match `relay_run_status.ddl`.
-    pub fn as_db_str(&self) -> &'static str {
-        match self {
-            RelayRunStatus::Running => "running",
-            RelayRunStatus::Paused => "paused",
-            RelayRunStatus::Stalled => "stalled",
-            RelayRunStatus::Crashed => "crashed",
-            RelayRunStatus::Blocked => "blocked",
-            RelayRunStatus::Done => "done",
-            RelayRunStatus::Failed => "failed",
-        }
-    }
-
-    pub fn from_db_str(s: &str) -> Option<Self> {
-        RelayRunStatus::ALL.into_iter().find(|v| v.as_db_str() == s)
-    }
-
-    /// Terminal states carry no further progress.
-    pub fn is_terminal(&self) -> bool {
-        matches!(self, RelayRunStatus::Done | RelayRunStatus::Failed)
-    }
-
-    /// States that need the human (drives the "needs you" band).
-    pub fn needs_attention(&self) -> bool {
-        matches!(self, RelayRunStatus::Blocked | RelayRunStatus::Stalled | RelayRunStatus::Crashed)
-    }
-}
-
-/// State of a segment (a Phase or, nested, a Step). Matches `dojo.segment_state`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SegmentState {
-    Pending,
-    Active,
-    Done,
-    Skipped,
-    Failed,
-    Blocked,
-    NeedsReview,
-}
-
-impl SegmentState {
-    pub const ALL: [SegmentState; 7] = [
-        SegmentState::Pending,
-        SegmentState::Active,
-        SegmentState::Done,
-        SegmentState::Skipped,
-        SegmentState::Failed,
-        SegmentState::Blocked,
-        SegmentState::NeedsReview,
-    ];
-
-    /// MUST match `segment_state.ddl`.
-    pub fn as_db_str(&self) -> &'static str {
-        match self {
-            SegmentState::Pending => "pending",
-            SegmentState::Active => "active",
-            SegmentState::Done => "done",
-            SegmentState::Skipped => "skipped",
-            SegmentState::Failed => "failed",
-            SegmentState::Blocked => "blocked",
-            SegmentState::NeedsReview => "needs_review",
-        }
-    }
-
-    pub fn from_db_str(s: &str) -> Option<Self> {
-        SegmentState::ALL.into_iter().find(|v| v.as_db_str() == s)
-    }
-}
+use crate::runs::{RunStatus, StepState};
 
 /// How a gate interrupts the run. Matches `dojo.gate_severity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,7 +148,7 @@ impl RelayInboxStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RelaySessionUpdate {
     pub run_id: String,
-    pub status: RelayRunStatus,
+    pub status: RunStatus,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
@@ -367,7 +266,7 @@ pub struct RelaySegment {
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
-    pub state: SegmentState,
+    pub state: StepState,
     #[serde(default)]
     pub is_gate: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -490,30 +389,6 @@ mod tests {
     // ---- enum <-> DB string mapping (MUST match the dojo.* relay enum DDL) ----
 
     #[test]
-    fn relay_run_status_db_strings_match_ddl() {
-        let expected = ["running", "paused", "stalled", "crashed", "blocked", "done", "failed"];
-        let got: Vec<&str> = RelayRunStatus::ALL.iter().map(|v| v.as_db_str()).collect();
-        assert_eq!(got, expected);
-        for v in RelayRunStatus::ALL {
-            assert_eq!(RelayRunStatus::from_db_str(v.as_db_str()), Some(v));
-            assert_eq!(serde_json::to_string(&v).unwrap(), format!("\"{}\"", v.as_db_str()));
-        }
-        assert_eq!(RelayRunStatus::from_db_str("nope"), None);
-    }
-
-    #[test]
-    fn segment_state_db_strings_match_ddl() {
-        let expected =
-            ["pending", "active", "done", "skipped", "failed", "blocked", "needs_review"];
-        let got: Vec<&str> = SegmentState::ALL.iter().map(|v| v.as_db_str()).collect();
-        assert_eq!(got, expected);
-        for v in SegmentState::ALL {
-            assert_eq!(SegmentState::from_db_str(v.as_db_str()), Some(v));
-            assert_eq!(serde_json::to_string(&v).unwrap(), format!("\"{}\"", v.as_db_str()));
-        }
-    }
-
-    #[test]
     fn gate_severity_db_strings_match_ddl() {
         let expected = ["blocking", "advisory"];
         let got: Vec<&str> = GateSeverity::ALL.iter().map(|v| v.as_db_str()).collect();
@@ -558,24 +433,10 @@ mod tests {
     }
 
     #[test]
-    fn run_status_helpers() {
-        assert!(RelayRunStatus::Done.is_terminal());
-        assert!(RelayRunStatus::Failed.is_terminal());
-        assert!(!RelayRunStatus::Running.is_terminal());
-        assert!(RelayRunStatus::Blocked.needs_attention());
-        assert!(RelayRunStatus::Stalled.needs_attention());
-        assert!(RelayRunStatus::Crashed.needs_attention());
-        assert!(!RelayRunStatus::Running.needs_attention());
-        assert!(!RelayRunStatus::Paused.needs_attention());
-    }
-
-    // ---- wire struct round-trips ----
-
-    #[test]
     fn session_update_round_trips_and_omits_none() {
         let u = RelaySessionUpdate {
             run_id: "11111111-1111-1111-1111-111111111111".into(),
-            status: RelayRunStatus::Paused,
+            status: RunStatus::Paused,
             title: "Relay engine".into(),
             goal: None,
             assistant: Some("general-purpose".into()),
@@ -626,7 +487,7 @@ mod tests {
             title: "Auth".into(),
             summary: Some("wire the join flow".into()),
             detail: None,
-            state: SegmentState::Active,
+            state: StepState::Active,
             is_gate: true,
             gate_severity: Some(GateSeverity::Blocking),
             response_verdict: None,
@@ -655,7 +516,7 @@ mod tests {
             title: "Add register_plan handler".into(),
             summary: None,
             detail: None,
-            state: SegmentState::Pending,
+            state: StepState::Pending,
             is_gate: false,
             gate_severity: None,
             response_verdict: None,
@@ -790,7 +651,7 @@ mod tests {
                 title: "Auth".into(),
                 summary: Some("wire join flow".into()),
                 detail: None,
-                state: SegmentState::Active,
+                state: StepState::Active,
                 is_gate: false,
                 gate_severity: None,
                 response_verdict: None,

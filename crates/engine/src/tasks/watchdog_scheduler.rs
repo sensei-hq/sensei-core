@@ -34,7 +34,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use dojo_protocol::relay::RelayRunStatus;
+use dojo_protocol::runs::RunStatus;
 
 use crate::run_watchdog::{WatchdogAction, WatchdogConfig, assess_run};
 use crate::tasks::advance_run_scheduler::enqueue_advance;
@@ -70,7 +70,7 @@ async fn apply_action(
             pg.append_run_event(run_id, &sensei_store::pg_store::RunEventRow { kind: RunEventKind::Stalled, phase: None, feature: None, detail: &serde_json::json!({ "note": "no progress in a while — nudge to continue" }) })
             .await
             .map_err(|e| format!("append_run_event(Stalled) failed: {e}"))?;
-            pg.update_run_status(run_id, RelayRunStatus::Stalled, None, None)
+            pg.update_run_status(run_id, RunStatus::Stalled, None, None)
                 .await
                 .map_err(|e| format!("update_run_status(Stalled) failed: {e}"))
         }
@@ -103,7 +103,7 @@ async fn apply_action(
             pg.append_run_event(run_id, &sensei_store::pg_store::RunEventRow { kind: RunEventKind::Crashed, phase: None, feature: None, detail: &serde_json::json!({ "note": "exhausted bounded recovery", "attempts": recovery_attempts }) })
             .await
             .map_err(|e| format!("append_run_event(Crashed) failed: {e}"))?;
-            pg.update_run_status(run_id, RelayRunStatus::Crashed, None, None)
+            pg.update_run_status(run_id, RunStatus::Crashed, None, None)
                 .await
                 .map_err(|e| format!("update_run_status(Crashed) failed: {e}"))
         }
@@ -124,7 +124,7 @@ async fn tick(queue: &TaskQueue, pg: &PgStore, now: DateTime<Utc>, cfg: &Watchdo
     };
 
     for (id, status_str, heartbeat, started_at, attempts) in rows {
-        let Some(status) = RelayRunStatus::from_db_str(&status_str) else {
+        let Some(status) = RunStatus::from_db_str(&status_str) else {
             tracing::warn!(run_id = %id, status = %status_str, "watchdog_scheduler: unknown run_status; skipping");
             continue;
         };
@@ -200,7 +200,7 @@ mod tests {
     async fn force_liveness(
         pg: &PgStore,
         id: &uuid::Uuid,
-        status: RelayRunStatus,
+        status: RunStatus,
         heartbeat_age_secs: i64,
         attempts: i32,
     ) {
@@ -257,12 +257,12 @@ mod tests {
 
         let id = pg.create_run(&NewRun::default()).await.unwrap(); // running
         // 1 hour stale > 20-min default window.
-        force_liveness(&pg, &id, RelayRunStatus::Running, 3600, 0).await;
+        force_liveness(&pg, &id, RunStatus::Running, 3600, 0).await;
 
         tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Stalled, "stale running run → stalled");
+        assert_eq!(run.status, RunStatus::Stalled, "stale running run → stalled");
         let kinds: Vec<RunEventKind> =
             pg.list_run_events(&id, 10).await.unwrap().into_iter().map(|e| e.kind).collect();
         assert!(
@@ -283,7 +283,7 @@ mod tests {
         // event → must stay running. Guards the last_progress_at RFC-3339 format:
         // a `::text` timestamp fails to parse and silently falls back to
         // started_at, which would false-stall a live, progressing run.
-        force_liveness(&pg, &id, RelayRunStatus::Running, 3600, 0).await; // started 1h ago
+        force_liveness(&pg, &id, RunStatus::Running, 3600, 0).await; // started 1h ago
         pg.append_run_event(
             &id,
             &sensei_store::pg_store::RunEventRow {
@@ -301,7 +301,7 @@ mod tests {
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(
             run.status,
-            RelayRunStatus::Running,
+            RunStatus::Running,
             "fresh progress keeps a run running despite an old start"
         );
 
@@ -322,7 +322,7 @@ mod tests {
         let queue = TaskQueue::with_max_repos(16);
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
-        force_liveness(&pg, &id, RelayRunStatus::Running, 3600, 0).await; // started 1h ago
+        force_liveness(&pg, &id, RunStatus::Running, 3600, 0).await; // started 1h ago
         let hb = classify_hard_block("Bash", &serde_json::json!({ "command": "make deploy" }))
             .expect("make deploy is a hard-block");
         for outcome in [
@@ -357,7 +357,7 @@ mod tests {
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(
             run.status,
-            RelayRunStatus::Stalled,
+            RunStatus::Stalled,
             "a run looping on gated calls with no real progress must stall"
         );
 
@@ -371,12 +371,12 @@ mod tests {
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         // Stalled, 1h stale, attempts = 0 (under the max of 3) → Recover{1}.
-        force_liveness(&pg, &id, RelayRunStatus::Stalled, 3600, 0).await;
+        force_liveness(&pg, &id, RunStatus::Stalled, 3600, 0).await;
 
         tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Running, "recovered run is running again");
+        assert_eq!(run.status, RunStatus::Running, "recovered run is running again");
         assert_eq!(recovery_attempts(&pg, &id).await, 1, "attempt counter incremented");
         // Heartbeat refreshed so it isn't instantly re-stalled next tick.
         assert!(run.heartbeat_at.is_some(), "recover refreshes the heartbeat");
@@ -409,12 +409,12 @@ mod tests {
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         // Stalled, 1h stale, attempts = 3 (== max) → Crash.
-        force_liveness(&pg, &id, RelayRunStatus::Stalled, 3600, 3).await;
+        force_liveness(&pg, &id, RunStatus::Stalled, 3600, 3).await;
 
         tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Crashed, "exhausted recovery → crashed");
+        assert_eq!(run.status, RunStatus::Crashed, "exhausted recovery → crashed");
         let kinds: Vec<RunEventKind> =
             pg.list_run_events(&id, 10).await.unwrap().into_iter().map(|e| e.kind).collect();
         assert!(
@@ -432,12 +432,12 @@ mod tests {
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         // Fresh heartbeat (5s old) → Healthy, no change.
-        force_liveness(&pg, &id, RelayRunStatus::Running, 5, 0).await;
+        force_liveness(&pg, &id, RunStatus::Running, 5, 0).await;
 
         tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RelayRunStatus::Running, "a fresh run is left running");
+        assert_eq!(run.status, RunStatus::Running, "a fresh run is left running");
         assert!(
             pg.list_run_events(&id, 10).await.unwrap().is_empty(),
             "a healthy run produces no watchdog event"

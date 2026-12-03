@@ -361,7 +361,7 @@ impl PgStore {
         .map_err(db_err)?;
         let workspaces: Vec<(Uuid, String)> = sqlx_core::query_as::query_as(
             "select distinct w.id, w.name from relay.crews c
-             join sensei.workspaces w on w.id = c.workspace_id
+             join published.workspaces w on w.id = c.workspace_id
              where c.user_id = $1 and c.workspace_id is not null order by w.name",
         )
         .bind(user_id)

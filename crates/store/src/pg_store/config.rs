@@ -170,7 +170,7 @@ impl PgStore {
     //
     // Durable state of an autonomous multi-phase run + its append-only cadence
     // log. `status` is `sensei.run_status` (bound via
-    // `RelayRunStatus::as_db_str` cast `$N::sensei.run_status`, mirroring the
+    // `RunStatus::as_db_str` cast `$N::sensei.run_status`, mirroring the
     // `$N::sensei.assistant_family` cast on `insert_assistant_event`). `kind` is
     // `sensei.run_event_kind`, bound the same way. Timestamps come back as
     // RFC-3339 `::text` (like `DojoMembership.last_heartbeat_at`). See

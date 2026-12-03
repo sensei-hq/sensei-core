@@ -1,12 +1,13 @@
-# CHECKPOINT — lane/lib-mint, landing
+# CHECKPOINT — lane/lib-mint on develop @ 71ec7b6bc
 
-Slice 2 (#588): member-of-imported-type rung lands lib· edges;
-floor builds the production world; parser ratchet 47% (measured
-49.16%). Soundness join: 0 fp diffs attributable to the rung.
-Suites + clippy + fmt + fabrication + check-split green.
+Slice 2 (#588): member-of-imported-type rung; floor world;
+ratchet 47% (measured 49.16%). Merged origin/develop (relay
+published-views work, DDL touched; only CHECKPOINT conflicted).
+Re-verifying on the merge (stamp + suites + floor).
 
-Remain: merge to develop → push → remove lane worktree.
-Next command: merge lane to develop, push, remove the lane.
-Open: ts-driver floor cells (follow-up decision, not this slice).
+Remain: suites + floor green → merge to develop → push →
+remove lane worktree.
+Next command: make test-template, suites, floor, then land.
+Open: ts-driver floor cells (follow-up decision).
 
 Known-broken: none on the lane. test-db env-blocked (Docker).

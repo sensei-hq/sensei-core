@@ -13,7 +13,8 @@
 //! one-liners, so no summarization is applied here; the gemma4 rollup is for the
 //! richer tool-activity→phase projection (a later enrichment), not per-todo.
 
-use dojo_protocol::relay::{RelayRunStatus, RelaySegment, RelaySessionUpdate, SegmentState};
+use dojo_protocol::relay::{RelaySegment, RelaySessionUpdate};
+use dojo_protocol::runs::{RunStatus, StepState};
 use serde::Deserialize;
 
 /// One `TodoWrite` entry (Claude Code): `content` + `status`
@@ -40,12 +41,12 @@ pub fn parse_todos(payload: &serde_json::Value) -> Vec<Todo> {
         .unwrap_or_default()
 }
 
-/// Map a todo status string to a [`SegmentState`]. Unknown → `Pending`.
-fn todo_state(status: &str) -> SegmentState {
+/// Map a todo status string to a [`StepState`]. Unknown → `Pending`.
+fn todo_state(status: &str) -> StepState {
     match status {
-        "completed" => SegmentState::Done,
-        "in_progress" => SegmentState::Active,
-        _ => SegmentState::Pending,
+        "completed" => StepState::Done,
+        "in_progress" => StepState::Active,
+        _ => StepState::Pending,
     }
 }
 
@@ -98,9 +99,9 @@ pub fn title_from_cwd(cwd: Option<&str>) -> String {
 /// `None` — the todo outline carries no phase/goal/timing.
 pub fn session_update(run_id: &str, title: &str, segments: &[RelaySegment]) -> RelaySessionUpdate {
     let progress_total = segments.len() as i32;
-    let progress_done = segments.iter().filter(|s| s.state == SegmentState::Done).count() as i32;
+    let progress_done = segments.iter().filter(|s| s.state == StepState::Done).count() as i32;
     let current_feature =
-        segments.iter().find(|s| s.state == SegmentState::Active).map(|s| s.title.clone());
+        segments.iter().find(|s| s.state == StepState::Active).map(|s| s.title.clone());
     // Primary agent from the outline itself (same first-agent semantics as
     // the plan-graph stamp): segments carry per-task agent/model.
     let assistant = segments
@@ -112,7 +113,7 @@ pub fn session_update(run_id: &str, title: &str, segments: &[RelaySegment]) -> R
         .next();
     RelaySessionUpdate {
         run_id: run_id.to_string(),
-        status: RelayRunStatus::Running,
+        status: RunStatus::Running,
         title: title.to_string(),
         goal: None,
         assistant,
@@ -174,10 +175,10 @@ mod tests {
         assert_eq!(segs.len(), 4);
         assert_eq!(segs[0].seq, 0);
         assert_eq!(segs[0].title, "done thing");
-        assert_eq!(segs[0].state, SegmentState::Done);
-        assert_eq!(segs[1].state, SegmentState::Active);
-        assert_eq!(segs[2].state, SegmentState::Pending);
-        assert_eq!(segs[3].state, SegmentState::Pending); // unknown → pending
+        assert_eq!(segs[0].state, StepState::Done);
+        assert_eq!(segs[1].state, StepState::Active);
+        assert_eq!(segs[2].state, StepState::Pending);
+        assert_eq!(segs[3].state, StepState::Pending); // unknown → pending
         assert!(segs.iter().all(|s| !s.is_gate && s.id.is_none() && s.parent_id.is_none()));
     }
 
@@ -216,7 +217,7 @@ mod tests {
         let u = session_update("sess-1", "sensei", &segs);
         assert_eq!(u.run_id, "sess-1");
         assert_eq!(u.title, "sensei");
-        assert_eq!(u.status, RelayRunStatus::Running);
+        assert_eq!(u.status, RunStatus::Running);
         assert_eq!(u.progress_total, 4);
         assert_eq!(u.progress_done, 2);
         assert_eq!(u.current_feature.as_deref(), Some("doing it"));

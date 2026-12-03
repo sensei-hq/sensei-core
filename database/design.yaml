@@ -19,6 +19,9 @@ schemas:
   - inference
   - gateway
   - export
+  # The host's read contract for add-ons (relay spec E4): views an add-on reads instead
+  # of a host table. Default scope only; pinned by published_views_tests.
+  - published
 # Governance + artifact federation (Dōjō): the `dojo` schema lives in this one DDL
 # tree but is selectively applied. `sensei-dojo` deploys the `dojo` scope — BOTH the
 # governance-federation tables (shared_rules/members/api_keys/audit_log, formerly the
@@ -235,6 +238,9 @@ apply:
     # After, not before: it calls the functions the scan calls (adopt_stack_pack).
     # No-op afterwards.
     - apply/after/sensei_stack_packs_converted.sql
+    # relay-runs-autonomy split into runs-planning (host) and relay (add-on): carries
+    # a live flip to both before the import plants them. No-op afterwards.
+    - apply/after/dojo_toggle_module_split.sql
 
 import:
   staging:

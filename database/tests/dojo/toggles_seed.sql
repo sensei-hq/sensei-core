@@ -23,7 +23,7 @@ declare
   got_on text[];
   got_off text[];
 begin
-  -- Sixteen modules, the v1 states: everything on except the four held
+  -- Seventeen modules, the v1 states: everything on except the four held
   -- for later releases (spec §Module map; mirrors crates/foundation/toggles/v1.toggles.json).
   select array_agg(module order by module) into got_on
     from dojo.feature_toggles where state = 'on';
@@ -32,7 +32,7 @@ begin
   if got_on is distinct from
       array['code-intelligence', 'diagrams-codemap', 'dojo-collab',
             'governance-scopes', 'health-ops', 'inference-gateway',
-            'learnings-knowledge', 'observatory-home', 'relay-runs-autonomy',
+            'learnings-knowledge', 'observatory-home', 'relay', 'runs-planning',
             'sessions-analysis', 'setup-assistants', 'workflow-commands'] then
     raise exception 'v1 seed on-modules wrong, saw %.', got_on;
   end if;
@@ -55,8 +55,8 @@ begin
     raise exception 'a re-import must not overwrite a live flip.';
   end if;
   select count(*) into n from dojo.feature_toggles;
-  if n <> 16 then
-    raise exception 'a seed re-run should keep 16 rows, saw %.', n;
+  if n <> 17 then
+    raise exception 'a seed re-run should keep 17 rows, saw %.', n;
   end if;
 end $$;
 

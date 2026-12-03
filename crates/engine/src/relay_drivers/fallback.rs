@@ -16,7 +16,7 @@
 //! - **Done + heavily tested:** the PURE [`coarse_status`] freshness collapse
 //!   (recent→Running / stale→Idle / none→Idle / terminal→Done) and its
 //!   [`coarse_to_run_status`] mapping onto the shared
-//!   [`dojo_protocol::relay::RelayRunStatus`], plus the [`FallbackDriver`] behind
+//!   [`dojo_protocol::runs::RunStatus`], plus the [`FallbackDriver`] behind
 //!   the P5.1 [`RunDriver`] seam with `capability() == DriveCapability::Fallback`.
 //!   The elapsed-time math is **reused** from
 //!   [`crate::assistants::business_elapsed_hours`] (the same helper
@@ -32,7 +32,7 @@
 
 use super::trait_def::{DriveCapability, DriveStep, RunDriver};
 use crate::assistants::business_elapsed_hours;
-use dojo_protocol::relay::RelayRunStatus;
+use dojo_protocol::runs::RunStatus;
 use sensei_model::agent_spawn::{AgentOutput, AgentSpawnError};
 use std::time::Duration;
 
@@ -96,22 +96,22 @@ pub fn coarse_status(
 
 /// Map a [`CoarseStatus`] onto the shared relay run status so the coarse feed
 /// surfaces in the relay view consistently with every other backend (DRY — one
-/// status vocabulary, [`RelayRunStatus`], for all backends).
+/// status vocabulary, [`RunStatus`], for all backends).
 ///
-/// - `Running` → [`RelayRunStatus::Running`] (advancing).
-/// - `Done`    → [`RelayRunStatus::Done`] (terminal success).
-/// - `Idle`    → [`RelayRunStatus::Stalled`] — the **honest** mapping. There is
+/// - `Running` → [`RunStatus::Running`] (advancing).
+/// - `Done`    → [`RunStatus::Done`] (terminal success).
+/// - `Idle`    → [`RunStatus::Stalled`] — the **honest** mapping. There is
 ///   no `Idle` variant, and `Paused` is reserved for an *intentional* pause that
 ///   carries a resume time (rate/weekly limit) — a silently-quiet fallback is
 ///   NOT that. `Stalled` is defined as "no progress within the expected window —
 ///   auto-diagnosed", which is exactly a coarse idle, and it drives the phone's
-///   "needs you" band ([`RelayRunStatus::needs_attention`]) — the correct nudge
+///   "needs you" band ([`RunStatus::needs_attention`]) — the correct nudge
 ///   for a fallback whose gating is time/checkpoint-based rather than a live gate.
-pub fn coarse_to_run_status(status: CoarseStatus) -> RelayRunStatus {
+pub fn coarse_to_run_status(status: CoarseStatus) -> RunStatus {
     match status {
-        CoarseStatus::Running => RelayRunStatus::Running,
-        CoarseStatus::Idle => RelayRunStatus::Stalled,
-        CoarseStatus::Done => RelayRunStatus::Done,
+        CoarseStatus::Running => RunStatus::Running,
+        CoarseStatus::Idle => RunStatus::Stalled,
+        CoarseStatus::Done => RunStatus::Done,
     }
 }
 
@@ -149,7 +149,7 @@ impl FallbackDriver {
     /// sensei-MCP activity. Pure-ish: the DB read of `last_activity_ms` +
     /// `terminal` is the thin impure part and is **injected** here so the mapping
     /// is unit-tested without a DB. Returns both the [`CoarseStatus`] and its
-    /// [`RelayRunStatus`] projection (the shape the relay view consumes).
+    /// [`RunStatus`] projection (the shape the relay view consumes).
     //
     // FOLLOW-UP (P5.3 wiring): a thin async method that reads the run's newest
     // MCP `assistant_event` ts + terminal flag from `PgStore` and calls this —
@@ -160,7 +160,7 @@ impl FallbackDriver {
         last_activity_ms: Option<i64>,
         now_ms: i64,
         terminal: bool,
-    ) -> (CoarseStatus, RelayRunStatus) {
+    ) -> (CoarseStatus, RunStatus) {
         let coarse = coarse_status(last_activity_ms, now_ms, self.idle_after, terminal);
         (coarse, coarse_to_run_status(coarse))
     }
@@ -288,15 +288,15 @@ mod tests {
         assert_eq!(coarse_status(Some(now() - 1), now(), zero, false), CoarseStatus::Idle);
     }
 
-    // ---- the CoarseStatus → RelayRunStatus mapping (the honesty call) ----
+    // ---- the CoarseStatus → RunStatus mapping (the honesty call) ----
 
     #[test]
     fn coarse_maps_to_honest_relay_status() {
-        assert_eq!(coarse_to_run_status(CoarseStatus::Running), RelayRunStatus::Running);
+        assert_eq!(coarse_to_run_status(CoarseStatus::Running), RunStatus::Running);
         // Idle → Stalled is the honest mapping (no Idle variant; Paused is for an
         // intentional resume-timed pause, not a silent quiet).
-        assert_eq!(coarse_to_run_status(CoarseStatus::Idle), RelayRunStatus::Stalled);
-        assert_eq!(coarse_to_run_status(CoarseStatus::Done), RelayRunStatus::Done);
+        assert_eq!(coarse_to_run_status(CoarseStatus::Idle), RunStatus::Stalled);
+        assert_eq!(coarse_to_run_status(CoarseStatus::Done), RunStatus::Done);
     }
 
     #[test]
@@ -360,15 +360,15 @@ mod tests {
 
         let (c, r) = d.coarse_observe(Some(now() - 60_000), now(), false);
         assert_eq!(c, CoarseStatus::Running);
-        assert_eq!(r, RelayRunStatus::Running);
+        assert_eq!(r, RunStatus::Running);
 
         let (c, r) = d.coarse_observe(Some(now() - 600_000), now(), false);
         assert_eq!(c, CoarseStatus::Idle);
-        assert_eq!(r, RelayRunStatus::Stalled);
+        assert_eq!(r, RunStatus::Stalled);
 
         let (c, r) = d.coarse_observe(None, now(), true);
         assert_eq!(c, CoarseStatus::Done);
-        assert_eq!(r, RelayRunStatus::Done);
+        assert_eq!(r, RunStatus::Done);
     }
 
     #[test]
