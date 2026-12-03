@@ -9,6 +9,10 @@ out), per language, against the ceilings in relay-ratchet.toml. A count above it
 ceiling fails: a host started naming relay again. A count below fails too, until
 the ceiling is lowered to it, so the ratchet keeps what a slice won.
 
+Second, the add-on's own store reads the host only through published views (spec
+E4): its SQL names its own schemas (relay, relay_archive) and `published`, never a
+host table. That count must be 0.
+
     scripts/split/relay_ratchet.py            # check
     scripts/split/relay_ratchet.py --files    # also list each counted file
 """
@@ -49,6 +53,9 @@ LANGUAGES = {
     "db": (".ddl", ".sql", ".yaml", ".jsonl", ".dbml"),
 }
 HOSTS = ("crates/", "app/", "packages/", "dojo/", "database/")
+# The add-on's local store: the SQL that will run in relayd against sensei's database.
+RELAY_STORE = ("crates/store/src/pg_store/relay/", "crates/store/src/pg_store/relay_janitor.rs")
+HOST_TABLE = re.compile(r"\b(?:sensei|activity|inference|staging)\.[a-z_]+")
 WORD = re.compile(r"relay", re.IGNORECASE)
 
 
@@ -113,9 +120,30 @@ def measure() -> tuple[Counter, dict[str, Counter]]:
     return totals, per_file
 
 
+def host_reads() -> list[str]:
+    """Each line of the add-on's store that names a host table, as `file:line`."""
+    files = subprocess.run(["git", "ls-files", *RELAY_STORE], cwd=ROOT, check=True,
+                           capture_output=True, text=True).stdout.split()
+    found = []
+    for f in files:
+        if is_test(f):
+            continue
+        text = production(f, (ROOT / f).read_text())
+        for i, line in enumerate(text.split("\n"), 1):
+            if HOST_TABLE.search(line):
+                found.append(f"{f}:{i}: {line.strip()[:90]}")
+    return found
+
+
 def main() -> int:
     ceilings = tomllib.loads(CEILINGS.read_text())["ceiling"]
     totals, per_file = measure()
+    reads = host_reads()
+    if reads:
+        print(f"relay-ratchet: the add-on's store reads {len(reads)} host table line(s); it may read "
+              f"only its own schemas and `published` views (spec E4):", file=sys.stderr)
+        for r in reads:
+            print("    " + r, file=sys.stderr)
     if "--files" in sys.argv:
         for lang, counts in per_file.items():
             for f, n in counts.most_common():
@@ -133,7 +161,7 @@ def main() -> int:
             failed = True
         else:
             print(f"relay-ratchet: {lang}: {got} host lines name relay (ceiling {cap}).")
-    return 1 if failed else 0
+    return 1 if failed or reads else 0
 
 
 if __name__ == "__main__":
