@@ -505,6 +505,68 @@ mod tests {
         }
     }
 
+    /// Repo split: the core (`sensei-core`) builds without the public repo
+    /// (`sensei`). The public crates depend on the core, so a core crate that
+    /// names one — at any dependency kind — makes each repo need the other.
+    /// What the core needs from below the installer (config, paths, the
+    /// schema and its deploy, the toggle manifest, the compiler engines) is
+    /// `sensei-foundation`, a core crate the installer stands on.
+    ///
+    /// Breaking mutation: give `sensei-store` a `sensei-bootstrap` dependency.
+    #[test]
+    fn the_core_names_nothing_public() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        const CORE: [&str; 11] = [
+            "model",
+            "indexer",
+            "transcript",
+            "transcript-formats",
+            "relay",
+            "store",
+            "engine",
+            "foundation",
+            "logger",
+            "dojo-protocol",
+            "../database",
+        ];
+        const PUBLIC: [&str; 4] = ["sensei-bootstrap", "senseid", "sensei-cli", "sensei-mcp"];
+        let mut found = BTreeSet::new();
+        for core in CORE.iter().filter(|c| !c.starts_with("..")) {
+            let manifest = crates.join(core).join("Cargo.toml");
+            let text = std::fs::read_to_string(&manifest)
+                .unwrap_or_else(|e| panic!("`crates/{core}/Cargo.toml`: {e}"));
+            for line in text.lines().map(str::trim) {
+                let name = line.split(['=', ' ', '.']).next().unwrap_or_default();
+                if PUBLIC.contains(&name) {
+                    found.insert(format!("{core} -> {name}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "core crates that depend on a public one: {found:?}");
+        for module in [
+            "config",
+            "credentials",
+            "database",
+            "engines",
+            "host",
+            "pg_container",
+            "process_util",
+            "schema",
+            "schema_select",
+            "toggles",
+            "util",
+        ] {
+            assert!(
+                crates.join(format!("foundation/src/{module}.rs")).exists(),
+                "`{module}` is not in sensei-foundation"
+            );
+            assert!(
+                !crates.join(format!("bootstrap/src/{module}.rs")).exists(),
+                "`{module}` is still in sensei-bootstrap"
+            );
+        }
+    }
+
     /// Step 9c prep: nothing below the HTTP API names it, tests included. The
     /// engine crate's tests compile with it, so a test that needs an `AppState`
     /// or an API handler is the daemon's and lives beside the API.
