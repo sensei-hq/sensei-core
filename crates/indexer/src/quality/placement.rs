@@ -31,13 +31,12 @@ use sensei_model::model::code_graph::facts::{FileFacts, RefKind, Resolution};
 const FLOOR: f64 = 0.90;
 
 /// What the walk and ladder place with NO compile may not fall below this
-/// share (#588). Ratcheted at measured-minus-margin: the ungag landed at
-/// 47.47% over this repository (179,982 of 379,162), and 45% keeps
-/// corpus-mix drift from failing the run while any real regression —
-/// a reintroduced gag reads 0% — fails loudly. Raised toward per-cell
-/// parity with the floor by the later slices that close the
-/// receiver/ambiguity gap.
-const PARSER_FLOOR: f64 = 0.45;
+/// share (#588). Ratcheted at measured-minus-margin: the imported-type
+/// member rung landed at 49.16% over this repository (186,626 of 379,654),
+/// and 47% keeps corpus-mix drift from failing the run while any real
+/// regression fails loudly. Raised toward per-cell parity with the floor by
+/// the later slices that close the receiver/ambiguity gap.
+const PARSER_FLOOR: f64 = 0.47;
 
 #[derive(Default)]
 struct Cell {
