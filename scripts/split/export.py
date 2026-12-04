@@ -10,6 +10,8 @@ the shared infrastructure it gets a copy of, then rewrites what crosses into the
   and the generated root `Cargo.toml` names each core crate once, as a git dependency
   on sensei-core at `--core-tag`. A manifest that is its own workspace (the desktop
   app's) names the git dependency directly.
+- The root `Cargo.lock` is the monorepo's, trimmed by cargo to the repository's graph
+  (pins kept); a copied workspace lockfile (the desktop app's) is settled the same way.
 - The root `Cargo.toml`, `.gitignore` and `README.md` are written for the repository
   (`[generated]` in repos.toml); the rest of the generated set is the repository's to
   write once it stands alone.
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import posixpath
 import re
@@ -248,6 +251,23 @@ def apply_edits(dest: pathlib.Path, edits: list[dict]) -> int:
     return len(edits)
 
 
+def lockfiles(files: list[str], members: list[str]) -> list[str]:
+    """The lockfiles an export settles: the root one (seeded from the monorepo's) when the
+    repository has workspace members, and every workspace lockfile it copies."""
+    root = ["Cargo.lock"] if members else []
+    return root + sorted(f for f in files if f.endswith("/Cargo.lock"))
+
+
+def settle_locks(dest: pathlib.Path, locks: list[str]) -> None:
+    """Let cargo trim each seeded lockfile to the repository's own graph, keeping the
+    monorepo's pinned versions; a repository then commits a lockfile no build rewrites."""
+    env = {**os.environ, "CARGO_NET_GIT_FETCH_WITH_CLI": "true"}
+    for lock in locks:
+        manifest = dest / pathlib.Path(lock).parent / "Cargo.toml"
+        subprocess.run(["cargo", "metadata", "--format-version", "1", "--manifest-path", str(manifest)],
+                       cwd=dest, env=env, check=True, stdout=subprocess.DEVNULL)
+
+
 def gitignore(base: str, extra: str | None) -> str:
     """The monorepo's ignores, the core checkout (`.core`: a clone or a link), and the
     repository's own."""
@@ -390,6 +410,9 @@ def main() -> int:
         path.write_text(rewrite_manifest(text, core, own_ws, a.core_tag, a.core_git))
     if members:
         (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
+        shutil.copy2(ROOT / "Cargo.lock", a.dest / "Cargo.lock")
+    locks = lockfiles(files, members)
+    settle_locks(a.dest, locks)
     narrow_shared(a.dest, files)
     edited = apply_edits(a.dest, m.get("edits", {}).get(a.repo, []))
     relinked = relink_docs(a.dest, a.repo, files, m, owners)
@@ -399,6 +422,7 @@ def main() -> int:
     values = {"CORE_TAG": a.core_tag, "SENSEI_REF": a.sensei_ref, "HARD_RULES": HARD_RULES.read_text().rstrip("\n")}
     written = overlay(a.repo, a.dest, values)
     print(f"export: {a.repo}: {len(files)} files -> {a.dest} (members: {', '.join(members) or 'none'})")
+    print(f"export: {a.repo}: lockfiles settled: {', '.join(locks) or 'none'}")
     print(f"export: {a.repo}: {edited} cut edit(s) applied")
     print(f"export: {a.repo}: {relinked} doc(s) relinked to another repository's GitHub URL")
     print(f"export: {a.repo}: from templates: {', '.join(written) or 'none'}")
