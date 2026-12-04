@@ -18,7 +18,7 @@ paths = [
   "crates/engine", "crates/foundation", "crates/logger", "crates/dojo-protocol",
   "crates/transcript-formats",
   "database", "docs", "openspec", "tools", ".sensei",
-  "scripts/_rust_scan.py", "scripts/anonymize-transcript.py", "scripts/backfill-edge-verdicts.sh",
+  "scripts/anonymize-transcript.py", "scripts/backfill-edge-verdicts.sh",
   "scripts/baseline-report.py", "scripts/check-ddl-comments.py", "scripts/check-grant-targets.py",
   "scripts/check-sql-against-schema.py", "scripts/check-sql-in-layer.py",
   "scripts/check-tracker-readonly-docs.sh", "scripts/db-backup-essential.sh",
@@ -92,6 +92,7 @@ paths = [
 ".claude/agents" = ["core", "sensei", "dojo", "relay"]
 ".claude/skills" = ["sensei", "dojo", "relay"]
 "scripts/check-no-fabrication.py" = ["core", "sensei", "dojo", "relay"]
+"scripts/_rust_scan.py" = ["core", "sensei", "dojo", "relay"]
 "scripts/fabrication-allow.tsv" = ["core", "sensei", "dojo", "relay"]
 "scripts/fabrication-baseline.json" = ["core", "sensei", "dojo", "relay"]
 "scripts/fabrication-known-masks.tsv" = ["core", "sensei", "dojo", "relay"]
