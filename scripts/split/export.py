@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Export one repository of the split (scripts/split/repos.toml) into a directory.
+
+    scripts/split/export.py sensei DEST --core-tag core-v0.28.2
+
+Copies every tracked file the repository owns (longest owner wins, as in check.py) and
+the shared infrastructure it gets a copy of, then rewrites what crosses into the core:
+
+- A crate manifest's path dependency on a core crate becomes `{ workspace = true }`,
+  and the generated root `Cargo.toml` names each core crate once, as a git dependency
+  on sensei-core at `--core-tag`. A manifest that is its own workspace (the desktop
+  app's) names the git dependency directly.
+- The root `Cargo.toml`, `.gitignore` and `README.md` are written for the repository
+  (`[generated]` in repos.toml); the rest of the generated set is the repository's to
+  write once it stands alone.
+
+A developer with a sensei-core checkout beside this one overrides the git dependency
+with a `[patch]` in a parent directory's `.cargo/config.toml` (see the README written
+here). Read-only on this checkout; DEST must not exist.
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+MANIFEST = ROOT / "scripts/split/repos.toml"
+CORE_GIT = "ssh://git@github.com/sensei-hq/sensei-core.git"
+
+
+def owner_of(path: str, owners: dict[str, str]) -> str | None:
+    best = None
+    for key, repo in owners.items():
+        if path == key or path.startswith(key + "/"):
+            if best is None or len(key) > len(best[0]):
+                best = (key, repo)
+    return best[1] if best else None
+
+
+def load():
+    m = tomllib.loads(MANIFEST.read_text())
+    owners = {p: name for name, r in m["repos"].items() for p in r.get("paths", [])}
+    return m, owners
+
+
+def tracked() -> list[str]:
+    out = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True)
+    return [f for f in out.stdout.split("\n") if f]
+
+
+def files_for(repo: str, m: dict, owners: dict[str, str]) -> list[str]:
+    shared = [p for p, repos in m.get("shared", {}).items() if repo in repos]
+    keep = []
+    for f in tracked():
+        if any(f == s or f.startswith(s + "/") for s in shared):
+            keep.append(f)
+        elif owner_of(f, owners) == repo:
+            keep.append(f)
+    return keep
+
+
+def crate_name(manifest: pathlib.Path) -> str | None:
+    data = tomllib.loads(manifest.read_text())
+    return data.get("package", {}).get("name")
+
+
+def core_crates(m: dict) -> dict[str, str]:
+    """Core crate name -> its path in the monorepo."""
+    names = {}
+    for p in m["repos"]["core"]["paths"]:
+        cargo = ROOT / p / "Cargo.toml"
+        if p.startswith("crates/") and cargo.exists():
+            names[crate_name(cargo)] = p
+    return names
+
+
+DEP_LINE = re.compile(r'^(?P<name>[A-Za-z0-9_-]+)\s*=\s*\{(?P<body>.*)\}\s*$')
+
+
+def rewrite_manifest(text: str, core: dict[str, str], own_workspace: bool, tag: str, git: str) -> str:
+    """Point every path dependency on a core crate at the core repository."""
+    out = []
+    for line in text.split("\n"):
+        m = DEP_LINE.match(line.strip())
+        if m and m.group("name") in core and "path" in m.group("body"):
+            rest = [p for p in split_fields(m.group("body")) if not p.startswith("path")]
+            if own_workspace:
+                head = [f'git = "{git}"', f'tag = "{tag}"']
+            else:
+                head = ["workspace = true"]
+            indent = line[: len(line) - len(line.lstrip())]
+            out.append(f'{indent}{m.group("name")} = {{ {", ".join(head + rest)} }}')
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def split_fields(body: str) -> list[str]:
+    """`a = 1, b = [x, y]` -> ["a = 1", "b = [x, y]"] (commas inside brackets kept)."""
+    fields, depth, cur = [], 0, ""
+    for ch in body:
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            if cur.strip():
+                fields.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        fields.append(cur.strip())
+    return fields
+
+
+def root_cargo(repo_members: list[str], core: dict[str, str], tag: str, git: str) -> str:
+    """The repository's workspace: its own members, the monorepo's shared dependency
+    table, and every core crate as one git dependency at the tag."""
+    text = (ROOT / "Cargo.toml").read_text()
+    data = tomllib.loads(text)
+    lines = ["[workspace]", "members = ["]
+    lines += [f'    "{p}",' for p in repo_members]
+    lines += ["]", 'resolver = "2"', ""]
+    lines += [
+        "# The private core (sensei-hq/sensei-core) at one tag. A developer with a core",
+        "# checkout beside this one overrides it with a [patch] in a parent directory's",
+        "# .cargo/config.toml (README).",
+        "[workspace.dependencies]",
+    ]
+    deps = data["workspace"]["dependencies"]
+    member_names = {crate_name(ROOT / p / "Cargo.toml") for p in repo_members}
+    body = text.split("[workspace.dependencies]", 1)[1].split("\n[", 1)[0]
+    for raw in body.strip("\n").split("\n"):
+        m = DEP_LINE.match(raw.strip())
+        name = m.group("name") if m else None
+        if name in core:
+            continue  # restated below as a git dependency
+        if name in member_names:
+            path = deps[name]["path"]
+            lines.append(f'{name} = {{ path = "{path}" }}')
+            continue
+        lines.append(raw)
+    for name in sorted(core):
+        lines.append(f'{name} = {{ git = "{git}", tag = "{tag}" }}')
+    rest = "\n[" + text.split("[workspace.dependencies]", 1)[1].split("\n[", 1)[1]
+    return "\n".join(lines) + "\n" + rest
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo")
+    ap.add_argument("dest", type=pathlib.Path)
+    ap.add_argument("--core-tag", required=True)
+    ap.add_argument("--core-git", default=CORE_GIT, help="the core's git URL (a file:// one for a dry run)")
+    a = ap.parse_args()
+    m, owners = load()
+    if a.repo not in m["repos"]:
+        print(f"export: no repository {a.repo!r} in {MANIFEST}", file=sys.stderr)
+        return 2
+    if a.dest.exists():
+        print(f"export: {a.dest} exists; refusing to write into it", file=sys.stderr)
+        return 2
+    files = files_for(a.repo, m, owners)
+    for f in files:
+        src, dst = ROOT / f, a.dest / f
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.is_symlink():
+            dst.symlink_to(src.readlink())
+        else:
+            shutil.copy2(src, dst)
+
+    core = core_crates(m) if a.repo != "core" else {}
+    members = sorted(
+        str(pathlib.Path(f).parent) for f in files
+        if f.startswith("crates/") and f.endswith("/Cargo.toml") and f.count("/") == 2
+    )
+    for f in files:
+        if not f.endswith("Cargo.toml"):
+            continue
+        path = a.dest / f
+        text = path.read_text()
+        own_ws = text.lstrip().startswith("[workspace]")
+        path.write_text(rewrite_manifest(text, core, own_ws, a.core_tag, a.core_git))
+    if members:
+        (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
+    gitignore = (ROOT / ".gitignore").read_text()
+    (a.dest / ".gitignore").write_text(gitignore + "\n# The core checkout scripts/fetch-core.sh makes.\n.core/\n")
+    print(f"export: {a.repo}: {len(files)} files -> {a.dest} (members: {', '.join(members) or 'none'})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
