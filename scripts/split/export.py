@@ -222,6 +222,7 @@ def self_test() -> int:
           == ["Cargo.lock", "app/src-tauri/Cargo.lock"],
           "a repository with members gets the root lockfile; a copied workspace's lockfile is settled too")
     check(lockfiles(["dojo/package.json"], []) == [], "a repository without Rust has no lockfile")
+    check(CORE_GIT.startswith("https://"), "the core is public: its default URL needs no key or agent")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
 
