@@ -101,9 +101,10 @@ def self_test() -> int:
         who = {"GIT_AUTHOR_NAME": "Old Name", "GIT_AUTHOR_EMAIL": "old@corp.invalid",
                "GIT_COMMITTER_NAME": "Old Name", "GIT_COMMITTER_EMAIL": "old@corp.invalid"}
         (src / "keep").mkdir()
-        (src / "keep/a.txt").write_text("a\nsee corp.example.invalid\n")
+        digest = "f" * 20 + "zorpco" + "0" * 20
+        (src / "keep/a.txt").write_text(f"a\nsee corp.example.invalid\nfor Zorpco, path /w/zorpco-api/x\n{digest}\n")
         git("add", "-A")
-        git("commit", "-q", "-m", "first, against corp.example.invalid", extra={**when, **who})
+        git("commit", "-q", "-m", "first, against corp.example.invalid for ZORPCO", extra={**when, **who})
         (src / "drop").mkdir()
         (src / "drop/b.txt").write_text("b\n")
         git("add", "-A")
@@ -114,13 +115,17 @@ def self_test() -> int:
         redact = pathlib.Path(tmp, "redact")
         redact.write_text("literal:corp.example.invalid==>a team site\n")
 
-        rewrite(src, "develop", dest, lambda p: p.startswith("keep/"), mailmap, redact)
+        names = pathlib.Path(tmp, "names")
+        names.write_text("# clients\nzorpco\n")
+
+        rewrite(src, "develop", dest, lambda p: p.startswith("keep/"), mailmap, redact, names)
         log = git("log", "--format=%an <%ae> %ad %s", "--date=short", "develop", cwd=dest).splitlines()
         files = git("ls-tree", "-r", "--name-only", "develop", cwd=dest).split()
         check(files == ["keep/a.txt"], "only the repository's paths are in its history")
-        check(git("show", "develop:keep/a.txt", cwd=dest) == "a\nsee a team site\n",
-              "a redaction rewrites every version of a file")
-        check(log == ["New Name <new@users.noreply.github.com> 2026-03-06 first, against a team site"],
+        check(git("show", "develop:keep/a.txt", cwd=dest) ==
+              f"a\nsee a team site\nfor redacted, path /w/redacted-api/x\n{digest}\n",
+              "redactions and private names are rewritten in every file version; a name inside a digest is not")
+        check(log == ["New Name <new@users.noreply.github.com> 2026-03-06 first, against a team site for redacted"],
               "a commit keeps its date and message, takes the mailmap's identity; one touching nothing kept goes; the message is redacted")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
