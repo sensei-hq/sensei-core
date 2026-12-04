@@ -1,0 +1,4 @@
+
+# The dependencies scripts/fetch-deps.sh places (deps.env pins them).
+.shell
+packages
