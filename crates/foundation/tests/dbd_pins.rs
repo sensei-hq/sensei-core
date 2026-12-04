@@ -1,6 +1,6 @@
 //! One dbd version across the tree. The daemon embeds `dbd-core` to deploy its
-//! own schema, CI provisions its test database with the `dbd` CLI, and the
-//! release deploys the dōjō's schema with it — three readers of one DDL tree.
+//! own schema, CI provisions its test database with the `dbd` CLI, and the dōjō
+//! schema's CI deploys with it — three readers of one DDL tree.
 //! When they drift, CI and the release apply a schema differently from an
 //! install; it drifted to four versions once (#197), and again to two (0.12.1).
 
@@ -10,10 +10,10 @@ use std::path::Path;
 /// `[workspace.dependencies]`, and the dōjō schema's CI installs the CLI.
 const PINNED_IN: [&str; 2] = ["Cargo.toml", ".github/workflows/dojo-db.yml"];
 
-/// The shell's workflows (sensei's CI and release), read while they share this
-/// checkout. In the core alone they are another repository's, which checks its own
-/// pins against the core's.
-const SHELL_PINS: [&str; 2] = [".github/workflows/rust.yml", ".github/workflows/release.yml"];
+/// The shell's CI (sensei's `rust.yml` provisions its test database with the CLI),
+/// read while it shares this checkout. In the core alone it is another
+/// repository's file.
+const SHELL_PINS: [&str; 1] = [".github/workflows/rust.yml"];
 
 /// Every `tag` given for a `sensei-hq/dbd` git source in `text`.
 fn dbd_tags(text: &str) -> Vec<String> {
