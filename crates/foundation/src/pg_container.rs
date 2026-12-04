@@ -125,7 +125,10 @@ pub fn state(run: Runner) -> State {
     if let Err(e) = run(&["--version"]) {
         return State::NoDocker(e);
     }
-    match run(&["info", "--format", "{{.ServerVersion}}"]) {
+    // Plain `info`, judged by its exit code: Docker's and Podman's `info`
+    // share no template field (`.ServerVersion` is Docker's alone), and both
+    // exit non-zero when their engine does not answer.
+    match run(&["info"]) {
         Ok(r) if r.ok => {}
         Ok(r) => return State::EngineDown(r.stderr),
         Err(e) => return State::EngineDown(e),
@@ -201,6 +204,17 @@ mod tests {
             if a[0] == "info" { fail("Cannot connect to the Docker daemon") } else { ok("") }
         });
         assert_eq!(s, State::EngineDown("Cannot connect to the Docker daemon".into()));
+    }
+
+    #[test]
+    fn the_engine_check_asks_info_with_no_template_podman_cannot_evaluate() {
+        let s = state(|a| match a {
+            ["info"] => ok("host: ..."),
+            ["info", ..] => fail("can't evaluate field ServerVersion in type system.infoReport"),
+            ["ps", ..] => ok("sensei-pg\trunning"),
+            _ => ok("podman version 5.3.1"),
+        });
+        assert_eq!(s, State::Running);
     }
 
     #[test]
