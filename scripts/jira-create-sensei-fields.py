@@ -43,11 +43,18 @@ import urllib.request
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 ENUM_DDL = REPO / "database/ddl/enum/sensei/tracker_metric.ddl"
-APP_METRICS = REPO / "app/src/routes/(workspace)/workspace/[id]/integrations/integrations-state.svelte.ts"
+APP_METRICS_IN_APP = pathlib.Path("src/routes/(workspace)/workspace/[id]/integrations/integrations-state.svelte.ts")
+APP_METRICS = REPO / "app" / APP_METRICS_IN_APP
 NUMBER_TYPE = "com.atlassian.jira.plugin.system.customfieldtypes:float"
 NUMBER_SEARCHER = "com.atlassian.jira.plugin.system.customfieldtypes:exactnumber"
 DESCRIPTION = "Usage or SDLC metric written by sensei after each sync (tracker metrics write-back). Edits are overwritten."
 SENSEI_URL = "http://127.0.0.1:7744"
+
+
+def app_metrics_path(env: dict[str, str]) -> pathlib.Path:
+    """The app's metric labels: this checkout's app/, or SENSEI_APP's — the desktop app
+    lives in the sensei repository, beside the core that holds the enum."""
+    return pathlib.Path(env["SENSEI_APP"]) / APP_METRICS_IN_APP if env.get("SENSEI_APP") else APP_METRICS
 
 
 class Failure(Exception):
@@ -238,7 +245,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     try:
-        metrics = load_metrics(ENUM_DDL.read_text(), APP_METRICS.read_text())
+        metrics = load_metrics(ENUM_DDL.read_text(), app_metrics_path(dict(os.environ)).read_text())
         if a.metrics:
             wanted = [m.strip() for m in a.metrics.split(",") if m.strip()]
             unknown = [m for m in wanted if m not in dict(metrics)]
@@ -334,7 +341,7 @@ def self_test() -> int:
         if not ok:
             fails.append(what)
 
-    metrics = load_metrics(ENUM_DDL.read_text(), APP_METRICS.read_text())
+    metrics = load_metrics(ENUM_DDL.read_text(), app_metrics_path(dict(os.environ)).read_text())
     check(metrics[0] == ("sessions", "Sessions") and len(metrics) == 34, "the repo's 34 metrics load in enum order")
     try:
         load_metrics("create type tracker_metric as enum ('a', 'b');", "{ metric: 'a', label: 'A' }")
