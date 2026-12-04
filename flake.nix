@@ -10,9 +10,9 @@
     nixpkgs-unstable = {
       url = "github:nixos/nixpkgs/nixos-unstable";
     };
-    # Schema deploy tool for `task db:setup`, built from the sibling checkout.
+    # Schema deploy tool for `task db:setup`.
     dbd = {
-      url = "path:/home/<user>/Projects/dbd";
+      url = "github:sensei-hq/dbd";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
   };

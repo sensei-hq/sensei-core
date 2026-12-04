@@ -267,7 +267,7 @@ scope `excludes: [dojo, …]`. None of these tables reach the Dōjō DB.
     `reqwest::Url` yields it), with no trailing slash, port or path.
   - The adapter's **host allow-rule** comes last. Jira: the host has the form
     `<label>.atlassian.net` or `<label>.jira.com` (older Jira Cloud sites, e.g.
-    `the team's Jira site`), with at least one label before the domain. So bare
+    `acme.jira.com`), with at least one label before the domain. So bare
     `atlassian.net`/`jira.com`, `x.atlassian.net.evil.com` and the trailing-dot form
     `acme.atlassian.net.` are all rejected. (Amended 2026-10-17: the user's own site
     is on `jira.com`, which the first rule refused.)
@@ -830,7 +830,7 @@ Human (after both prerequisites; needs the user's tenant):
 | C30 | `gateway_keys` calls are blocking and must be wrapped in `spawn_blocking` | `gateway_keys/mod.rs:14-17` | as stated | as stated | CONFIRMED |
 | C31 | CLI blocking client default timeout is 30 s (`client()` → `client_with_timeout(30)`); DB pool max 24, acquire timeout 10 s | `crates/cli/src/main.rs:291-297`; `crates/bootstrap/src/config.rs:93,109` | as stated | as stated | CONFIRMED |
 | C32 | `scripts/check-sql-in-layer.py` matches only `sqlx_core::query*` call sites and exempts test modules | read the script | as stated | `CALL` regex line 38; test exemptions lines 21–37 | CONFIRMED |
-| C33 | Jira Cloud answers 400 for a whole `jql=key in (…)` when one key exists nowhere | needs the tenant | R11 falls back to one key per request | 2026-10-19, the team's Jira site board 333: `GET …/tracker-tasks/P057542601-999999` → 404 `task_not_on_board`, key negative-cached; Jira's raw status (400 or an empty result) is not logged, and R11 handles both identically | CONFIRMED (behaviour); raw status unobserved, not load-bearing |
+| C33 | Jira Cloud answers 400 for a whole `jql=key in (…)` when one key exists nowhere | needs the tenant | R11 falls back to one key per request | 2026-10-19, acme.jira.com board 333: `GET …/tracker-tasks/P057542601-999999` → 404 `task_not_on_board`, key negative-cached; Jira's raw status (400 or an empty result) is not logged, and R11 handles both identically | CONFIRMED (behaviour); raw status unobserved, not load-bearing |
 | C34 | `GET /rest/agile/1.0/board/{id}/issue` returns `fields.sprint` (current) and `fields.closedSprints` when asked for them | needs the tenant | R11 builds memberships from them | — | UNCHECKED (verify in F8; without them discovery inserts the task with no membership and the next full sync adds it) |
 | C35 | Transcript turns are written by `upsert_transcript_turns` from `ingest_capture`, and `ingest_captures` runs every 300 s | `transcript/mod.rs` (~L500); `database/import/staging/schedules.jsonl` | the R11 ingest trigger and its latency | as stated | CONFIRMED 2026-10-19 |
 | C36 | The task queue can tell whether a task kind is already pending (`TaskQueue::has_pending_kind`) | `tasks/transcript_scheduler.rs` `enqueue_backfill` | R11 coalescing | as stated | CONFIRMED 2026-10-19 |

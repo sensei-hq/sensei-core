@@ -85,7 +85,7 @@ Run contract: `.sensei/slice-state.json` (resumable without this conversation).
   `GET /api/projects/{id}/tracker-tasks/{key}`. 19 tests written red first; mutation-checked.
   Spec fixes: `_` separates again (3db9cee9 contradicted gate 1a); `KnownTask.current`;
   404 `task_not_found`. Adapter registry is now `&'static [&'static dyn TrackerAdapter]`.
-- **Live connect (2026-10-17):** `got_a_guy` ↔ the team's Jira site board #333 (12 sprints,
+- **Live connect (2026-10-17):** `got_a_guy` ↔ acme.jira.com board #333 (12 sprints,
   728 tickets). Needed `*.jira.com` in the host rule (33417322). 0 links so far: transcript
   consent is off, so no turns are read.
 - **F4 usage** ✅ R7 usage (one grouped query, JSON-built so NULL sums stay null), the

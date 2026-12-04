@@ -29,7 +29,7 @@
   "claims_rerun": "2026-11-09 build start: C25-C37 unchanged, 0 FALSE",
   "open_questions": [],
   "known_broken": [
-    "GitLab and Jira boards not shown E2E: their workspaces repos are on git.redacted.in (unknown_host, no tenant), so not eligible to push",
+    "GitLab and Jira boards not shown E2E: their workspaces repos are on git.acme.in (unknown_host, no tenant), so not eligible to push",
     "app/src-tauri/Cargo.lock dbd-core 0.27.9 bump uncommitted (desktop dev build, not this slice)",
     "sensei daemon run d9ebaff7 not marked done (MCP unavailable in the completing session)"
   ],

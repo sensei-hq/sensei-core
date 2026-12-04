@@ -1,22 +1,5 @@
 {
   "nodes": {
-    "dbd": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs-unstable"
-        ]
-      },
-      "locked": {
-        "lastModified": 1792042876,
-        "narHash": "sha256-MJZJKnalDUY+Ztfa2qPRQRiWT7cA2Z/EY1aFOK5aMrY=",
-        "path": "/home/<user>/Projects/dbd",
-        "type": "path"
-      },
-      "original": {
-        "path": "/home/<user>/Projects/dbd",
-        "type": "path"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1780145889,
@@ -51,7 +34,6 @@
     },
     "root": {
       "inputs": {
-        "dbd": "dbd",
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable"
       }

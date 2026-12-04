@@ -828,7 +828,7 @@ mod tests {
     fn jira_cloud_hosts() {
         assert!(is_jira_cloud_host("acme.atlassian.net"));
         assert!(is_jira_cloud_host("my-team.atlassian.net"));
-        assert!(is_jira_cloud_host("the team's Jira site"), "older Cloud sites live on jira.com");
+        assert!(is_jira_cloud_host("acme.jira.com"), "older Cloud sites live on jira.com");
         for h in [
             "jira.com",
             ".jira.com",
@@ -873,9 +873,9 @@ mod tests {
         }
         assert_eq!(
             parse_board_url(
-                "https://the team's Jira site/jira/software/c/projects/P057542601/boards/333"
+                "https://acme.jira.com/jira/software/c/projects/P057542601/boards/333"
             ),
-            Ok(("https://the team's Jira site".into(), "333".into()))
+            Ok(("https://acme.jira.com".into(), "333".into()))
         );
     }
 
