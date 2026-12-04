@@ -18,14 +18,12 @@ chrono = { workspace = true, features = ["serde"] }
 dojo-protocol = { path = "../dojo-protocol" }
 flate2 = "1"
 hex = "0.4"
-libc = { workspace = true }
 regex = "1"
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2 = { workspace = true }
 sqlx-core = { workspace = true, features = ["chrono", "uuid"] }
 sqlx-postgres = { workspace = true, features = ["chrono", "uuid"] }
-sysinfo = "0.34"
 tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 uuid = { workspace = true }

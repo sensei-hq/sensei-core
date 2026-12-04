@@ -1,35 +1,21 @@
-//! Relay-engine (P3.6) — the run watchdog scheduler.
+//! The run watchdog scheduler.
 //!
-//! A long-lived tokio task (mirroring [`crate::tasks::advance_run_scheduler`])
-//! that wakes on a slow interval and keeps autonomous runs alive under the
-//! **degrade-never-stop** rule (relay-engine §5 "Watchdog / crashed"):
+//! A long-lived tokio task that wakes on the `watchdog` schedule and notices
+//! runs that stopped making progress:
 //!
 //! 1. [`PgStore::list_recoverable_runs`] returns the `running`/`stalled` runs
-//!    with just the liveness fields (status, heartbeat, started_at, recovery
-//!    count).
-//! 2. For each, [`crate::run_watchdog::assess_run`] (pure) decides — from the
-//!    heartbeat age + status + attempt count — what to do:
-//!    - **Healthy** — fresh heartbeat → no-op.
-//!    - **Stall** — a `running` run went stale → mark `stalled` + a `Stalled`
-//!      cadence event (noticed; handed to recovery next tick).
-//!    - **Recover** — a `stalled` run still stale under the attempt cap → back
-//!      to `running` (heartbeat refreshed), a `Recovered` event, and an
-//!      `AdvanceRun` tick so it resumes immediately.
-//!    - **Crash** — a `stalled` run past the attempt cap → `crashed` + a
-//!      `Crashed` event (bounded recovery exhausted; give up + surface).
-//!
-//! **Heartbeat ownership.** The stall signal is `heartbeat_at` age. The
-//! `advance_run` handler heartbeats `running`/`blocked` runs every tick but
-//! deliberately leaves `stalled` runs untouched, so this watchdog exclusively
-//! owns a stalled run's lifecycle — otherwise a fresh heartbeat would mask the
-//! staleness and recovery could never fire.
+//!    with their liveness fields.
+//! 2. For each, [`crate::run_watchdog::assess_run`] (pure) decides from the
+//!    run's last agent progress: a `running` run with none in the window is
+//!    marked `stalled` with a `Stalled` cadence event. Resuming it is the drive's
+//!    (an add-on's), so a stalled run is left as it is.
 //!
 //! **Fault tolerance:** every DB error is logged (`tracing::warn`) and the loop
 //! continues — a missing `activity.runs` table, an unparseable status/timestamp,
 //! or a per-run write failure never panics the scheduler or aborts the tick.
 //!
-//! **Zero-knowledge (D10):** run_events carry only logical status (a short note
-//! + attempt count) — never stdout/stderr, diffs, or code.
+//! **Zero-knowledge (D10):** run_events carry only logical status (a short note)
+//! — never stdout/stderr, diffs, or code.
 
 use std::sync::Arc;
 
@@ -37,8 +23,6 @@ use chrono::{DateTime, Utc};
 use dojo_protocol::runs::RunStatus;
 
 use crate::run_watchdog::{WatchdogAction, WatchdogConfig, assess_run};
-use crate::tasks::advance_run_scheduler::enqueue_advance;
-use crate::tasks::queue::TaskQueue;
 use sensei_model::runs::RunEventKind;
 use sensei_store::pg_store::PgStore;
 
@@ -51,61 +35,32 @@ fn parse_rfc3339(s: &str) -> Option<DateTime<Utc>> {
 
 /// Apply one assessed [`WatchdogAction`] to a run: the DB-writing side of the
 /// pure decision. A DB error is returned (the caller logs + continues) — never a
-/// panic. Kept separate from [`tick`] so the action→effect mapping is testable
-/// and the tick loop stays a thin sweep.
+/// panic.
 async fn apply_action(
-    queue: &TaskQueue,
     pg: &PgStore,
     run_id: &uuid::Uuid,
     action: WatchdogAction,
-    recovery_attempts: i32,
 ) -> Result<(), String> {
     match action {
         // Fresh (or a status the watchdog doesn't act on) — nothing to do.
         WatchdogAction::Healthy => Ok(()),
-
-        // A running run went stale → mark it stalled so the next tick's Recover
-        // ladder picks it up. Event first, then the status flip.
+        // A running run stopped progressing → mark it stalled. Event first, then
+        // the status flip.
         WatchdogAction::Stall => {
-            pg.append_run_event(run_id, &sensei_store::pg_store::RunEventRow { kind: RunEventKind::Stalled, phase: None, feature: None, detail: &serde_json::json!({ "note": "no progress in a while — nudge to continue" }) })
+            pg.append_run_event(
+                run_id,
+                &sensei_store::pg_store::RunEventRow {
+                    kind: RunEventKind::Stalled,
+                    phase: None,
+                    feature: None,
+                    detail: &serde_json::json!({ "note": "no progress in a while — nudge to continue" }),
+                },
+            )
             .await
             .map_err(|e| format!("append_run_event(Stalled) failed: {e}"))?;
             pg.update_run_status(run_id, RunStatus::Stalled, None, None)
                 .await
                 .map_err(|e| format!("update_run_status(Stalled) failed: {e}"))
-        }
-
-        // Bounded auto-recovery: flip back to running (heartbeat refreshed by
-        // recover_run), record the attempt, and kick an immediate AdvanceRun tick
-        // so the recovered run resumes without waiting a full scheduler cycle.
-        WatchdogAction::Recover { attempt } => {
-            pg.recover_run(run_id, attempt)
-                .await
-                .map_err(|e| format!("recover_run failed: {e}"))?;
-            pg.append_run_event(
-                run_id,
-                &sensei_store::pg_store::RunEventRow {
-                    kind: RunEventKind::Recovered,
-                    phase: None,
-                    feature: None,
-                    detail: &serde_json::json!({ "attempt": attempt, "auto": true }),
-                },
-            )
-            .await
-            .map_err(|e| format!("append_run_event(Recovered) failed: {e}"))?;
-            enqueue_advance(queue, run_id).await;
-            Ok(())
-        }
-
-        // Bounded recovery exhausted → crashed (terminal, surfaced). A push
-        // notification is P4 (FOLLOW-UP: notify the phone on crash).
-        WatchdogAction::Crash => {
-            pg.append_run_event(run_id, &sensei_store::pg_store::RunEventRow { kind: RunEventKind::Crashed, phase: None, feature: None, detail: &serde_json::json!({ "note": "exhausted bounded recovery", "attempts": recovery_attempts }) })
-            .await
-            .map_err(|e| format!("append_run_event(Crashed) failed: {e}"))?;
-            pg.update_run_status(run_id, RunStatus::Crashed, None, None)
-                .await
-                .map_err(|e| format!("update_run_status(Crashed) failed: {e}"))
         }
     }
 }
@@ -114,7 +69,7 @@ async fn apply_action(
 /// with deterministic inputs. A list-query failure warns and returns (tolerates
 /// a not-yet-deployed runs table); a per-run parse/write failure warns and skips
 /// that run — the sweep never panics and never aborts on one bad row.
-async fn tick(queue: &TaskQueue, pg: &PgStore, now: DateTime<Utc>, cfg: &WatchdogConfig) {
+async fn tick(pg: &PgStore, now: DateTime<Utc>, cfg: &WatchdogConfig) {
     let rows = match pg.list_recoverable_runs().await {
         Ok(rows) => rows,
         Err(e) => {
@@ -123,7 +78,7 @@ async fn tick(queue: &TaskQueue, pg: &PgStore, now: DateTime<Utc>, cfg: &Watchdo
         }
     };
 
-    for (id, status_str, heartbeat, started_at, attempts) in rows {
+    for (id, status_str, heartbeat, started_at, _recovery_attempts) in rows {
         let Some(status) = RunStatus::from_db_str(&status_str) else {
             tracing::warn!(run_id = %id, status = %status_str, "watchdog_scheduler: unknown run_status; skipping");
             continue;
@@ -151,8 +106,8 @@ async fn tick(queue: &TaskQueue, pg: &PgStore, now: DateTime<Utc>, cfg: &Watchdo
             }
         };
 
-        let action = assess_run(status, last_progress, last_heartbeat, now, attempts, cfg);
-        if let Err(e) = apply_action(queue, pg, &id, action, attempts).await {
+        let action = assess_run(status, last_progress, now, cfg);
+        if let Err(e) = apply_action(pg, &id, action).await {
             // A single run's write failing must not stop the sweep over the rest.
             tracing::warn!(run_id = %id, error = %e, "watchdog_scheduler: applying action failed; skipping");
         }
@@ -160,11 +115,11 @@ async fn tick(queue: &TaskQueue, pg: &PgStore, now: DateTime<Utc>, cfg: &Watchdo
 }
 
 /// Spawn the watchdog for the daemon's lifetime.
-pub fn spawn(queue: Arc<TaskQueue>, pg: Arc<PgStore>) {
-    tokio::spawn(run(queue, pg));
+pub fn spawn(pg: Arc<PgStore>) {
+    tokio::spawn(run(pg));
 }
 
-async fn run(queue: Arc<TaskQueue>, pg: Arc<PgStore>) {
+async fn run(pg: Arc<PgStore>) {
     // Cadence lives in `sensei.schedules` (name `watchdog`); the tick is unchanged.
     let store = pg.clone();
     crate::tasks::ticker::run_scheduled(
@@ -172,9 +127,9 @@ async fn run(queue: Arc<TaskQueue>, pg: Arc<PgStore>) {
         "watchdog",
         std::sync::Arc::new(crate::notifications::DesktopNotifier),
         move || {
-            let (queue, pg) = (queue.clone(), store.clone());
+            let pg = store.clone();
             async move {
-                tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
+                tick(&pg, Utc::now(), &WatchdogConfig::default()).await;
                 Ok(())
             }
         },
@@ -232,19 +187,6 @@ mod tests {
             .unwrap();
     }
 
-    /// Read `recovery_attempts` directly — it's deliberately not on the `Run`
-    /// struct (the watchdog uses a lightweight query), so a test reads it raw.
-    async fn recovery_attempts(pg: &PgStore, id: &uuid::Uuid) -> i32 {
-        let (n,): (i32,) = sqlx_core::query_as::query_as(
-            "SELECT recovery_attempts FROM activity.runs WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_one(pg.pool())
-        .await
-        .unwrap();
-        n
-    }
-
     // The DB-guarded tests share the global `activity.runs` table, and a tick is
     // a table-wide sweep. Serialize on the run-scheduler test lock so a sibling
     // scheduler test can't flip our staged run out from under an assertion.
@@ -253,13 +195,12 @@ mod tests {
     #[tokio::test]
     async fn tick_marks_a_stale_running_run_stalled() {
         let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
 
         let id = pg.create_run(&NewRun::default()).await.unwrap(); // running
         // 1 hour stale > 20-min default window.
         force_liveness(&pg, &id, RunStatus::Running, 3600, 0).await;
 
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
+        tick(&pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(run.status, RunStatus::Stalled, "stale running run → stalled");
@@ -276,7 +217,6 @@ mod tests {
     #[tokio::test]
     async fn tick_keeps_a_running_run_with_recent_progress_untouched() {
         let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         // Old start (would stall via the started_at fallback) BUT a fresh progress
@@ -296,7 +236,7 @@ mod tests {
         .await
         .unwrap(); // fresh progress, just now
 
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
+        tick(&pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(
@@ -319,7 +259,6 @@ mod tests {
         use sensei_model::model::dojo::gate::{GateOutcome, classify_hard_block, gate_event};
 
         let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         force_liveness(&pg, &id, RunStatus::Running, 3600, 0).await; // started 1h ago
@@ -352,7 +291,7 @@ mod tests {
             None,
             "gate records are not agent progress"
         );
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
+        tick(&pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(
@@ -365,76 +304,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tick_recovers_a_stalled_run_under_the_cap() {
-        let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
-
-        let id = pg.create_run(&NewRun::default()).await.unwrap();
-        // Stalled, 1h stale, attempts = 0 (under the max of 3) → Recover{1}.
-        force_liveness(&pg, &id, RunStatus::Stalled, 3600, 0).await;
-
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
-
-        let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RunStatus::Running, "recovered run is running again");
-        assert_eq!(recovery_attempts(&pg, &id).await, 1, "attempt counter incremented");
-        // Heartbeat refreshed so it isn't instantly re-stalled next tick.
-        assert!(run.heartbeat_at.is_some(), "recover refreshes the heartbeat");
-
-        let kinds: Vec<RunEventKind> =
-            pg.list_run_events(&id, 10).await.unwrap().into_iter().map(|e| e.kind).collect();
-        assert!(
-            kinds.contains(&RunEventKind::Recovered),
-            "a Recovered event was logged, got {kinds:?}"
-        );
-
-        // An AdvanceRun tick was enqueued for the recovered run.
-        let n = queue.status().await.pending;
-        let mut saw = false;
-        for _ in 0..n {
-            let t = queue.next_task().await;
-            if t.kind == crate::tasks::TaskKind::AdvanceRun && t.path == id.to_string() {
-                saw = true;
-            }
-        }
-        assert!(saw, "recover enqueues an AdvanceRun tick for the run");
-
-        delete_run(&pg, &id).await;
-    }
-
-    #[tokio::test]
-    async fn tick_crashes_a_stalled_run_at_the_cap() {
-        let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
-
-        let id = pg.create_run(&NewRun::default()).await.unwrap();
-        // Stalled, 1h stale, attempts = 3 (== max) → Crash.
-        force_liveness(&pg, &id, RunStatus::Stalled, 3600, 3).await;
-
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
-
-        let run = pg.get_run(&id).await.unwrap().unwrap();
-        assert_eq!(run.status, RunStatus::Crashed, "exhausted recovery → crashed");
-        let kinds: Vec<RunEventKind> =
-            pg.list_run_events(&id, 10).await.unwrap().into_iter().map(|e| e.kind).collect();
-        assert!(
-            kinds.contains(&RunEventKind::Crashed),
-            "a Crashed event was logged, got {kinds:?}"
-        );
-
-        delete_run(&pg, &id).await;
-    }
-
-    #[tokio::test]
     async fn tick_leaves_a_fresh_running_run_untouched() {
         let pg = PgStore::test_store().await;
-        let queue = TaskQueue::with_max_repos(16);
 
         let id = pg.create_run(&NewRun::default()).await.unwrap();
         // Fresh heartbeat (5s old) → Healthy, no change.
         force_liveness(&pg, &id, RunStatus::Running, 5, 0).await;
 
-        tick(&queue, &pg, Utc::now(), &WatchdogConfig::default()).await;
+        tick(&pg, Utc::now(), &WatchdogConfig::default()).await;
 
         let run = pg.get_run(&id).await.unwrap().unwrap();
         assert_eq!(run.status, RunStatus::Running, "a fresh run is left running");

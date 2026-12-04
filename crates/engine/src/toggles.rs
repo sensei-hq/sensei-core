@@ -340,7 +340,6 @@ fn verify_signature_bytes(
 /// `every_api_route_has_a_module` test enforces it against routes.rs.
 const MODULE_ROUTES: &[(&str, &str)] = &[
     ("/api/workspaces", "observatory-home"),
-    ("/api/relay/", "relay"),
     ("/api/runs", "runs-planning"),
     ("/api/playbook", "runs-planning"),
     ("/api/planner", "runs-planning"),
@@ -457,13 +456,13 @@ pub fn guard_decision(
     Some((axum::http::StatusCode::NOT_FOUND, body))
 }
 
-/// All known module ids, for the effective-states read.
+/// The host's own module ids. An add-on's module is the signed manifest's data
+/// (relay spec E8), listed through it.
 pub const ALL_MODULES: &[&str] = &[
     "setup-assistants",
     "health-ops",
     "observatory-home",
     "runs-planning",
-    "relay",
     "code-intelligence",
     "diagrams-codemap",
     "sessions-analysis",
@@ -478,11 +477,16 @@ pub const ALL_MODULES: &[&str] = &[
     "workflow-commands",
 ];
 
-/// Effective states for nav gating: every known module → bool.
+/// Effective states for nav gating: every host module and every module the
+/// loaded manifest names (an add-on's) → bool.
 pub fn effective_map(state: &ToggleState) -> serde_json::Value {
+    let mut ids: std::collections::BTreeSet<String> =
+        ALL_MODULES.iter().map(|m| m.to_string()).collect();
+    ids.extend(state.inner.read().unwrap().modules.keys().cloned());
     let mut map = serde_json::Map::new();
-    for m in ALL_MODULES {
-        map.insert(m.to_string(), serde_json::Value::Bool(state.is_on(m)));
+    for m in ids {
+        let on = state.is_on(&m);
+        map.insert(m, serde_json::Value::Bool(on));
     }
     serde_json::Value::Object(map)
 }

@@ -19,8 +19,4 @@ pub mod client;
 pub mod contribute;
 pub mod delivery;
 pub mod memberships;
-pub mod relay_constitution;
-pub mod relay_nudge;
-pub mod relay_project;
-pub mod relay_run_project;
 pub mod routing;

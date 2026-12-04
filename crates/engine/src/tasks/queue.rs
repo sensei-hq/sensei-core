@@ -736,9 +736,8 @@ impl TaskQueue {
 
     /// True if a task of `kind` AND `path` is currently pending, blocked, or
     /// running. The per-(kind, path) variant of [`has_pending_kind`] — used by
-    /// the advance-run scheduler to de-dup `AdvanceRun` ticks for the same run
-    /// (run id rides in `task.path`) so a backed-up queue never piles up
-    /// duplicate ticks for one run in the unbounded `VecDeque`.
+    /// callers to de-dup a kind of work for the same path (a scan per root), so a
+    /// backed-up queue never piles up duplicates in the unbounded `VecDeque`.
     pub async fn has_pending_kind_path(&self, kind: super::TaskKind, path: &str) -> bool {
         let state = self.inner.lock().await;
         state.pending.iter().any(|t| t.kind == kind && t.path == path)
@@ -1253,28 +1252,28 @@ mod tests {
         let run_b = "bbbbbbbb-0000-0000-0000-000000000000";
 
         // Empty queue: nothing pending for either run.
-        assert!(!q.has_pending_kind_path(TaskKind::AdvanceRun, run_a).await);
+        assert!(!q.has_pending_kind_path(TaskKind::ScanRoot, run_a).await);
 
-        q.enqueue(Task::new(TaskKind::AdvanceRun, "", run_a)).await;
+        q.enqueue(Task::new(TaskKind::ScanRoot, "", run_a)).await;
 
         // Same kind AND path → pending.
-        assert!(q.has_pending_kind_path(TaskKind::AdvanceRun, run_a).await);
+        assert!(q.has_pending_kind_path(TaskKind::ScanRoot, run_a).await);
         // Same kind, different path → not pending (per-run scoping).
-        assert!(!q.has_pending_kind_path(TaskKind::AdvanceRun, run_b).await);
+        assert!(!q.has_pending_kind_path(TaskKind::ScanRoot, run_b).await);
         // Same path, different kind → not pending.
         assert!(!q.has_pending_kind_path(TaskKind::ProcessFile, run_a).await);
 
-        // A running (dequeued) AdvanceRun still counts as pending for its run.
+        // A running (dequeued) ScanRoot still counts as pending for its run.
         let t = q.next_task().await;
         assert_eq!(t.path, run_a);
         assert!(
-            q.has_pending_kind_path(TaskKind::AdvanceRun, run_a).await,
+            q.has_pending_kind_path(TaskKind::ScanRoot, run_a).await,
             "a running tick still blocks a duplicate enqueue"
         );
 
         // Once completed, it's gone from the active set.
         q.complete(t.id).await;
-        assert!(!q.has_pending_kind_path(TaskKind::AdvanceRun, run_a).await);
+        assert!(!q.has_pending_kind_path(TaskKind::ScanRoot, run_a).await);
     }
 
     #[tokio::test]

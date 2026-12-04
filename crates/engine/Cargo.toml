@@ -8,7 +8,7 @@ description = "The sensei engine: the domain services, workers and gateway setup
 # The fixtures the daemon's tests share (task contexts, tracker scripts, …). A
 # dependency is built without `cfg(test)`, so `senseid` turns this on for its
 # tests only.
-test-support = ["dep:tempfile", "sensei-store/test-support", "sensei-model/test-support", "sensei-relay/test-support", "sensei-indexer/test-support", "sensei-transcript/test-support"]
+test-support = ["dep:tempfile", "sensei-store/test-support", "sensei-model/test-support", "sensei-indexer/test-support", "sensei-transcript/test-support"]
 # Opt-in in-process inference adapters (from sensei-local-providers, coldbooted
 # by sensei-local-engine). Each enables heavyweight native deps (ORT runtime for
 # fastembed / ort, C++ for llama.cpp). Off by default — the daemon ships only
@@ -24,7 +24,6 @@ embedded-ort = ["local-engine/ort", "local-providers/ort"]
 tempfile = { workspace = true, optional = true }
 sensei-indexer = { path = "../indexer" }
 sensei-model = { path = "../model" }
-sensei-relay = { path = "../relay" }
 sensei-store = { path = "../store" }
 sensei-transcript = { path = "../transcript" }
 # HTTP server
@@ -118,13 +117,6 @@ local-engine = { package = "sensei-local-engine", git = "https://github.com/sens
 # in (with its heavy native backend) only when an embedded-* feature is enabled.
 local-providers = { package = "sensei-local-providers", git = "https://github.com/sensei-hq/gateway.git", tag = "v0.7.0", optional = true }
 dojo-protocol = { path = "../dojo-protocol" }
-# Relay P5.2 — ACP (Agent Client Protocol) observe-first. The spec's official
-# Rust SDK (Apache-2.0, Zed-maintained). We use only its `schema::v1` wire types
-# (SessionNotification / SessionUpdate / Plan / ToolCall — pure serde) for the
-# observe→segment mapping; the live client connection loop is P5.2b. Pinned to a
-# release ≥7 days old (1.2.0 published 2026-07-07). Default features only — no
-# `unstable_*` features enabled.
-agent-client-protocol = "=1.2.0"
 sensei-foundation = { workspace = true }
 sensei-logger = { path = "../logger" }
 ed25519-dalek = "3"
@@ -132,7 +124,6 @@ ed25519-dalek = "3"
 [dev-dependencies]
 sensei-indexer = { path = "../indexer", features = ["test-support"] }
 sensei-model = { path = "../model", features = ["test-support"] }
-sensei-relay = { path = "../relay", features = ["test-support"] }
 sensei-store = { path = "../store", features = ["test-support"] }
 sensei-transcript = { path = "../transcript", features = ["test-support"] }
 serial_test = "3"

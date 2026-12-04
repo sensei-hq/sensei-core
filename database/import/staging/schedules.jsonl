@@ -1,5 +1,4 @@
 {"name":"activity_prune","enabled":true,"interval_secs":86400,"modified_at":"2026-08-27"}
-{"name":"advance_run","enabled":true,"interval_secs":15,"modified_at":"2026-08-27"}
 {"name":"analyzer","enabled":true,"interval_secs":3600,"modified_at":"2026-08-27"}
 {"name":"capture_drain","enabled":true,"interval_secs":300,"modified_at":"2026-08-27"}
 {"name":"contribute","enabled":true,"interval_secs":3600,"modified_at":"2026-08-27"}

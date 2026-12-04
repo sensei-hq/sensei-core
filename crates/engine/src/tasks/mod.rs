@@ -20,7 +20,6 @@
 //! dependencies to complete.
 
 pub mod activity_pruner;
-pub mod advance_run_scheduler;
 pub mod analyzer_scheduler;
 pub mod capture_drain;
 pub mod code_index;
@@ -200,22 +199,6 @@ pub enum TaskKind {
     /// `source='learned', enabled=false` proposals). Idempotent; enqueued once
     /// per scheduler tick alongside the other global passes.
     LearnPlaybooks,
-    /// Relay segment-publish (A2): project a session's latest `TodoWrite` into
-    /// the relay outline and push it to every enrolled Dōjō. The assistant
-    /// `session_id` is carried in `task.path` (and used directly as the relay
-    /// `run_id`). Enqueued by `ingest_hook_event` on each `TodoWrite`.
-    PublishRelaySegments,
-    /// Relay-engine (P3.2): advance one autonomous run by a tick — the run id is
-    /// carried in `task.path`. Enqueued each scheduler tick per active run (and
-    /// per just-resumed run). P3.2 only heartbeats + logs a housekeeping event;
-    /// the agent spawn/drive plugs in at the `// P3.3 SEAM` in the handler.
-    AdvanceRun,
-    /// Relay run→relay publish bridge (P1): federate one daemon-owned run
-    /// (`activity.runs`) to `dojo.relay_sessions` so Dev can watch the build —
-    /// the run id is carried in `task.path`. Enqueued each scheduler tick per
-    /// active run (beside `AdvanceRun`). STATUS only (publishes status + heartbeat
-    /// + stall + plan segments); never drives the run.
-    PublishRun,
     /// Metrics pipeline (watermark engine): the per-(workspace, group) CHILD —
     /// compute ONE base metric group for ONE workspace. The group (the registry
     /// `task_name`, e.g. `"session_outcomes"`) rides in `task.path`, the workspace
@@ -370,9 +353,6 @@ impl TaskKind {
         Self::WarmInsightCopy,
         Self::LearnPlaybooks,
         Self::ScanDocDrift,
-        Self::PublishRelaySegments,
-        Self::AdvanceRun,
-        Self::PublishRun,
     ];
 
     /// The single source of per-kind truth.
@@ -740,30 +720,6 @@ impl TaskKind {
                 pipeline: Pipeline::Inference,
                 stage: Stage::Derive,
                 budget_secs: 600,
-                retryable: false,
-                max_running: None,
-            },
-            Self::PublishRelaySegments => KindInfo {
-                name: "publish_relay_segments",
-                pipeline: Pipeline::Inference,
-                stage: Stage::Publish,
-                budget_secs: 180,
-                retryable: false,
-                max_running: None,
-            },
-            Self::AdvanceRun => KindInfo {
-                name: "advance_run",
-                pipeline: Pipeline::Inference,
-                stage: Stage::Publish,
-                budget_secs: 180,
-                retryable: false,
-                max_running: None,
-            },
-            Self::PublishRun => KindInfo {
-                name: "publish_run",
-                pipeline: Pipeline::Inference,
-                stage: Stage::Publish,
-                budget_secs: 180,
                 retryable: false,
                 max_running: None,
             },
@@ -1185,8 +1141,6 @@ mod tests {
         assert_eq!(TaskKind::MeasureVerdicts.to_string(), "measure_verdicts");
         assert_eq!(TaskKind::ScanDocDrift.to_string(), "scan_doc_drift");
         assert_eq!(TaskKind::ClassifyPendingVerdicts.to_string(), "classify_pending_verdicts");
-        assert_eq!(TaskKind::AdvanceRun.to_string(), "advance_run");
-        assert_eq!(TaskKind::PublishRelaySegments.to_string(), "publish_relay_segments");
         assert_eq!(TaskKind::ComputeGroupMetrics.to_string(), "compute_group_metrics");
         assert_eq!(TaskKind::ComputeHealth.to_string(), "compute_health");
         assert_eq!(TaskKind::ComputeWorkspaceMetrics.to_string(), "compute_workspace_metrics");

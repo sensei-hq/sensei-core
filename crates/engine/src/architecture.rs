@@ -3,7 +3,7 @@
 //! Calls are meant to run one way: model and pure logic at the bottom, then data
 //! access, domain services, workers, the API, and the entry point. A module may
 //! depend on its own layer and the ones below it, never above. The model, the
-//! indexer, the transcript parsers, the relay core and the store (data access)
+//! indexer, the transcript parsers and the store (data access)
 //! are crates of their own now, so a crate boundary holds those lines.
 //!
 //! Measured 2026-12-01 (`docs/analysis/2026-12-01-architecture-zones-and-layers.md`):
@@ -71,7 +71,6 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("federation", Layer::Domain),
     ("gateway_setup", Layer::Domain),
     ("installer", Layer::Domain),
-    ("relay_drivers", Layer::Domain),
     ("sdlc", Layer::Domain),
     ("toggles", Layer::Domain),
     ("tool_discovery", Layer::Domain),
@@ -525,12 +524,11 @@ mod tests {
     #[test]
     fn the_core_names_nothing_public() {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        const CORE: [&str; 11] = [
+        const CORE: [&str; 10] = [
             "model",
             "indexer",
             "transcript",
             "transcript-formats",
-            "relay",
             "store",
             "engine",
             "foundation",
