@@ -226,13 +226,58 @@ pub fn corpus_rust_sources() -> Vec<(String, String)> {
 /// `node_modules` and build output are excluded, and so is everything
 /// generated: `.svelte-kit` holds code nobody wrote, so a defect found in it is
 /// a defect in a generator rather than in this reader.
+///
+/// The front ends live in other repositories (sensei's `app/`, the dōjō's
+/// `dojo/`) once the core stands alone: `SENSEI_FRONT_ENDS` names them there.
 #[cfg(any(test, feature = "test-support"))]
 fn corpus_web_sources() -> Vec<(String, String)> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(|p| p.parent())
         .expect("the crate sits two levels below the workspace root");
-    web_sources_under(root, &["app", "dojo"], 200)
+    let named = std::env::var("SENSEI_FRONT_ENDS").ok();
+    let dirs = front_end_dirs(named.as_deref(), root).unwrap_or_else(|e| panic!("{e}"));
+    let mut out = Vec::new();
+    for dir in &dirs {
+        // Relative to the front end's parent, so each keeps its directory name
+        // (`app/…`, `dojo/…`): one package per front end.
+        let parent = dir.parent().unwrap_or(dir);
+        let top = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_else(|| panic!("SENSEI_FRONT_ENDS: {} names no directory", dir.display()));
+        out.extend(web_sources_under(parent, &[top], 0));
+    }
+    assert!(out.len() >= 200, "expected at least 200 files under {dirs:?}, found {}", out.len());
+    out.sort_by(|(a, _), (b, _)| a.cmp(b));
+    out
+}
+
+/// The front ends the web corpus reads: `named` (`SENSEI_FRONT_ENDS`, colon-
+/// separated directories) when set, else this checkout's `app/` and `dojo/`.
+/// Neither is an error, never an empty corpus.
+#[cfg(any(test, feature = "test-support"))]
+fn front_end_dirs(
+    named: Option<&str>,
+    root: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    if let Some(list) = named.filter(|l| !l.trim().is_empty()) {
+        return Ok(list
+            .split(':')
+            .filter(|d| !d.is_empty())
+            .map(std::path::PathBuf::from)
+            .collect());
+    }
+    let here: Vec<_> =
+        ["app", "dojo"].iter().map(|d| root.join(d)).filter(|d| d.is_dir()).collect();
+    if here.is_empty() {
+        return Err(format!(
+            "no front ends in {} to read: set SENSEI_FRONT_ENDS to their directories \
+             (e.g. ../sensei/app:../dojo/dojo)",
+            root.display()
+        ));
+    }
+    Ok(here)
 }
 
 /// The same reader, pointed anywhere.
