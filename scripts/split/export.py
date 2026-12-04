@@ -153,7 +153,37 @@ def root_cargo(repo_members: list[str], core: dict[str, str], tag: str, git: str
     return "\n".join(lines) + "\n" + rest
 
 
+def self_test() -> int:
+    fails = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            fails.append(what)
+
+    vals = {"CORE_TAG": "core-v1.2.3", "SENSEI_REF": "v1.2.3"}
+    check(render("tag @CORE_TAG@ ref @SENSEI_REF@", vals) == "tag core-v1.2.3 ref v1.2.3",
+          "placeholders take the export's values")
+    try:
+        render("@NOPE@", vals)
+        check(False, "an unknown placeholder stops the export")
+    except ValueError:
+        check(True, "an unknown placeholder stops the export")
+    check(render("user@example.com @ 2", vals) == "user@example.com @ 2",
+          "an @ that is no placeholder is left alone")
+
+    ignore = gitignore("target\n", None)
+    check(".core\n" in ignore and ".core/" not in ignore,
+          "the core checkout is ignored as a link too (no trailing slash)")
+    check(gitignore("target\n", "\n.shell\n").rstrip().endswith(".shell"),
+          "a repository's own ignores are appended")
+    print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
+    return 1 if fails else 0
+
+
 def main() -> int:
+    if "--self-test" in sys.argv:
+        return self_test()
     ap = argparse.ArgumentParser()
     ap.add_argument("repo")
     ap.add_argument("dest", type=pathlib.Path)
