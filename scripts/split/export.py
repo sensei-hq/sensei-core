@@ -190,6 +190,17 @@ def self_test() -> int:
     base = {"R1": {"crates/engine/src/a.rs": 2, "crates/cli/src/m.rs": 3}, "T3": {"app/src/b.ts": 1}}
     check(narrow_baseline(base, mine) == {"R1": {"crates/engine/src/a.rs": 2}},
           "the fabrication baseline keeps this repository's cells; a rule left empty goes")
+    def home(path: str) -> str | None:
+        return "sensei-hq/sensei" if path.startswith(("homebrew", "docs/architecture/guide.md")) else None
+
+    md = "see [g](../architecture/guide.md#tokens), [here](local.md), [web](https://x.y), [h](#top)"
+    check(relink(md, "docs/design/a.md", home) ==
+          "see [g](https://github.com/sensei-hq/sensei/blob/HEAD/docs/architecture/guide.md#tokens), "
+          "[here](local.md), [web](https://x.y), [h](#top)",
+          "a doc link into another repository becomes that repository's GitHub URL")
+    check(relink("[tap](../../homebrew/)", "docs/prd/a.md", home) ==
+          "[tap](https://github.com/sensei-hq/sensei/blob/HEAD/homebrew/)",
+          "a link to a directory of another repository resolves too")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
 
