@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Rebuild one repository's history from the monorepo's (scripts/split/repos.toml).
 
-    scripts/split/history.py core DEST --ref HEAD --mailmap ~/private/split.mailmap
+    scripts/split/history.py core DEST --mailmap ~/.sensei/split.mailmap --redact ~/.sensei/split.redact
 
 DEST (a new bare repository) gets every commit of `--ref` that touched a path the
 repository owns — the same ownership export.py applies, so the history and the export
 agree — with each commit's original author, date and message. Commits that touched
-nothing of it are dropped; identities are rewritten by the mailmap. The mailmap stays
-outside the repository: it names the addresses it replaces.
+nothing of it are dropped; identities are rewritten by the mailmap, and the redaction
+expressions are applied to every message and file version. Both stay outside the
+repository: they name what they replace.
 
 Read-only on this checkout; DEST must not exist. The export lands on top as the cut
 commit (see the S9 cut runbook).
@@ -45,9 +46,12 @@ def filter_repo():
     return mod
 
 
-def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: pathlib.Path) -> None:
+def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: pathlib.Path,
+            redact: pathlib.Path) -> None:
     """DEST: a bare clone of SRC's `ref` (as `develop`) holding only the paths `keep`
-    accepts, identities rewritten by `mailmap`; commits left empty are pruned."""
+    accepts, identities rewritten by `mailmap`, and `redact`'s replacements (git
+    filter-repo expressions) applied to every message and every file version;
+    commits left empty are pruned."""
     if dest.exists():
         raise SystemExit(f"history: {dest} exists; refusing to write into it")
     env = git_env()
@@ -56,7 +60,8 @@ def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: path
                    cwd=dest, env=env, check=True)
     fr = filter_repo()
     args = fr.FilteringOptions.parse_args(
-        ["--force", "--quiet", "--refs", "refs/heads/develop", "--mailmap", str(mailmap)])
+        ["--force", "--quiet", "--refs", "refs/heads/develop", "--mailmap", str(mailmap),
+         "--replace-message", str(redact), "--replace-text", str(redact)])
 
     def filename(name: bytes) -> bytes | None:
         return name if keep(name.decode("utf-8", "surrogateescape")) else None
@@ -129,12 +134,14 @@ def main() -> int:
     ap.add_argument("dest", type=pathlib.Path)
     ap.add_argument("--ref", default="HEAD", help="the monorepo ref whose history is rebuilt")
     ap.add_argument("--mailmap", type=pathlib.Path, required=True, help="identities to rewrite (kept outside the repo)")
+    ap.add_argument("--redact", type=pathlib.Path, required=True,
+                    help="filter-repo replacement expressions for messages and contents (kept outside the repo)")
     a = ap.parse_args()
     m, owners = export.load()
     if a.repo not in m["repos"]:
         print(f"history: no repository {a.repo!r} in {export.MANIFEST}", file=sys.stderr)
         return 2
-    rewrite(export.ROOT, a.ref, a.dest, lambda p: export.belongs(p, a.repo, m, owners), a.mailmap)
+    rewrite(export.ROOT, a.ref, a.dest, lambda p: export.belongs(p, a.repo, m, owners), a.mailmap, a.redact)
     n = subprocess.run(["git", "rev-list", "--count", "develop"], cwd=a.dest, env=git_env(),
                        check=True, capture_output=True, text=True).stdout.strip()
     print(f"history: {a.repo}: {n} commits -> {a.dest} (develop)")
