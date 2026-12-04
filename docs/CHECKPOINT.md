@@ -1,4 +1,4 @@
-# CHECKPOINT — 2026-12-03: relay removed from core, sensei and dōjō (steps 1–3, local)
+# CHECKPOINT — 2026-12-03: relay removed from core, sensei and dōjō (steps 1–3, pushed)
 
 **Goal (user):** working sensei-core, sensei and dōjō with relay gone; push; THEN build relay
 separately. The relay folder (`~/Developer/sensei-hq/relay`) only HOLDS the moved code: 346 bound
@@ -7,14 +7,14 @@ need not build. Its `docs/` is the user's — untouched.
 
 - On develop (`056d47da1`): S1–S4, S5 seams E1–E3, E6–E8 (add-on registry, MCP forwarding,
   `/api/addons` + rail, `/hook/gate` deciders, nudge providers, entitlement).
-- Local, not pushed (develop + this lane): step 1a/1b (daemon, MCP, CLI, engine, model,
+- On develop (`f1f52a480`), installed: step 1a/1b (daemon, MCP, CLI, engine, model,
   protocol, crates relay/relay-store/relay-engine), step 2 (app, `@sensei/state`, dōjō;
   `/you` lands on Workspaces; toggle overrides moved to `/v1/t/{tenant}/toggles/overrides`),
   step 3 (relay/relay_archive schemas out of the design). Ratchet rust 0 / ts 6 / db 27.
 - Verified so far: workspace clippy; app check + 3,535 unit; dōjō check + 2,315 unit; fresh
   default-scope deploy; `make ci-dojo-db` in sync, 85 SQL files; SQL plan check 0 failures.
-- Running: `scripts/test-affected.py` (full workspace) → scratchpad `s3.log`. Next: green →
-  push develop → checkpoint → install (`make crates && make install-service`).
+- Full workspace suite green (`--no-fail-fast`); installed; live daemon: `/api/addons` `[]`,
+  `/relay/*` 404, schedules list the 16 host workers. Next: S9 — the cut.
 
 **Kept for now (user rulings):** relay columns + enum values on host tables, the billing seat
 count over `dojo.relay_sessions` and its copy (6 TS lines), the dōjō-schema relay tables
