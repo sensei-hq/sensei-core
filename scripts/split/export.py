@@ -202,6 +202,19 @@ def self_test() -> int:
     check(relink("[tap](../../tapdir/)", "docs/prd/a.md", home) ==
           "[tap](https://github.com/sensei-hq/sensei/blob/HEAD/tapdir/)",
           "a link to a directory of another repository resolves too")
+
+    check(edit("count = (6, 5)", {"file": "f", "from": "(6, 5)", "to": "(4, 4)"}) == "count = (4, 4)",
+          "a cut edit replaces its text")
+    try:
+        edit("count = (4, 4)", {"file": "f", "from": "(6, 5)", "to": "(4, 4)"})
+        check(False, "a cut edit whose text is gone stops the export")
+    except ValueError:
+        check(True, "a cut edit whose text is gone stops the export")
+    try:
+        edit("a a", {"file": "f", "from": "a", "to": "b"})
+        check(False, "a cut edit that matches twice stops the export")
+    except ValueError:
+        check(True, "a cut edit that matches twice stops the export")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
 
