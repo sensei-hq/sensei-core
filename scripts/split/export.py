@@ -31,6 +31,11 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "scripts/split/repos.toml"
+# Per repository: files laid over the export (its Makefile, README, CLAUDE.md, …), with
+# @KEY@ placeholders rendered; `gitignore` there is appended to the generated .gitignore.
+TEMPLATES = ROOT / "scripts/split/templates"
+HARD_RULES = TEMPLATES / "hard-rules.md"
+PLACEHOLDER = re.compile(r"@([A-Z][A-Z_]+)@")
 CORE_GIT = "ssh://git@github.com/sensei-hq/sensei-core.git"
 
 
@@ -177,8 +182,47 @@ def self_test() -> int:
           "the core checkout is ignored as a link too (no trailing slash)")
     check(gitignore("target\n", "\n.shell\n").rstrip().endswith(".shell"),
           "a repository's own ignores are appended")
+    mine = {"crates/engine/src/a.rs"}
+    tsv = "file\trule\n# a note\ncrates/engine/src/a.rs\tR1\napp/src/b.ts\tT3\n"
+    check(narrow_tsv(tsv, mine) == "file\trule\n# a note\ncrates/engine/src/a.rs\tR1\n",
+          "a shared allowlist keeps its header, its notes and this repository's rows")
+    base = {"R1": {"crates/engine/src/a.rs": 2, "crates/cli/src/m.rs": 3}, "T3": {"app/src/b.ts": 1}}
+    check(narrow_baseline(base, mine) == {"R1": {"crates/engine/src/a.rs": 2}},
+          "the fabrication baseline keeps this repository's cells; a rule left empty goes")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
+
+
+def render(text: str, values: dict[str, str]) -> str:
+    """Every @KEY@ replaced by its value; an unknown key is an error, not a leftover."""
+    def sub(m: re.Match) -> str:
+        if m.group(1) not in values:
+            raise ValueError(f"no value for @{m.group(1)}@")
+        return values[m.group(1)]
+    return PLACEHOLDER.sub(sub, text)
+
+
+def gitignore(base: str, extra: str | None) -> str:
+    """The monorepo's ignores, the core checkout (`.core`: a clone or a link), and the
+    repository's own."""
+    out = base.rstrip("\n") + "\n\n# The core checkout scripts/fetch-core.sh makes (or links).\n.core\n"
+    return out + (extra if extra else "")
+
+
+def overlay(repo: str, dest: pathlib.Path, values: dict[str, str]) -> list[str]:
+    """Lay templates/<repo>/ over the export; returns the paths written."""
+    src = TEMPLATES / repo
+    written = []
+    for f in sorted(p for p in src.rglob("*") if p.is_file()):
+        rel = f.relative_to(src)
+        if rel.as_posix() == "gitignore":
+            continue
+        out = dest / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render(f.read_text(), values))
+        shutil.copymode(f, out)
+        written.append(rel.as_posix())
+    return written
 
 
 def main() -> int:
@@ -189,6 +233,7 @@ def main() -> int:
     ap.add_argument("dest", type=pathlib.Path)
     ap.add_argument("--core-tag", required=True)
     ap.add_argument("--core-git", default=CORE_GIT, help="the core's git URL (a file:// one for a dry run)")
+    ap.add_argument("--sensei-ref", default="main", help="the sensei ref the dōjō pins (deps.env)")
     a = ap.parse_args()
     m, owners = load()
     if a.repo not in m["repos"]:
@@ -220,9 +265,13 @@ def main() -> int:
         path.write_text(rewrite_manifest(text, core, own_ws, a.core_tag, a.core_git))
     if members:
         (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
-    gitignore = (ROOT / ".gitignore").read_text()
-    (a.dest / ".gitignore").write_text(gitignore + "\n# The core checkout scripts/fetch-core.sh makes.\n.core/\n")
+    extra = TEMPLATES / a.repo / "gitignore"
+    (a.dest / ".gitignore").write_text(
+        gitignore((ROOT / ".gitignore").read_text(), extra.read_text() if extra.exists() else None))
+    values = {"CORE_TAG": a.core_tag, "SENSEI_REF": a.sensei_ref, "HARD_RULES": HARD_RULES.read_text().rstrip("\n")}
+    written = overlay(a.repo, a.dest, values)
     print(f"export: {a.repo}: {len(files)} files -> {a.dest} (members: {', '.join(members) or 'none'})")
+    print(f"export: {a.repo}: from templates: {', '.join(written) or 'none'}")
     return 0
 
 
