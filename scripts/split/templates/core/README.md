@@ -1,12 +1,14 @@
 # sensei-core
 
-The private core of [Sensei](https://github.com/sensei-hq/sensei): the model, the
+The core of [Sensei](https://github.com/sensei-hq/sensei): the model, the
 indexer, the transcript parsers, the store, the engine, the foundation, and the
 schema (`database/`, managed with [dbd](https://github.com/sensei-hq/dbd)).
-Proprietary — see [LICENSE](LICENSE).
+Source-available under the [Functional Source License 1.1, Apache 2.0 future
+licence](LICENSE) (FSL-1.1-ALv2): use it for anything but a competing product; each
+version becomes Apache-2.0 two years after its release.
 
-The public `sensei` repository (daemon shell, CLI, MCP server, desktop app) and the
-private `dojo` repository use it as a git dependency at a tag (`core-vX.Y.Z`).
+The `sensei` repository (daemon shell, CLI, MCP server, desktop app) and the
+`dojo` repository use it as a git dependency at a tag (`core-vX.Y.Z`).
 
 ## Develop
 

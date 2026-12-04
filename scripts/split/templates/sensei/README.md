@@ -77,9 +77,6 @@ make test-template      # the test database, from the core's schema
 make test               # everything
 ```
 
-Cargo fetches the core over SSH. With an SSH agent, tell Cargo to use the git CLI:
-`export CARGO_NET_GIT_FETCH_WITH_CLI=true`.
-
 ### Working on the core at the same time
 
 Keep a `sensei-core` checkout beside this one and override the pinned tag with a
@@ -88,7 +85,7 @@ repository changes:
 
 ```toml
 # ../.cargo/config.toml — next to both checkouts
-[patch."ssh://git@github.com/sensei-hq/sensei-core.git"]
+[patch."https://github.com/sensei-hq/sensei-core.git"]
 sensei-model = { path = "sensei-core/crates/model" }
 sensei-indexer = { path = "sensei-core/crates/indexer" }
 sensei-transcript = { path = "sensei-core/crates/transcript" }
@@ -118,4 +115,5 @@ The tag runs `release.yml`: the builds, the GitHub release and the Homebrew tap.
 
 ## Licence
 
-[MIT](LICENSE). The core (`sensei-core`) is proprietary and not covered by it.
+[MIT](LICENSE). The core ([sensei-core](https://github.com/sensei-hq/sensei-core)) is
+source-available under its own licence, FSL-1.1-ALv2.

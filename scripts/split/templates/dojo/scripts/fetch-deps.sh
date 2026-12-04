@@ -3,8 +3,8 @@
 #
 #   .shell/ + packages → sensei (public): packages/ is the code the dōjō shares with
 #                        the desktop app; dojo/ imports it as ../packages.
-#   .core/             → sensei-core (private): the schema the specs read and the
-#                        deploy applies. Needs read access (a deploy key in CI).
+#   .core/             → sensei-core (public, FSL-1.1-ALv2): the schema the specs
+#                        read and the deploy applies.
 #
 # A checkout you already have serves instead of a clone: SENSEI_DIR=../sensei and
 # CORE_DIR=../sensei-core link it in place, so a change there is seen at once.
@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 . ./deps.env
 
 SENSEI_GIT=${SENSEI_GIT:-https://github.com/sensei-hq/sensei.git}
-CORE_GIT=${CORE_GIT:-git@github.com:sensei-hq/sensei-core.git}
+CORE_GIT=${CORE_GIT:-https://github.com/sensei-hq/sensei-core.git}
 
 # place DIR URL REF LOCAL — DIR is LOCAL linked when it is set, else URL at REF.
 place() {

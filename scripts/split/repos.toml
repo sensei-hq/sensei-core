@@ -10,7 +10,7 @@
 # core depends on anything.
 
 [repos.core]
-visibility = "private"
+visibility = "public"
 github = "sensei-hq/sensei-core"
 depends_on = []
 paths = [

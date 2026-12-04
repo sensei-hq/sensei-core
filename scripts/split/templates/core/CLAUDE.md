@@ -17,7 +17,7 @@ Keep this managed block so 'openspec update' can refresh the instructions.
 
 <!-- OPENSPEC:END -->
 
-# sensei-core — the private core
+# sensei-core — the core (FSL-1.1-ALv2)
 
 ## Structure
 

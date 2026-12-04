@@ -41,7 +41,7 @@ MANIFEST = ROOT / "scripts/split/repos.toml"
 TEMPLATES = ROOT / "scripts/split/templates"
 HARD_RULES = TEMPLATES / "hard-rules.md"
 PLACEHOLDER = re.compile(r"@([A-Z][A-Z_]+)@")
-CORE_GIT = "ssh://git@github.com/sensei-hq/sensei-core.git"
+CORE_GIT = "https://github.com/sensei-hq/sensei-core.git"
 
 
 def owner_of(path: str, owners: dict[str, str]) -> str | None:
@@ -139,7 +139,7 @@ def root_cargo(repo_members: list[str], core: dict[str, str], tag: str, git: str
     lines += [f'    "{p}",' for p in repo_members]
     lines += ["]", 'resolver = "2"', ""]
     lines += [
-        "# The private core (sensei-hq/sensei-core) at one tag. A developer with a core",
+        "# The core (sensei-hq/sensei-core, FSL-1.1-ALv2) at one tag. A developer with a core",
         "# checkout beside this one overrides it with a [patch] in a parent directory's",
         "# .cargo/config.toml (README).",
         "[workspace.dependencies]",

@@ -1,9 +1,9 @@
-## sensei-core — the private core: model, indexer, transcript, store, engine,
+## sensei-core — the core (FSL-1.1-ALv2): model, indexer, transcript, store, engine,
 ## foundation, logger, dojo-protocol, transcript-formats; the schema (database/);
 ## the docs and specs.
 ##
 ## Consumers (sensei, the dōjō) pin it by tag: `core-vX.Y.Z`. `make release-core`
-## cuts one. This repository has no hosted CI (it is private): `make ci` is its CI.
+## cuts one. `make ci` runs what CI runs.
 ##
 ## Checkouts of sensei and the dōjō beside this one (SENSEI=../sensei, DOJO=../dojo)
 ## are read by the checks that compare the core with them: the indexer's front-end
