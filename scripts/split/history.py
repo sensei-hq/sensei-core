@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Rebuild one repository's history from the monorepo's (scripts/split/repos.toml).
+
+    scripts/split/history.py core DEST --ref HEAD --mailmap ~/private/split.mailmap
+
+DEST (a new bare repository) gets every commit of `--ref` that touched a path the
+repository owns — the same ownership export.py applies, so the history and the export
+agree — with each commit's original author, date and message. Commits that touched
+nothing of it are dropped; identities are rewritten by the mailmap. The mailmap stays
+outside the repository: it names the addresses it replaces.
+
+Read-only on this checkout; DEST must not exist. The export lands on top as the cut
+commit (see the S9 cut runbook).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import export  # noqa: E402
+
+FILTER_REPO = shutil.which("git-filter-repo")
+
+
+def git_env() -> dict[str, str]:
+    """The environment without GIT_* (a hook's GIT_DIR would point git elsewhere)."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def self_test() -> int:
+    fails = []
+
+    def check(ok: bool, what: str) -> None:
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what}")
+        if not ok:
+            fails.append(what)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dest = pathlib.Path(tmp, "src"), pathlib.Path(tmp, "dest.git")
+        src.mkdir()
+        env = git_env()
+
+        def git(*args: str, cwd: pathlib.Path = src, extra: dict | None = None) -> str:
+            return subprocess.run(["git", *args], cwd=cwd, env={**env, **(extra or {})},
+                                  check=True, capture_output=True, text=True).stdout
+
+        git("init", "-q", "-b", "develop")
+        when = {"GIT_AUTHOR_DATE": "2026-03-06T10:00:00", "GIT_COMMITTER_DATE": "2026-03-06T10:00:00"}
+        who = {"GIT_AUTHOR_NAME": "Old Name", "GIT_AUTHOR_EMAIL": "old@corp.invalid",
+               "GIT_COMMITTER_NAME": "Old Name", "GIT_COMMITTER_EMAIL": "old@corp.invalid"}
+        (src / "keep").mkdir()
+        (src / "keep/a.txt").write_text("a\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "first", extra={**when, **who})
+        (src / "drop").mkdir()
+        (src / "drop/b.txt").write_text("b\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "only dropped paths", extra={**who})
+        mailmap = pathlib.Path(tmp, "mailmap")
+        mailmap.write_text("New Name <new@users.noreply.github.com> <old@corp.invalid>\n")
+
+        rewrite(src, "develop", dest, lambda p: p.startswith("keep/"), mailmap)
+        log = git("log", "--format=%an <%ae> %ad %s", "--date=short", "develop", cwd=dest).splitlines()
+        files = git("ls-tree", "-r", "--name-only", "develop", cwd=dest).split()
+        check(files == ["keep/a.txt"], "only the repository's paths are in its history")
+        check(log == ["New Name <new@users.noreply.github.com> 2026-03-06 first"],
+              "a commit keeps its date and message, takes the mailmap's identity; one touching nothing kept goes")
+    print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
+    return 1 if fails else 0
+
+
+def main() -> int:
+    if "--self-test" in sys.argv:
+        return self_test()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -222,6 +222,13 @@ def self_test() -> int:
           == ["Cargo.lock", "app/src-tauri/Cargo.lock"],
           "a repository with members gets the root lockfile; a copied workspace's lockfile is settled too")
     check(lockfiles(["dojo/package.json"], []) == [], "a repository without Rust has no lockfile")
+    m = {"repos": {"core": {"paths": ["docs"]}, "relay": {"paths": ["docs/relay"]}},
+         "shared": {"scripts/_lib.py": ["core", "relay"]}}
+    own = {"docs": "core", "docs/relay": "relay"}
+    check(belongs("docs/a.md", "core", m, own) and not belongs("docs/relay/plan.md", "core", m, own),
+          "a path belongs to its longest owner")
+    check(belongs("scripts/_lib.py", "relay", m, own), "a shared path belongs to each repository it is shared with")
+    check(not belongs("website/index.html", "core", m, own), "a path nobody owns belongs nowhere")
     check(CORE_GIT.startswith("https://"), "the core is public: its default URL needs no key or agent")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
