@@ -523,19 +523,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn effective_map_lists_all_seventeen_modules() {
-        let state = state_with(&[("trackers", "off")]);
+    fn effective_map_lists_the_host_modules_and_the_manifest_s_own() {
+        // An add-on's module is the manifest's data, not the host's code (relay
+        // spec E8): it is listed because the signed manifest names it.
+        let state = state_with(&[("trackers", "off"), ("an-addon", "on")]);
         let v = super::effective_map(&state);
         let obj = v.as_object().unwrap();
-        assert_eq!(obj.len(), 17);
+        assert_eq!(obj.len(), ALL_MODULES.len() + 2, "{obj:?}");
         assert_eq!(obj["runs-planning"], serde_json::Value::Bool(false));
-        assert_eq!(obj["relay"], serde_json::Value::Bool(false));
+        assert_eq!(obj["an-addon"], serde_json::Value::Bool(true));
+        assert_eq!(ALL_MODULES.len(), 16, "the host's own modules");
     }
 
     #[test]
     fn paths_map_to_modules() {
-        assert_eq!(module_for_path("/api/relay/register"), Some("relay"));
-        // Runs, the playbook and the planner are the free host's, not the relay add-on's.
+        // Runs, the playbook and the planner are the free host's.
         assert_eq!(module_for_path("/api/runs"), Some("runs-planning"));
         assert_eq!(module_for_path("/api/playbook"), Some("runs-planning"));
         assert_eq!(module_for_path("/api/planner"), Some("runs-planning"));
@@ -555,11 +557,11 @@ mod tests {
 
     #[test]
     fn guard_denies_off_module_with_code() {
-        let state = state_with(&[("relay", "off"), ("observatory-home", "on")]);
-        let (status, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
+        let state = state_with(&[("diagrams-codemap", "off"), ("observatory-home", "on")]);
+        let (status, body) = super::guard_decision(&state, "/api/graph/nodes").unwrap();
         assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
         assert_eq!(body["code"], "feature_disabled");
-        assert_eq!(body["module"], "relay");
+        assert_eq!(body["module"], "diagrams-codemap");
     }
 
     #[test]
@@ -572,8 +574,8 @@ mod tests {
 
     #[test]
     fn guard_denial_carries_no_upgrade_hint_for_an_unpaid_module() {
-        let state = state_with(&[("relay", "off")]);
-        let (_, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
+        let state = state_with(&[("diagrams-codemap", "off")]);
+        let (_, body) = super::guard_decision(&state, "/api/graph/nodes").unwrap();
         assert!(body.get("upgrade").is_none());
     }
 
@@ -744,11 +746,11 @@ mod tests {
 
     #[test]
     fn effective_payload_carries_states_and_local_overrides() {
-        let state = state_with(&[("relay", "off")]);
-        state.apply_local(r#"{"relay": "on"}"#);
+        let state = state_with(&[("an-addon", "off")]);
+        state.apply_local(r#"{"an-addon": "on"}"#);
         let v = super::effective_payload(&state);
-        assert_eq!(v["states"]["relay"], serde_json::Value::Bool(true));
-        assert_eq!(v["local_overrides"], serde_json::json!(["relay"]));
+        assert_eq!(v["states"]["an-addon"], serde_json::Value::Bool(true));
+        assert_eq!(v["local_overrides"], serde_json::json!(["an-addon"]));
     }
 
     /// Test blob signer (mirrors the dojo signer's canonical bytes).
