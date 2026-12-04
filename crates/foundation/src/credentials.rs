@@ -100,6 +100,25 @@ pub unsafe fn load_into_env() -> Result<(), String> {
     Ok(())
 }
 
+/// The value sensei connects with for `key`: the environment's, else the
+/// file's, read now. A process loads the file once at startup; reading it here
+/// too means a file written after this process started still counts, as it
+/// already does for the check that reports it ([`missing`]).
+pub fn current(key: &str) -> Result<Option<String>, String> {
+    let env = std::env::var(key).ok();
+    let file = match env_file() {
+        Some(path) => read(&path)?,
+        None => None,
+    };
+    Ok(pick(key, env, file))
+}
+
+fn pick(key: &str, env: Option<String>, file: Option<Vec<(String, String)>>) -> Option<String> {
+    env.filter(|v| !v.is_empty()).or_else(|| {
+        file?.into_iter().rev().find(|(k, v)| k == key && !v.is_empty()).map(|(_, v)| v)
+    })
+}
+
 /// Why the database credentials are not usable, when they are not: the file
 /// could not be read, or `PGUSER`/`PGPASSWORD` is set neither in the
 /// environment nor in the file. Names the file and the keys, never a value.
@@ -208,5 +227,14 @@ mod tests {
             problem(Path::new("/h/.env"), Err("/h/.env: line 3 is not KEY=VALUE".into()), |_| true)
                 .unwrap();
         assert!(msg.contains("line 3"), "{msg}");
+    }
+
+    #[test]
+    fn current_prefers_the_environment_then_the_files_last_line() {
+        let file = Some(pairs(&[("PGUSER", "a"), ("PGUSER", "b"), ("PGPASSWORD", "p")]));
+        assert_eq!(pick("PGUSER", Some("env".into()), file.clone()).as_deref(), Some("env"));
+        assert_eq!(pick("PGUSER", None, file.clone()).as_deref(), Some("b"));
+        assert_eq!(pick("PGUSER", Some(String::new()), file.clone()).as_deref(), Some("b"));
+        assert_eq!(pick("PGPASSWORD", None, None), None);
     }
 }

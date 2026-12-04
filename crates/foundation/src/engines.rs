@@ -246,9 +246,19 @@ pub fn needing_install(statuses: &[EngineStatus]) -> Vec<Engine> {
 
 // ── IO ──────────────────────────────────────────────────────────────────────
 
+/// The name to spawn `program` by. On Windows, npm is a batch script
+/// (`npm.cmd`), and a bare `npm` is not found: Rust's process search only
+/// tries `.exe`.
+fn spawn_name(program: &str, windows: bool) -> String {
+    match program {
+        "npm" if windows => "npm.cmd".to_string(),
+        _ => program.to_string(),
+    }
+}
+
 /// Run a probe within its budget; its trimmed stdout, or why there is none.
 fn run(program: &str, args: &[&str], timeout: Duration) -> Result<String, ProbeError> {
-    let mut cmd = Command::new(program);
+    let mut cmd = Command::new(spawn_name(program, cfg!(windows)));
     cmd.args(args);
     match output_with_timeout(cmd, timeout) {
         TimedOutcome::Done(out) if out.status.success() => {
@@ -568,5 +578,12 @@ mod tests {
         );
         assert!(matches!(run("false", &[], PROBE_TIMEOUT), Err(ProbeError::Exited(_))));
         assert_eq!(run("echo", &[" hi "], PROBE_TIMEOUT), Ok("hi".into()));
+    }
+
+    #[test]
+    fn npm_is_spawned_as_its_batch_script_on_windows_only() {
+        assert_eq!(spawn_name("npm", true), "npm.cmd");
+        assert_eq!(spawn_name("npm", false), "npm");
+        assert_eq!(spawn_name("rustup", true), "rustup");
     }
 }

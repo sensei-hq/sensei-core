@@ -13,18 +13,28 @@ use std::process::Command;
 use std::time::Duration;
 
 pub const CONTAINER: &str = "sensei-pg";
-pub const IMAGE: &str = "pgvector/pgvector:pg17";
+/// Fully qualified: Podman refuses a short name it cannot resolve without a
+/// prompt, and Docker reads `docker.io/` as its default anyway.
+pub const IMAGE: &str = "docker.io/pgvector/pgvector:pg17";
 pub const VOLUME: &str = "sensei-pgdata";
 
 /// A Postgres client tool, ready for its arguments: the host's own on macOS
-/// and Linux, the container's on Windows. The credentials reach the
-/// container's tool through `docker exec -e`, which forwards their values from
-/// this process's environment without putting them on a command line.
+/// and Linux, the container's on Windows.
+///
+/// In the container the user goes on the command line (`-e PGUSER=<user>`; a
+/// user name is no secret) and the password through `docker`'s environment
+/// (`-e PGPASSWORD` takes it from there), so it is never on a command line.
+/// Both are read now ([`crate::credentials::current`]), not from what this
+/// process loaded at startup.
 pub fn pg_tool(tool: &str) -> Result<Command, String> {
     #[cfg(windows)]
     {
-        let mut cmd = crate::util::command_for("docker")?;
-        cmd.args(exec_args(tool));
+        use crate::credentials::{PGPASSWORD, PGUSER, current};
+        let user = current(PGUSER)?.ok_or_else(|| format!("{PGUSER} is not set"))?;
+        let password = current(PGPASSWORD)?.ok_or_else(|| format!("{PGPASSWORD} is not set"))?;
+        let mut cmd = engine_cli()?;
+        cmd.env(PGPASSWORD, password);
+        cmd.args(exec_args(tool, &user));
         Ok(cmd)
     }
     #[cfg(not(windows))]
@@ -32,13 +42,11 @@ pub fn pg_tool(tool: &str) -> Result<Command, String> {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-fn exec_args(tool: &str) -> Vec<String> {
-    let mut args = vec!["exec".to_string()];
-    for key in crate::credentials::KEYS {
-        args.extend(["-e".to_string(), key.to_string()]);
-    }
-    args.extend([CONTAINER.to_string(), tool.to_string()]);
-    args
+fn exec_args(tool: &str, user: &str) -> Vec<String> {
+    use crate::credentials::{PGPASSWORD, PGUSER};
+    ["exec", "-e", &format!("{PGUSER}={user}"), "-e", PGPASSWORD, CONTAINER, tool]
+        .map(String::from)
+        .into()
 }
 
 /// `docker run` for a new container. The credentials are named, not valued:
@@ -53,8 +61,116 @@ pub fn run_args() -> Vec<String> {
     args
 }
 
+/// `restart` rather than `stop` + `start`: one call, and Podman sets up the
+/// container's published port again, which a container brought back by the
+/// engine's own restart policy can be left without.
+pub fn restart_args() -> Vec<String> {
+    ["restart", CONTAINER].map(String::from).into()
+}
+
 pub fn start_args() -> Vec<String> {
     ["start", CONTAINER].map(String::from).into()
+}
+
+/// The container engine's CLI, in order of preference: `docker` (Docker
+/// Desktop, Rancher Desktop, or a Podman install that added the `docker`
+/// alias), else `podman`. Both take the same arguments for everything here.
+pub const ENGINE_CLIS: [&str; 2] = ["docker", "podman"];
+
+pub fn engine_cli() -> Result<Command, String> {
+    pick_engine_cli(crate::util::which_binary).map(Command::new)
+}
+
+fn pick_engine_cli(which: impl Fn(&str) -> Option<String>) -> Result<String, String> {
+    ENGINE_CLIS
+        .iter()
+        .find_map(|name| which(name))
+        .ok_or_else(|| format!("neither {} is installed", ENGINE_CLIS.join(" nor ")))
+}
+
+/// What one address of the daemon's database host did when asked to speak
+/// Postgres.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reach {
+    /// Postgres answered.
+    Answers,
+    /// The connection failed at once; a client moves on to the next address.
+    Refused,
+    /// The connection hung, or was taken and then not answered: a client
+    /// stops here and waits. The port forward of a container engine can
+    /// accept on the host with nothing behind it.
+    Silent(String),
+}
+
+/// Postgres's `SSLRequest`: length 8, code 80877103. Every Postgres answers
+/// it with one byte, `S` or `N`, before any credentials are asked for.
+const SSL_REQUEST: [u8; 8] = [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f];
+
+/// Ask one address whether Postgres is behind it.
+pub fn reach(addr: std::net::SocketAddr, timeout: Duration) -> Reach {
+    use std::io::{Read, Write};
+    let mut stream = match std::net::TcpStream::connect_timeout(&addr, timeout) {
+        Ok(s) => s,
+        Err(e) => return connect_failure(addr, e.kind()),
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let mut reply = [0u8; 1];
+    match stream.write_all(&SSL_REQUEST).and_then(|()| stream.read_exact(&mut reply)) {
+        Ok(()) => ssl_reply(addr, reply[0]),
+        Err(e) => Reach::Silent(format!("{addr} took the connection but did not answer ({e})")),
+    }
+}
+
+/// A connect that timed out hangs a client too; any other failure is
+/// immediate, and the client moves on.
+fn connect_failure(addr: std::net::SocketAddr, kind: std::io::ErrorKind) -> Reach {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => {
+            Reach::Silent(format!("connecting to {addr} timed out"))
+        }
+        _ => Reach::Refused,
+    }
+}
+
+fn ssl_reply(addr: std::net::SocketAddr, byte: u8) -> Reach {
+    match byte {
+        b'S' | b'N' => Reach::Answers,
+        other => Reach::Silent(format!("{addr} answered {other:#04x}, which is not Postgres")),
+    }
+}
+
+/// Whether a client connecting to `host:port` reaches Postgres. A client
+/// tries the host's addresses in order: a refusal sends it to the next, a
+/// silent address stops it there. So the first address that is not refused
+/// decides.
+pub fn reachable(host: &str, port: u16, timeout: Duration) -> Result<(), String> {
+    use std::net::ToSocketAddrs;
+    let addrs: Vec<_> =
+        (host, port).to_socket_addrs().map_err(|e| format!("{host}: {e}"))?.collect();
+    first_decisive(host, port, addrs.into_iter().map(|a| reach(a, timeout)))
+}
+
+fn first_decisive(
+    host: &str,
+    port: u16,
+    reaches: impl Iterator<Item = Reach>,
+) -> Result<(), String> {
+    for r in reaches {
+        match r {
+            Reach::Answers => return Ok(()),
+            Reach::Silent(why) => return Err(why),
+            Reach::Refused => {}
+        }
+    }
+    Err(format!("nothing accepts connections on {host}:{port}"))
+}
+
+/// Postgres reachable where the daemon looks for it.
+pub fn reachable_from_host() -> Result<(), String> {
+    use crate::config::{POSTGRES_HOST, POSTGRES_PORT};
+    reachable(POSTGRES_HOST, POSTGRES_PORT, Duration::from_secs(3))
 }
 
 /// One `docker` invocation's result.
@@ -70,7 +186,7 @@ pub type Runner = fn(&[&str]) -> Result<Run, String>;
 
 /// The real [`Runner`], bounded so a wedged engine cannot hang a health check.
 pub fn docker(args: &[&str]) -> Result<Run, String> {
-    let mut cmd = crate::util::command_for("docker")?;
+    let mut cmd = engine_cli()?;
     cmd.args(args);
     match output_with_timeout(cmd, Duration::from_secs(15)) {
         TimedOutcome::Done(o) => Ok(Run {
@@ -101,17 +217,40 @@ pub fn state(run: Runner) -> State {
     if let Err(e) = run(&["--version"]) {
         return State::NoDocker(e);
     }
-    match run(&["info", "--format", "{{.ServerVersion}}"]) {
+    // Plain `info`, judged by its exit code: Docker's and Podman's `info`
+    // share no template field (`.ServerVersion` is Docker's alone), and both
+    // exit non-zero when their engine does not answer.
+    match run(&["info"]) {
         Ok(r) if r.ok => {}
         Ok(r) => return State::EngineDown(r.stderr),
         Err(e) => return State::EngineDown(e),
     }
-    match run(&["inspect", "--format", "{{.State.Running}}", CONTAINER]) {
-        Ok(r) if r.ok && r.stdout == "true" => State::Running,
-        Ok(r) if r.ok => State::Stopped,
-        Ok(r) if r.stderr.contains("No such") => State::Missing,
+    // `ps -a` rather than `inspect`: a missing container is then an empty
+    // answer, not an error whose wording differs between Docker, Podman and
+    // the tools that wrap them. The name filter is a pattern, so the exact
+    // name is matched here.
+    match run(&ps_args()) {
+        Ok(r) if r.ok => container_state(&r.stdout),
         Ok(r) => State::Unknown(r.stderr),
         Err(e) => State::Unknown(e),
+    }
+}
+
+fn ps_args() -> [&'static str; 6] {
+    ["ps", "-a", "--filter", "name=sensei-pg", "--format", "{{.Names}}\t{{.State}}"]
+}
+
+/// The container's state from `ps` lines of `name<TAB>state`. A state is
+/// `running`, or one of `created`/`exited`/`paused`/… — all not running.
+fn container_state(ps: &str) -> State {
+    let state = ps.lines().find_map(|line| {
+        let (name, state) = line.split_once('\t')?;
+        (name.trim() == CONTAINER).then(|| state.trim().to_ascii_lowercase())
+    });
+    match state.as_deref() {
+        None => State::Missing,
+        Some("running") => State::Running,
+        Some(_) => State::Stopped,
     }
 }
 
@@ -124,6 +263,97 @@ mod tests {
     }
     fn fail(stderr: &str) -> Result<Run, String> {
         Ok(Run { ok: false, stdout: String::new(), stderr: stderr.into() })
+    }
+
+    fn addr() -> std::net::SocketAddr {
+        "127.0.0.1:5432".parse().unwrap()
+    }
+
+    #[test]
+    fn postgres_answers_the_ssl_request_with_s_or_n() {
+        assert_eq!(ssl_reply(addr(), b'S'), Reach::Answers);
+        assert_eq!(ssl_reply(addr(), b'N'), Reach::Answers);
+        assert!(matches!(ssl_reply(addr(), b'H'), Reach::Silent(_)));
+    }
+
+    #[test]
+    fn a_refused_address_passes_the_client_to_the_next() {
+        let r = first_decisive("localhost", 5432, [Reach::Refused, Reach::Answers].into_iter());
+        assert_eq!(r, Ok(()));
+    }
+
+    #[test]
+    fn a_silent_address_stops_the_client_even_when_a_later_one_answers() {
+        let r = first_decisive(
+            "localhost",
+            5432,
+            [Reach::Silent("::1 hung".into()), Reach::Answers].into_iter(),
+        );
+        assert_eq!(r, Err("::1 hung".into()));
+    }
+
+    #[test]
+    fn with_every_address_refused_nothing_accepts() {
+        let r = first_decisive("localhost", 5432, [Reach::Refused, Reach::Refused].into_iter());
+        assert_eq!(r, Err("nothing accepts connections on localhost:5432".into()));
+    }
+
+    #[test]
+    fn a_listener_that_takes_the_connection_and_says_nothing_is_silent() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let hold = std::thread::spawn(move || {
+            let (s, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            drop(s);
+        });
+        assert!(matches!(reach(at, Duration::from_millis(200)), Reach::Silent(_)));
+        hold.join().unwrap();
+    }
+
+    #[test]
+    fn a_listener_that_answers_like_postgres_answers() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut req = [0u8; 8];
+            s.read_exact(&mut req).unwrap();
+            assert_eq!(req, SSL_REQUEST);
+            s.write_all(b"N").unwrap();
+        });
+        assert_eq!(reach(at, Duration::from_secs(2)), Reach::Answers);
+        serve.join().unwrap();
+    }
+
+    #[test]
+    fn a_refused_connect_moves_on_and_a_timed_out_one_hangs() {
+        use std::io::ErrorKind;
+        assert_eq!(connect_failure(addr(), ErrorKind::ConnectionRefused), Reach::Refused);
+        assert!(matches!(connect_failure(addr(), ErrorKind::TimedOut), Reach::Silent(_)));
+    }
+
+    #[test]
+    fn restart_restarts_the_sensei_container() {
+        assert_eq!(restart_args(), ["restart", "sensei-pg"]);
+    }
+
+    #[test]
+    fn docker_is_preferred_over_podman() {
+        let found = pick_engine_cli(|name| Some(format!("C:/bin/{name}.exe")));
+        assert_eq!(found, Ok("C:/bin/docker.exe".into()));
+    }
+
+    #[test]
+    fn podman_is_used_when_there_is_no_docker() {
+        let found = pick_engine_cli(|name| (name == "podman").then(|| "C:/bin/podman.exe".into()));
+        assert_eq!(found, Ok("C:/bin/podman.exe".into()));
+    }
+
+    #[test]
+    fn with_neither_the_error_names_both() {
+        assert_eq!(pick_engine_cli(|_| None), Err("neither docker nor podman is installed".into()));
     }
 
     #[test]
@@ -143,51 +373,63 @@ mod tests {
     }
 
     #[test]
-    fn container_missing() {
-        let s = state(|a| match a[0] {
-            "inspect" => fail("Error: No such object: sensei-pg"),
-            _ => ok("27.0"),
-        });
-        assert_eq!(s, State::Missing);
-    }
-
-    #[test]
-    fn container_stopped() {
-        assert_eq!(
-            state(|a| if a[0] == "inspect" { ok("false") } else { ok("27.0") }),
-            State::Stopped
-        );
-    }
-
-    #[test]
-    fn container_running() {
-        assert_eq!(
-            state(|a| if a[0] == "inspect" { ok("true") } else { ok("27.0") }),
-            State::Running
-        );
-    }
-
-    #[test]
-    fn an_unexplained_inspect_failure_is_not_taken_for_missing() {
-        let s = state(|a| if a[0] == "inspect" { fail("permission denied") } else { ok("27.0") });
-        assert_eq!(s, State::Unknown("permission denied".into()));
-    }
-
-    #[test]
-    fn inspect_asks_about_the_sensei_container() {
+    fn the_engine_check_asks_info_with_no_template_podman_cannot_evaluate() {
         let s = state(|a| match a {
-            ["inspect", "--format", "{{.State.Running}}", "sensei-pg"] => ok("true"),
-            ["inspect", ..] => fail("wrong container"),
-            _ => ok("27.0"),
+            ["info"] => ok("host: ..."),
+            ["info", ..] => fail("can't evaluate field ServerVersion in type system.infoReport"),
+            ["ps", ..] => ok("sensei-pg\trunning"),
+            _ => ok("podman version 5.3.1"),
         });
         assert_eq!(s, State::Running);
     }
 
     #[test]
-    fn exec_forwards_the_credentials_by_name() {
+    fn container_missing_is_an_empty_listing() {
+        assert_eq!(state(|a| if a[0] == "ps" { ok("") } else { ok("27.0") }), State::Missing);
+    }
+
+    #[test]
+    fn a_container_whose_name_only_contains_sensei_pg_is_not_it() {
+        let s = state(|a| if a[0] == "ps" { ok("sensei-pg-old\trunning") } else { ok("27.0") });
+        assert_eq!(s, State::Missing);
+    }
+
+    #[test]
+    fn container_stopped() {
+        for st in ["exited", "created", "paused", "Exited"] {
+            let line = format!("sensei-pg\t{st}");
+            assert_eq!(container_state(&line), State::Stopped, "{st}");
+        }
+    }
+
+    #[test]
+    fn container_running() {
         assert_eq!(
-            exec_args("psql"),
-            ["exec", "-e", "PGUSER", "-e", "PGPASSWORD", "sensei-pg", "psql"]
+            state(|a| if a[0] == "ps" { ok("sensei-pg\trunning") } else { ok("27.0") }),
+            State::Running
+        );
+        assert_eq!(container_state("other\texited\nsensei-pg\trunning\n"), State::Running);
+    }
+
+    #[test]
+    fn a_failed_listing_is_unknown_not_missing() {
+        let s = state(|a| if a[0] == "ps" { fail("permission denied") } else { ok("27.0") });
+        assert_eq!(s, State::Unknown("permission denied".into()));
+    }
+
+    #[test]
+    fn the_listing_asks_for_every_container_with_its_name_and_state() {
+        assert_eq!(
+            ps_args(),
+            ["ps", "-a", "--filter", "name=sensei-pg", "--format", "{{.Names}}\t{{.State}}"]
+        );
+    }
+
+    #[test]
+    fn exec_names_the_user_and_takes_the_password_from_the_environment() {
+        assert_eq!(
+            exec_args("psql", "sensei"),
+            ["exec", "-e", "PGUSER=sensei", "-e", "PGPASSWORD", "sensei-pg", "psql"]
         );
     }
 
@@ -210,7 +452,7 @@ mod tests {
                 "POSTGRES_USER",
                 "-e",
                 "POSTGRES_PASSWORD",
-                "pgvector/pgvector:pg17"
+                "docker.io/pgvector/pgvector:pg17"
             ]
         );
         assert!(!run_args().iter().any(|a| a.contains('=')), "no value on the command line");

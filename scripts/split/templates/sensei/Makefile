@@ -7,7 +7,7 @@
 ##   marketplace/ — the Claude Code plugin (mirrored to sensei-hq/marketplace)
 ##   homebrew/    — formula + cask templates (rendered into sensei-hq/homebrew-tap)
 ##
-## The core (sensei-hq/sensei-core, private) is a git dependency at one tag; see
+## The core (sensei-hq/sensei-core, FSL-1.1-ALv2) is a git dependency at one tag; see
 ## README.md for building against a local core checkout. Targets that need the
 ## core's files (its schema, its backup script) read them from $(CORE).
 ##

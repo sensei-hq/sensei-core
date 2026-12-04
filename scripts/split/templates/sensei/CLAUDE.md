@@ -14,7 +14,7 @@
 | `marketplace/` | JSON/Markdown     | The Claude Code plugin (mirrored to sensei-hq/marketplace) |
 | `homebrew/`    | Ruby              | Formula + cask TEMPLATES (rendered by release.yml's `update-tap`) |
 
-**The core** (`sensei-hq/sensei-core`, private) — model, indexer, transcript, store,
+**The core** (`sensei-hq/sensei-core`, public, FSL-1.1-ALv2) — model, indexer, transcript, store,
 engine, foundation, logger, dojo-protocol and the schema — is a git dependency pinned
 at one tag in `Cargo.toml` (`tag = "core-v…"`). Dependencies run one way: the shell
 names the core, never the reverse. A change the core needs is made there, released
@@ -26,7 +26,6 @@ as a new tag (`make release-core` in the core), then pinned here.
   frontends' specs (`packages/testing/core-dir.js`).
 - Working on both at once: a `[patch]` in a parent directory's `.cargo/config.toml`
   points the core crates at a local checkout (README, "Working on the core").
-- Cargo fetches the core over SSH: `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
 
 ## Common commands
 

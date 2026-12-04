@@ -47,7 +47,7 @@ paths = [
   "CHANGELOG.md", "LICENSE", "VERSION", "sensei.svg", ".deepsource.toml",
   ".github/ISSUE_TEMPLATE", ".github/actions", ".github/workflows/cleanup-workflow-runs.yml",
   ".github/workflows/coverage.yml", ".github/workflows/qlty-plugin-bump.yml",
-  ".github/workflows/release.yml", ".github/workflows/rust.yml",
+  ".github/workflows/release.yml", ".github/workflows/rust.yml", ".github/workflows/windows-installer.yml",
 ]
 
 [repos.dojo]
