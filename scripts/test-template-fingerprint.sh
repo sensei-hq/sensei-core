@@ -10,7 +10,12 @@
 # assistant_events.jsonl) does not. `make test-template` and CI stamp the
 # template with it after building; the Rust suite compares before its first
 # clone (`test_db`), so a template behind the tree fails the run by name.
+#
+# The tree is this script's own repository, not the caller's: a sensei checkout's DB
+# tests run it from there, and the sensei repository holds no database/.
 set -euo pipefail
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+cd "$(dirname "$0")/.."
 cd "$(git rev-parse --show-toplevel)"
 
 fingerprint=$(git ls-files -z database/ddl database/import database/design.yaml \
