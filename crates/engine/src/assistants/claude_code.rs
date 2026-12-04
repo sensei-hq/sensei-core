@@ -1380,15 +1380,6 @@ mod tests {
         );
     }
 
-    /// The plugin this repo SHIPS passes its own check — so a registration
-    /// dropped from `marketplace/plugins/sensei` fails here, not in the field.
-    #[test]
-    fn the_shipped_plugin_registers_every_event_the_check_requires() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../marketplace/plugins/sensei");
-        let check = check_hooks(Some(&dir));
-        assert_eq!(check.status, CheckStatus::Ok, "{check:?}");
-    }
     #[test]
     fn check_hooks_fail_when_path_missing() {
         assert_eq!(check_hooks(None).status, CheckStatus::Fail);

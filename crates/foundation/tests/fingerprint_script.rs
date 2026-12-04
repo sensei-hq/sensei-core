@@ -34,7 +34,8 @@ fn the_fingerprint_is_the_scripts_own_tree_from_any_working_directory() {
 
     // Another git repository, as a sensei checkout is to the core.
     let other = tempfile::tempdir().unwrap();
-    let init = Command::new("git").arg("init").arg("-q").current_dir(other.path()).status().unwrap();
+    let init =
+        Command::new("git").arg("init").arg("-q").current_dir(other.path()).status().unwrap();
     assert!(init.success());
 
     assert_eq!(fingerprint_from(other.path()), at_home);

@@ -11,6 +11,13 @@ pub use health::{
 };
 pub use watchdog::{BreakerMap, CaptureWindow, health_report, resolve_adapter, run_sweep};
 
+/// The Claude Code hook check, for a plugin directory: what sensei's tests hold
+/// the plugin it ships to.
+#[cfg(any(test, feature = "test-support"))]
+pub fn claude_code_hooks_check(plugin_dir: &std::path::Path) -> AdapterCheck {
+    claude_code::check_hooks(Some(plugin_dir))
+}
+
 use claude_code::ClaudeCodeAssistant;
 use helpers::find_mcp_binary;
 use mcp_file::{McpEntryFormat, McpFileAssistant};

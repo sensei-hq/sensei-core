@@ -62,33 +62,12 @@ use metric_rows_tests::seed_metric;
 /// subject of #204 — those tests report a pass having run nothing.
 #[test]
 fn no_test_passes_by_skipping_a_failed_test_db_connect() {
-    fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                rust_files(&p, out);
-            } else if p.extension().is_some_and(|x| x == "rs") {
-                out.push(p);
-            }
-        }
-    }
-    // The store's own tests and the daemon's: both open the store this way.
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut files = Vec::new();
-    rust_files(&src.join("store/src"), &mut files);
-    rust_files(&src.join("senseid/src"), &mut files);
-    rust_files(&src.join("engine/src"), &mut files);
-    // Spelled at runtime so this test's own text never matches itself.
-    let opener = format!("{}::connect_test().await else", "PgStore");
-    let mut skips = Vec::new();
-    for f in &files {
-        let text = std::fs::read_to_string(f).unwrap();
-        for (i, line) in text.lines().enumerate() {
-            if line.trim_start().starts_with("let Ok(") && line.contains(&opener) {
-                skips.push(format!("{}:{}", f.strip_prefix(&src).unwrap().display(), i + 1));
-            }
-        }
-    }
+    // The store's own tests and the engine's; the daemon's are checked in sensei.
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let skips = crate::tests_skipping_a_failed_connect(&[
+        &crates.join("store/src"),
+        &crates.join("engine/src"),
+    ]);
     assert!(skips.is_empty(), "{} tests skip on a failed connect: {skips:#?}", skips.len());
 }
 
