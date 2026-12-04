@@ -35,6 +35,45 @@ def git_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
+def filter_repo():
+    """git-filter-repo, loaded as a library (it ships as a script, not a package)."""
+    if not FILTER_REPO:
+        raise SystemExit("history: git-filter-repo is not on PATH (brew install git-filter-repo)")
+    spec = importlib.util.spec_from_loader("git_filter_repo", loader=None)
+    mod = importlib.util.module_from_spec(spec)
+    exec(compile(pathlib.Path(FILTER_REPO).read_text(), FILTER_REPO, "exec"), mod.__dict__)
+    return mod
+
+
+def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: pathlib.Path) -> None:
+    """DEST: a bare clone of SRC's `ref` (as `develop`) holding only the paths `keep`
+    accepts, identities rewritten by `mailmap`; commits left empty are pruned."""
+    if dest.exists():
+        raise SystemExit(f"history: {dest} exists; refusing to write into it")
+    env = git_env()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "develop", str(dest)], env=env, check=True)
+    subprocess.run(["git", "fetch", "-q", "--no-tags", str(src), f"{ref}:refs/heads/develop"],
+                   cwd=dest, env=env, check=True)
+    fr = filter_repo()
+    args = fr.FilteringOptions.parse_args(
+        ["--force", "--quiet", "--refs", "refs/heads/develop", "--mailmap", str(mailmap)])
+
+    def filename(name: bytes) -> bytes | None:
+        return name if keep(name.decode("utf-8", "surrogateescape")) else None
+
+    cwd = os.getcwd()
+    saved = dict(os.environ)
+    try:
+        os.chdir(dest)
+        os.environ.clear()
+        os.environ.update(env)
+        fr.RepoFilter(args, filename_callback=filename).run()
+    finally:
+        os.chdir(cwd)
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 def self_test() -> int:
     fails = []
 
@@ -80,7 +119,21 @@ def self_test() -> int:
 def main() -> int:
     if "--self-test" in sys.argv:
         return self_test()
-    return 2
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo")
+    ap.add_argument("dest", type=pathlib.Path)
+    ap.add_argument("--ref", default="HEAD", help="the monorepo ref whose history is rebuilt")
+    ap.add_argument("--mailmap", type=pathlib.Path, required=True, help="identities to rewrite (kept outside the repo)")
+    a = ap.parse_args()
+    m, owners = export.load()
+    if a.repo not in m["repos"]:
+        print(f"history: no repository {a.repo!r} in {export.MANIFEST}", file=sys.stderr)
+        return 2
+    rewrite(export.ROOT, a.ref, a.dest, lambda p: export.belongs(p, a.repo, m, owners), a.mailmap)
+    n = subprocess.run(["git", "rev-list", "--count", "develop"], cwd=a.dest, env=git_env(),
+                       check=True, capture_output=True, text=True).stdout.strip()
+    print(f"history: {a.repo}: {n} commits -> {a.dest} (develop)")
+    return 0
 
 
 if __name__ == "__main__":

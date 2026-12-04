@@ -64,15 +64,14 @@ def tracked() -> list[str]:
     return [f for f in out.stdout.split("\n") if f]
 
 
-def files_for(repo: str, m: dict, owners: dict[str, str]) -> list[str]:
+def belongs(path: str, repo: str, m: dict, owners: dict[str, str]) -> bool:
+    """A path is the repository's when it is shared with it or its longest owner is it."""
     shared = [p for p, repos in m.get("shared", {}).items() if repo in repos]
-    keep = []
-    for f in tracked():
-        if any(f == s or f.startswith(s + "/") for s in shared):
-            keep.append(f)
-        elif owner_of(f, owners) == repo:
-            keep.append(f)
-    return keep
+    return any(path == s or path.startswith(s + "/") for s in shared) or owner_of(path, owners) == repo
+
+
+def files_for(repo: str, m: dict, owners: dict[str, str]) -> list[str]:
+    return [f for f in tracked() if belongs(f, repo, m, owners)]
 
 
 def crate_name(manifest: pathlib.Path) -> str | None:
