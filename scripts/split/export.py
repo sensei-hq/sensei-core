@@ -228,6 +228,22 @@ def render(text: str, values: dict[str, str]) -> str:
     return PLACEHOLDER.sub(sub, text)
 
 
+def edit(text: str, e: dict) -> str:
+    """A cut edit: `from` replaced by `to`, exactly once. Text that is gone or appears
+    twice stops the export — the edit was written against a tree that has moved."""
+    n = text.count(e["from"])
+    if n != 1:
+        raise ValueError(f"cut edit in {e['file']}: {e['from']!r} appears {n} times, not once")
+    return text.replace(e["from"], e["to"], 1)
+
+
+def apply_edits(dest: pathlib.Path, edits: list[dict]) -> int:
+    for e in edits:
+        path = dest / e["file"]
+        path.write_text(edit(path.read_text(), e))
+    return len(edits)
+
+
 def gitignore(base: str, extra: str | None) -> str:
     """The monorepo's ignores, the core checkout (`.core`: a clone or a link), and the
     repository's own."""
@@ -371,6 +387,7 @@ def main() -> int:
     if members:
         (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
     narrow_shared(a.dest, files)
+    edited = apply_edits(a.dest, m.get("edits", {}).get(a.repo, []))
     relinked = relink_docs(a.dest, a.repo, files, m, owners)
     extra = TEMPLATES / a.repo / "gitignore"
     (a.dest / ".gitignore").write_text(
@@ -378,6 +395,7 @@ def main() -> int:
     values = {"CORE_TAG": a.core_tag, "SENSEI_REF": a.sensei_ref, "HARD_RULES": HARD_RULES.read_text().rstrip("\n")}
     written = overlay(a.repo, a.dest, values)
     print(f"export: {a.repo}: {len(files)} files -> {a.dest} (members: {', '.join(members) or 'none'})")
+    print(f"export: {a.repo}: {edited} cut edit(s) applied")
     print(f"export: {a.repo}: {relinked} doc(s) relinked to another repository's GitHub URL")
     print(f"export: {a.repo}: from templates: {', '.join(written) or 'none'}")
     return 0

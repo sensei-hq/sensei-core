@@ -5,8 +5,9 @@
 ## Consumers (sensei, the dōjō) pin it by tag: `core-vX.Y.Z`. `make release-core`
 ## cuts one. This repository has no hosted CI (it is private): `make ci` is its CI.
 ##
-## A sensei checkout beside this one (SENSEI=../sensei by default) is read by the
-## one check that compares the core with the app (the Jira metric labels).
+## Checkouts of sensei and the dōjō beside this one (SENSEI=../sensei, DOJO=../dojo)
+## are read by the checks that compare the core with them: the indexer's front-end
+## corpus and the Jira metric labels.
 
 .PHONY: build test test-fast test-crates test-crates-fast test-template test-affected \
         test-db test-db-if-reachable test-db-apply db-backup-essential \
@@ -15,6 +16,11 @@
         check-ddl-grants check-ddl-comments check-tracker-docs check-jira-fields-script check-leak-guard
 
 SENSEI ?= ../sensei
+DOJO ?= ../dojo
+
+# The indexer's front-end corpus (real SvelteKit apps): sensei's app and the dōjō,
+# from the checkouts beside this one. Its tests fail, naming this, without them.
+export SENSEI_FRONT_ENDS ?= $(abspath $(SENSEI)/app):$(abspath $(DOJO)/dojo)
 
 build:
 	cargo build --workspace

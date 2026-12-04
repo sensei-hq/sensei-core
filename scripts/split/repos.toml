@@ -100,6 +100,21 @@ paths = [
 "scripts/check-doc-links.py" = ["core", "sensei", "dojo", "relay"]
 "scripts/doc-links-allow.tsv" = ["core", "sensei", "dojo", "relay"]
 
+# Literal edits the export makes in a repository's copy: what changes because the
+# other repositories' files are no longer beside it. Each `from` must appear exactly
+# once, or the export stops.
+[[edits.core]]
+file = "scripts/split/relay-ratchet.toml"
+# The dōjō's billing lines (the 6 TS lines that name relay) leave with the dōjō.
+from = "ts = 6"
+to = "ts = 0"
+
+[[edits.core]]
+file = "crates/indexer/src/resolve.rs"
+# The whole-repo count of module-head references: the shell's crates leave.
+from = "            (6, 5),"
+to = "            (4, 4),"
+
 # Written per repository by the export (its own members, scripts and targets),
 # never copied: each would otherwise name the other repositories' paths.
 [generated]
