@@ -20,6 +20,7 @@ import argparse
 import importlib.util
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -46,12 +47,47 @@ def filter_repo():
     return mod
 
 
+ALNUM = re.compile(rb"[A-Za-z0-9]")
+DIGEST_RUN = 32
+PLACEHOLDER = b"redacted"
+
+
+def load_names(path: pathlib.Path) -> list[bytes]:
+    """The denylist the leak hook reads: one name per line, `#` comments and blanks ignored."""
+    names = []
+    for line in path.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            names.append(line.encode())
+    return names
+
+
+def redact_names(data: bytes, names: list[bytes]) -> bytes:
+    """Every case-insensitive occurrence of a name replaced by `redacted`, except inside an
+    alphanumeric run of DIGEST_RUN or more (a checksum), as the leak hook matches."""
+    if not names:
+        return data
+    rx = re.compile(b"|".join(re.escape(n) for n in names), re.I)
+
+    def sub(m: re.Match) -> bytes:
+        lo, hi = m.start(), m.end()
+        while lo > 0 and ALNUM.match(data, lo - 1):
+            lo -= 1
+        while hi < len(data) and ALNUM.match(data, hi):
+            hi += 1
+        return m.group(0) if hi - lo >= DIGEST_RUN else PLACEHOLDER
+
+    return rx.sub(sub, data)
+
+
 def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: pathlib.Path,
-            redact: pathlib.Path) -> None:
+            redact: pathlib.Path, names: pathlib.Path) -> None:
     """DEST: a bare clone of SRC's `ref` (as `develop`) holding only the paths `keep`
     accepts, identities rewritten by `mailmap`, and `redact`'s replacements (git
-    filter-repo expressions) applied to every message and every file version;
-    commits left empty are pruned."""
+    filter-repo expressions) applied to every message and every file version, and
+    every private name (`names`, the leak hook's denylist) redacted in both; commits
+    left empty are pruned. Binary files are left as they are."""
+    deny = load_names(names)
     if dest.exists():
         raise SystemExit(f"history: {dest} exists; refusing to write into it")
     env = git_env()
@@ -66,13 +102,20 @@ def rewrite(src: pathlib.Path, ref: str, dest: pathlib.Path, keep, mailmap: path
     def filename(name: bytes) -> bytes | None:
         return name if keep(name.decode("utf-8", "surrogateescape")) else None
 
+    def blob(b, _metadata) -> None:
+        if b"\0" not in b.data[:8000]:
+            b.data = redact_names(b.data, deny)
+
+    def message(text: bytes, _metadata=None) -> bytes:
+        return redact_names(text, deny)
+
     cwd = os.getcwd()
     saved = dict(os.environ)
     try:
         os.chdir(dest)
         os.environ.clear()
         os.environ.update(env)
-        fr.RepoFilter(args, filename_callback=filename).run()
+        fr.RepoFilter(args, filename_callback=filename, blob_callback=blob, message_callback=message).run()
     finally:
         os.chdir(cwd)
         os.environ.clear()
@@ -141,12 +184,17 @@ def main() -> int:
     ap.add_argument("--mailmap", type=pathlib.Path, required=True, help="identities to rewrite (kept outside the repo)")
     ap.add_argument("--redact", type=pathlib.Path, required=True,
                     help="filter-repo replacement expressions for messages and contents (kept outside the repo)")
+    ap.add_argument("--names", type=pathlib.Path, default=pathlib.Path.home() / ".sensei/private-names",
+                    help="the private-names denylist (the leak hook's), redacted everywhere")
     a = ap.parse_args()
     m, owners = export.load()
     if a.repo not in m["repos"]:
         print(f"history: no repository {a.repo!r} in {export.MANIFEST}", file=sys.stderr)
         return 2
-    rewrite(export.ROOT, a.ref, a.dest, lambda p: export.belongs(p, a.repo, m, owners), a.mailmap, a.redact)
+    if not a.names.is_file():
+        print(f"history: no private-names denylist at {a.names}; refusing to rebuild unredacted", file=sys.stderr)
+        return 2
+    rewrite(export.ROOT, a.ref, a.dest, lambda p: export.belongs(p, a.repo, m, owners), a.mailmap, a.redact, a.names)
     n = subprocess.run(["git", "rev-list", "--count", "develop"], cwd=a.dest, env=git_env(),
                        check=True, capture_output=True, text=True).stdout.strip()
     print(f"history: {a.repo}: {n} commits -> {a.dest} (develop)")
