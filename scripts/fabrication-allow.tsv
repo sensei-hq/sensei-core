@@ -326,7 +326,6 @@ database/ddl/view/dojo/all_my_repositories.ddl	S1	then coalesce(mr.org_elected, 
 database/ddl/view/dojo/rule_pack_library.ddl	S1	, coalesce(	GENUINE-EMPTY	coalesce( — pack with no rules: []	audit 2026-11-03 App. C	2026-11-03
 database/ddl/view/sensei/workspace_library_version_conflicts.ddl	S1	and coalesce(rl.props ? 'local_source', false) = false	GENUINE-EMPTY	coalesce( — null props: not local	audit 2026-11-03 App. C	2026-11-03
 database/ddl/view/sensei/workspace_metric_daily.ddl	S1	, coalesce(sum((pm.props->>'denominator')::numeric), 0))	GENUINE-EMPTY	coalesce( — unreachable: bool_or denominator	audit 2026-11-03 App. C	2026-11-03
-dojo/src/lib/relay-offline.ts	T2	} catch {	PARSE-DEFAULT	catch {} — localStorage best-effort convenience	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/admin-data.ts	T3	const rows = (data ?? []) as unknown as Membership[];	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/admin-data.ts	T3	error_rate_1h: errors.count ?? 0	GENUINE-EMPTY	?? 0 — count after error checked	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/admin-data.ts	T3	publish_rate_1h: publish.count ?? 0,	GENUINE-EMPTY	?? 0 — count after error checked	audit 2026-11-03 App. C	2026-11-03
@@ -376,8 +375,6 @@ dojo/src/lib/server/provisioning.ts	T3	const keyOf = new Map(((found.data ?? [])
 dojo/src/lib/server/provisioning.ts	T3	const units = (data ?? []) as { tenant_id: string; unit: string }[];	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/provisioning.ts	T3	for (const row of (found.data ?? []) as RepoVisibilityRow[]) {	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/provisioning.ts	T3	return (data ?? []) as Membership[];	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/lib/server/relay-push-send.ts	T2	} catch {	PARSE-DEFAULT	catch {} — invalid tz -> no quiet hours	audit 2026-11-03 App. C	2026-11-03
-dojo/src/lib/server/relay-push-send.ts	T3	const subs = dedupByEndpoint((subRows as StoredSubscription[]) ?? []);	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/repo-mapping.ts	T2	} catch {	PARSE-DEFAULT	catch {} — bad URI segment -> undefined	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/repositories.ts	T3	((mData ?? []) as { id: string; key: string }[]).map((m) => [m.id, m.key])	GENUINE-EMPTY	?? [] — from throwing paged helper / map lookup	audit 2026-11-03 App. C	2026-11-03
 dojo/src/lib/server/repositories.ts	T3	...(branchesOf.get(b.repository_id) ?? []),	GENUINE-EMPTY	?? [] — from throwing paged helper / map lookup	audit 2026-11-03 App. C	2026-11-03
@@ -413,25 +410,6 @@ dojo/src/routes/v1/t/[origin]/[org]/invites/+server.ts	T1	const body = (await re
 dojo/src/routes/v1/t/[origin]/[org]/members/[userId]/role/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/t/[origin]/[org]/policies/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/t/[origin]/[org]/policies/[id]/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/gates/+server.ts	T3	const inbox = rows ?? [];	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/gates/+server.ts	T3	for (const s of sess ?? []) sessById.set(s.id as string, { run_id: s.run_id, title: s.title });	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/inbox/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/inbox/+server.ts	T1	push.catch(() => {});	PARSE-DEFAULT	.catch( — push fail-open, logged inside	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/inbox/+server.ts	T3	const rows = data ?? [];	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/inbox/+server.ts	T3	const since = Number(url.searchParams.get('since') ?? '0') || 0;	PARSE-DEFAULT	|| 0 — absent/bad since -> 0	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/inbox/+server.ts	T3	for (const s of sess ?? []) runById.set(s.id as string, s.run_id as string);	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/nudge/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/push/prefs/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body / optional events	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/push/subscribe/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/reply/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/review/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/segments/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/segments/+server.ts	T3	const idBySeq = new Map((existing ?? []).map((e) => [e.seq as number, e.id as string]));	GENUINE-EMPTY	?? [] — error checked first (fail closed)	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/segments/+server.ts	T3	return Response.json({ segments: data ?? [] });	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	T1	push.catch(() => {});	PARSE-DEFAULT	.catch( — push fail-open, logged inside	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	T3	return Response.json({ sessions: data ?? [] });	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
-dojo/src/routes/v1/t/[origin]/[org]/relay/status/+server.ts	T3	return Response.json({ runs: data ?? [] });	GENUINE-EMPTY	?? [] — error checked first	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/t/[origin]/[org]/rules/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/t/[origin]/[org]/triage/[signature]/decide/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/you/contributions/adopt/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body -> 400	audit 2026-11-03 App. C	2026-11-03
@@ -445,7 +423,6 @@ dojo/src/routes/v1/you/repositories/+server.ts	T1	const body = (await request.js
 dojo/src/routes/v1/you/repositories/election/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/you/repositories/graph-branches/+server.ts	T1	const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;	PARSE-DEFAULT	.catch( — non-JSON body, validated	audit 2026-11-03 App. C	2026-11-03
 dojo/src/routes/v1/you/rule-packs/[slug]/adopt/+server.ts	T1	const body = await request.json().catch(() => ({}));	PARSE-DEFAULT	.catch( — non-JSON body -> default adopt	audit 2026-11-03 App. C	2026-11-03
-dojo/src/service-worker.ts	T1	await windowClient.navigate(url).catch(() => {});	PARSE-DEFAULT	.catch( — best-effort navigate side effect	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tracker/sync.rs	R1	.unwrap_or(Err(TrackerError::Transport));	NOT-A-DEFAULT	.unwrap_or( — a timed-out owner lookup becomes an error, stored as owner_error	sdlc-metrics merge review	2026-11-04
 crates/engine/src/tracker/transport.rs	R5	.ok()	PARSE-DEFAULT	.ok() — a 403 body that is not JSON names no rate limit, so the response stays Forbidden (the stricter, sticky status); nothing plausible is invented (tracker-forge-comment-writeback F8)	forge comment write-back review 2026-11-16	2026-11-16
 database/ddl/procedure/staging/import_command_markers.ddl	S1	, coalesce(stg.modified_at, now())	PARSE-DEFAULT	coalesce( — seed row without a stamp gets the import time	sdlc-metrics merge review	2026-11-04

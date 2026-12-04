@@ -138,9 +138,6 @@
   "database/ddl/view/sensei/workspace_metric_daily.ddl": 1,
   "database/ddl/view/sensei/workspace_quality_signals.ddl": 2
  },
- "T1": {
-  "dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts": 2
- },
  "T2": {
   "app/src/lib/appstate.svelte.ts": 2,
   "app/src/lib/wizard-state.svelte.ts": 1
