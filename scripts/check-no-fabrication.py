@@ -550,7 +550,8 @@ class Hit:
 def _walk(root: pathlib.Path, sub: str, exts) -> list[pathlib.Path]:
     base = root / sub
     out = []
-    if not base.exists():
+    # A linked root is another repository's checkout (the dōjō's packages/ → sensei's).
+    if not base.exists() or base.is_symlink():
         return out
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = sorted(d for d in dirnames if d not in PRUNE_DIRS)
