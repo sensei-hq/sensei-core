@@ -87,7 +87,14 @@ pub const OLLAMA_PORT: u16 = 11434;
 
 /// Default PostgreSQL port.
 pub const POSTGRES_PORT: u16 = 5432;
-/// The host the daemon's database URL names.
+/// The host every sensei database URL names. On Windows, `127.0.0.1`:
+/// `localhost` resolves to `::1` first, and a container engine's port forward
+/// listens on IPv4 only, so each new connection waited ~2s for Windows to give
+/// up on `::1`. The pool opens its 8 warm connections one after another inside
+/// a 10s budget, so startup timed out and the daemon booted degraded.
+#[cfg(windows)]
+pub const POSTGRES_HOST: &str = "127.0.0.1";
+#[cfg(not(windows))]
 pub const POSTGRES_HOST: &str = "localhost";
 
 // ── Database pool defaults ────────────────────────────────────────────────────
@@ -646,6 +653,14 @@ mod tests {
         assert_eq!(DAEMON_PORT, 7744);
         assert_eq!(OLLAMA_PORT, 11434);
         assert_eq!(POSTGRES_PORT, 5432);
+    }
+
+    #[test]
+    fn windows_names_ipv4_loopback_so_no_connection_waits_on_ipv6() {
+        let expected = if cfg!(windows) { "127.0.0.1" } else { "localhost" };
+        assert_eq!(POSTGRES_HOST, expected);
+        let url = SenseiConfig::from_env().db_url;
+        assert!(url.starts_with(&format!("postgresql://{expected}:5432/")), "{url}");
     }
 
     #[test]

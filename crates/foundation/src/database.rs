@@ -130,7 +130,7 @@ pub fn deploy_with_source(
     backup_dir: &Path,
 ) -> Result<(), String> {
     // postgres:// with no user — psql / dbd use the OS user by default.
-    let db_url = format!("postgres://localhost/{db_name}");
+    let db_url = format!("postgres://{}/{db_name}", crate::config::POSTGRES_HOST);
 
     if let Some(recorded) = read_deployed_version(&db_url)? {
         match compare_versions(&recorded, app_version) {

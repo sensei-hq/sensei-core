@@ -108,13 +108,10 @@ const SSL_REQUEST: [u8; 8] = [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f];
 
 /// Ask one address whether Postgres is behind it.
 pub fn reach(addr: std::net::SocketAddr, timeout: Duration) -> Reach {
-    use std::io::{ErrorKind, Read, Write};
+    use std::io::{Read, Write};
     let mut stream = match std::net::TcpStream::connect_timeout(&addr, timeout) {
         Ok(s) => s,
-        Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
-            return Reach::Silent(format!("connecting to {addr} timed out"));
-        }
-        Err(_) => return Reach::Refused,
+        Err(e) => return connect_failure(addr, e.kind()),
     };
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
@@ -122,6 +119,18 @@ pub fn reach(addr: std::net::SocketAddr, timeout: Duration) -> Reach {
     match stream.write_all(&SSL_REQUEST).and_then(|()| stream.read_exact(&mut reply)) {
         Ok(()) => ssl_reply(addr, reply[0]),
         Err(e) => Reach::Silent(format!("{addr} took the connection but did not answer ({e})")),
+    }
+}
+
+/// A connect that timed out hangs a client too; any other failure is
+/// immediate, and the client moves on.
+fn connect_failure(addr: std::net::SocketAddr, kind: std::io::ErrorKind) -> Reach {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => {
+            Reach::Silent(format!("connecting to {addr} timed out"))
+        }
+        _ => Reach::Refused,
     }
 }
 
@@ -319,9 +328,10 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_port_is_refused() {
-        let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        assert_eq!(reach(at, Duration::from_secs(1)), Reach::Refused);
+    fn a_refused_connect_moves_on_and_a_timed_out_one_hangs() {
+        use std::io::ErrorKind;
+        assert_eq!(connect_failure(addr(), ErrorKind::ConnectionRefused), Reach::Refused);
+        assert!(matches!(connect_failure(addr(), ErrorKind::TimedOut), Reach::Silent(_)));
     }
 
     #[test]
