@@ -215,6 +215,10 @@ def self_test() -> int:
         check(False, "a cut edit that matches twice stops the export")
     except ValueError:
         check(True, "a cut edit that matches twice stops the export")
+    check(lockfiles(["crates/a/Cargo.toml", "app/src-tauri/Cargo.lock", "app/src-tauri/Cargo.toml"], ["crates/a"])
+          == ["Cargo.lock", "app/src-tauri/Cargo.lock"],
+          "a repository with members gets the root lockfile; a copied workspace's lockfile is settled too")
+    check(lockfiles(["dojo/package.json"], []) == [], "a repository without Rust has no lockfile")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
 
