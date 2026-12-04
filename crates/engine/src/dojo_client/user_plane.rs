@@ -214,6 +214,12 @@ pub struct RepoWorkspaceInput<'a> {
     pub name: &'a str,
 }
 
+/// `GET /v1/t/{tenant_key}/toggles/overrides` on a dōjō.
+pub fn toggle_overrides_url(dojo_url: &str, tenant_key: &str) -> String {
+    let _ = (dojo_url, tenant_key);
+    String::new()
+}
+
 pub fn endpoint(dojo_url: &str, path: &str) -> String {
     format!("{dojo_url}/v1/you/{path}")
 }
@@ -887,6 +893,16 @@ pub async fn provision(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tenant's toggle overrides are the host's (#549), mounted beside the
+    /// tenant's other routes — not under an add-on's prefix.
+    #[test]
+    fn toggle_overrides_live_at_the_tenant_root() {
+        assert_eq!(
+            toggle_overrides_url("https://dojo.example", "github/acme"),
+            "https://dojo.example/v1/t/github/acme/toggles/overrides"
+        );
+    }
 
     #[test]
     fn a_board_push_answer_is_a_refusal_a_failure_or_an_outcome() {
