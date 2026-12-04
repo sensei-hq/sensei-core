@@ -72,4 +72,4 @@ Solution segment, Bootstrap splash, consolidation, insights-reasoning drawer
   hardcodes `brew`.
 
 UI rules (24 named tokens, state layers, mockup fidelity, voice) are the enforced
-house style: [`frontend-svelte-guidelines.md`](frontend-svelte-guidelines.md).
+house style: [`frontend-svelte-guidelines.md`](https://github.com/sensei-hq/sensei/blob/HEAD/docs/architecture/frontend-svelte-guidelines.md).

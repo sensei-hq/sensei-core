@@ -1,0 +1,46 @@
+[workspace]
+members = [
+    "crates/dojo-protocol",
+    "crates/engine",
+    "crates/foundation",
+    "crates/indexer",
+    "crates/logger",
+    "crates/model",
+    "crates/store",
+    "crates/transcript",
+    "crates/transcript-formats",
+]
+resolver = "2"
+
+# The core (sensei-hq/sensei-core, FSL-1.1-ALv2) at one tag. A developer with a core
+# checkout beside this one overrides it with a [patch] in a parent directory's
+# .cargo/config.toml (README).
+[workspace.dependencies]
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+# Postgres and deploy only (#446): sensei never opens a SQLite database through dbd, and
+# dbd's default `sqlite` feature links sqlx-sqlite's libsqlite3-sys, which pins the CVE'd
+# SQLite (RUSTSEC-2026-0459). rusqlite (the transcript readers) is then the one link.
+# dbd 0.27.10 takes sqlx without its default features, which otherwise pulled sqlx-sqlite into
+# this resolution even with dbd's `sqlite` off (sensei-hq/dbd#118).
+dbd-core = { git = "https://github.com/sensei-hq/dbd", tag = "v0.27.10", default-features = false, features = ["postgres", "deploy"] }
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sensei-bootstrap = { path = "crates/bootstrap" }
+sensei-foundation = { path = "crates/foundation" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx-core = { version = "0.8", features = ["_rt-tokio", "json"] }
+sqlx-postgres = { version = "0.8", features = ["json"] }
+tempfile = "3"
+tokio = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 1

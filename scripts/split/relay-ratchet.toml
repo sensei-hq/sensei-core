@@ -5,7 +5,7 @@
 # relay paragraph. db is the schema step.
 [ceiling]
 rust = 0
-ts = 6
+ts = 0
 # db (2026-12-03, user ruling "keep them for now"): relay columns and enum values on
 # tables the host keeps (activity.runs, dojo.workspaces, task_execution_kind), the
 # billing seat count over dojo.relay_sessions, the dōjō-schema relay tables (a

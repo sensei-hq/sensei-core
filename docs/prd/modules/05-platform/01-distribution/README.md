@@ -133,7 +133,7 @@ sensei doctor --json | jq '.components[] | select(.status != "ready")'
 
 - [reorg.md §10](../../../../reorg.md) — platform matrix, decision 7.
 - [architecture/cli.md](../../../../architecture/cli.md) — CLI structure.
-- [homebrew/](../../../../../homebrew/) — Formula + tap (subtree).
+- [homebrew/](https://github.com/sensei-hq/sensei/blob/HEAD/homebrew/) — Formula + tap (subtree).
 - [prd/03-personas.md §1,2](../../../03-personas.md).
 - Crates: `crates/bootstrap/src/{lib.rs, health/platforms/{macos,windows}.rs,
   engines.rs, database.rs, upgrade.rs, config.rs}` — **no `linux.rs` in

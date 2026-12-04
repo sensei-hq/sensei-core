@@ -1,0 +1,59 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Secrets
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Rust build artifacts
+target/
+
+# Dev tools
+.superpowers/
+.playwright-mcp/
+.claude-flow/
+.worktrees/
+coverage/
+firebase-debug.log
+
+# dbd-generated artifacts (do not commit — generated from ddl/ on apply)
+database/init.sql
+# Mockups are a LOCAL design reference (visual source of truth) — no code imports
+# them (only comments point at them), so they're kept out of version control.
+docs/mockups/
+
+# Golden baseline reference data — contains local absolute paths + client project names (see spec 2026-08-18)
+docs/spec/baseline/
+
+# Build output for the detached analysis tool (its own workspace).
+tools/session-report/target/
+
+# The TypeScript driver package: its dependencies give the driver its types.
+crates/indexer/ts-driver/node_modules/
+
+# The shared packages' own installs and caches (vitest writes its cache beside them).
+packages/*/node_modules/
+
+# Stray root installs and caches (a tool run from the repo root drops them here).
+/node_modules/
+
+# Nix / direnv
+.direnv/
+result
+.creds/
+
+# The private core, checked out at the pinned tag by scripts/fetch-core.sh.
+/.core/
+__pycache__/
+
+# The core checkout scripts/fetch-core.sh makes (or links).
+.core

@@ -2,50 +2,9 @@ file	line	severity	anchor
 # Every FAILURE-MASK in Appendix A of coord/audits/fabrication-2026-11-03.md (audit commit ba24e3cb6).
 # `anchor` is that line's whitespace-collapsed text at the audit commit. check-no-fabrication.py refuses
 # an allowlist row whose (file, anchor) equals one of these: a mask is fixed, never allowlisted.
-app/src/lib/wizard-state.svelte.ts	776	HIGH	} catch {
-app/src/routes/(observatory)/ObservatorySidebar.svelte	48	HIGH	<span class="font-mono text-ink-soft">daemon · running</span><br />
-app/src/routes/(preferences)/settings/dojo/dojo-connection-state.svelte.ts	123	HIGH	summary: identitySummary(i, memberships ?? [], sync ?? []),
-app/src/routes/(preferences)/settings/dojo/dojo-connection-state.svelte.ts	197	HIGH	return dojoGroups(this.#src.memberships ?? [], this.#src.sync ?? [], i.sessionSlot, 'all');
-app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	144	HIGH	components={health?.components ?? {}}
-app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	145	HIGH	score={health?.health_score ?? null}
-app/src/routes/(workspace)/workspace/[id]/metrics/+page.svelte	146	HIGH	ratedMetrics={health?.rated_metrics ?? 0}
-app/src/routes/(workspace)/workspace/[id]/tickets/tickets-state.svelte.ts	221	HIGH	const total = this.tasks?.length ?? 0;
 crates/foundation/src/config.rs	329	HIGH	.ok()
 crates/foundation/src/config.rs	330	HIGH	.and_then(|s| serde_json::from_str(&s).ok())
 crates/foundation/src/config.rs	331	HIGH	.unwrap_or_default()
-crates/cli/src/doctor.rs	188	HIGH	let health: serde_json::Value = match client.get(format!("{base}/api/assistants/health")).send()
-crates/cli/src/doctor.rs	209	HIGH	let adapters = health["adapters"].as_array().cloned().unwrap_or_default();
-crates/cli/src/main.rs	522	HIGH	.ok()
-crates/cli/src/main.rs	523	HIGH	.and_then(|r| r.json().ok())
-crates/cli/src/main.rs	524	HIGH	.unwrap_or_default();
-crates/cli/src/main.rs	677	HIGH	.then(|| fs::read_to_string(&mcp_file).ok())
-crates/cli/src/main.rs	679	HIGH	.and_then(|s| serde_json::from_str(&s).ok())
-crates/cli/src/main.rs	680	HIGH	.unwrap_or(serde_json::json!({"mcpServers": {}}));
-crates/cli/src/main.rs	832	HIGH	let result: serde_json::Value = r.json().unwrap_or_default();
-crates/cli/src/main.rs	877	HIGH	let result: serde_json::Value = r.json().unwrap_or_default();
-crates/cli/src/main.rs	966	HIGH	let reports: Vec<serde_json::Value> = r.json().unwrap_or_default();
-crates/cli/src/main.rs	1154	HIGH	let report: serde_json::Value = r.json().unwrap_or_default();
-crates/cli/src/main.rs	1346	HIGH	let d: serde_json::Value = r.json().unwrap_or_default();
-crates/cli/src/managed.rs	73	HIGH	let existing = fs::read_to_string(path).ok(); // nosemgrep
-crates/cli/src/tracker.rs	661	HIGH	let v: Value = resp.json().unwrap_or(Value::Null);
-crates/senseid/src/api/handlers/auth.rs	1014	HIGH	let auth_user_id = usable.as_ref().ok().and_then(|v| v["userId"].as_str().map(String::from));
-crates/senseid/src/api/handlers/auth.rs	1026	HIGH	.ok()
-crates/senseid/src/api/handlers/auth.rs	1027	HIGH	.and_then(|r| r.ok());
-crates/senseid/src/api/handlers/auth.rs	1151	HIGH	Err(_) => Some("missing"),
-crates/senseid/src/api/handlers/auth.rs	1260	HIGH	let body: serde_json::Value = r.json().await.unwrap_or_default();
-crates/senseid/src/api/handlers/auth.rs	1277	HIGH	.unwrap_or_default();
-crates/senseid/src/api/handlers/auth.rs	1412	HIGH	let Ok(r) = crate::federation::http_client()
-crates/senseid/src/api/handlers/auth.rs	1433	HIGH	let list: serde_json::Value = r.json().await.unwrap_or_default();
-crates/senseid/src/api/handlers/auth.rs	1442	HIGH	.unwrap_or_default();
-crates/senseid/src/api/handlers/knowledge.rs	1292	HIGH	let workspace_id = state.pg.folder_workspace_id(folder_id).await.ok()??;
-crates/senseid/src/api/handlers/knowledge.rs	1293	HIGH	let membership_id = state.pg.workspace_bound_membership(&workspace_id).await.ok()??;
-crates/senseid/src/api/handlers/knowledge.rs	1294	HIGH	let membership = state.pg.get_dojo_membership(&membership_id).await.ok()??;
-crates/senseid/src/api/handlers/knowledge.rs	1295	HIGH	let pairs = state.pg.folder_namespace_pairs(folder_id).await.ok()?;
-crates/senseid/src/api/handlers/knowledge.rs	1302	HIGH	Err(e) => {
-crates/senseid/src/api/handlers/knowledge.rs	1309	HIGH	resolved.unwrap_or_default()
-crates/senseid/src/api/handlers/sessions.rs	491	HIGH	Err(_) => tracing::warn!(
-crates/senseid/src/api/handlers/stance.rs	72	HIGH	.unwrap_or_else(|_| sensei_model::stance::ResolvedStance::fallback());
-crates/senseid/src/api/handlers/workspace.rs	334	HIGH	let existing = std::fs::read_to_string(&readme).unwrap_or_default();
 crates/engine/src/assistants/helpers.rs	141	HIGH	json5::from_str::<serde_json::Value>(&raw).unwrap_or(serde_json::json!({}))
 crates/engine/src/assistants/watchdog.rs	88	HIGH	let last = pg.latest_hook_event_ts(CLAUDE_FAMILY).await.unwrap_or_else(|e| {
 crates/store/src/pg_store/metrics.rs	223	HIGH	serde_json::json!({ "day": day.to_string(), "ftr_rate": ftr.unwrap_or(0.0), "session_count": count.unwrap_or(0) })
@@ -55,8 +14,6 @@ crates/store/src/pg_store/mod.rs	1095	HIGH	let attribution: dojo_protocol::Attri
 crates/store/src/pg_store/sessions.rs	1204	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
 crates/store/src/pg_store/sessions.rs	1293	HIGH	if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
 crates/engine/src/tasks/code_index/community.rs	381	HIGH	let meta = pg.get_node_name_kind(&god_ids).await.unwrap_or_default();
-crates/engine/src/tasks/handlers/advance_run.rs	531	HIGH	.ok()
-crates/engine/src/tasks/handlers/publish_run.rs	115	HIGH	update.workspace_slug = ctx.pg().run_workspace_slug(&run_id).await.ok().flatten();
 crates/engine/src/tasks/handlers/repo_scan.rs	734	HIGH	.ok()
 crates/engine/src/tasks/handlers/repo_scan.rs	742	HIGH	.ok()
 crates/engine/src/tasks/handlers/repo_scan.rs	745	HIGH	.unwrap_or_else(|| parent_repo.to_string()),
@@ -69,60 +26,8 @@ crates/engine/src/tool_discovery.rs	275	HIGH	let servers = pg.list_mcp_servers(N
 database/ddl/procedure/staging/import_assistant_events.ddl	31	HIGH	, coalesce(stg.family, 'claude')::sensei.assistant_family as family
 database/ddl/procedure/staging/import_assistant_events.ddl	35	HIGH	, coalesce(stg.ts, extract(epoch from now())::bigint * 1000) as ts
 database/ddl/view/sensei/workspace_quality_signals.ddl	40	HIGH	, COALESCE(ftr.ftr_7d, 0) AS ftr_7d
-dojo/src/routes/(app)/org/[slug]/+page.ts	33	HIGH	} catch (e) {
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	105	HIGH	})().catch(() => {});
-app/src/routes/(preferences)/settings/dojo/dojo-connection-state.svelte.ts	191	MEDIUM	return dojoGroups(this.#src.memberships ?? [], this.#src.sync ?? [], i.sessionSlot, this.filter);
-app/src/routes/(preferences)/settings/dojo/dojo-connection-state.svelte.ts	248	MEDIUM	return (this.#src.sync ?? []).filter((r) => r.persona === slot && IDENTITY_ENTITIES.has(r.entity));
-app/src/routes/(preferences)/settings/preferences-form.ts	15	MEDIUM	const merged: PreferencesData = { ...DEFAULT_PREFERENCES, ...(parsed ?? {}) };
-app/src/routes/(preferences)/settings/preferences-form.ts	37	MEDIUM	try { return JSON.parse(raw) as T; } catch { return undefined; }
-app/src/routes/(workspace)/workspace/[id]/metrics/metrics-state.svelte.ts	82	MEDIUM	return (this.allCorrelations.data ?? []).filter((c) => present.has(c.a) && present.has(c.b));
-crates/cli/src/auth.rs	171	MEDIUM	let state = match p["action"].as_str().unwrap_or("") {
-crates/cli/src/main.rs	643	MEDIUM	fs::create_dir_all(&sensei_dir).ok();
-crates/cli/src/main.rs	653	MEDIUM	)).ok();
-crates/cli/src/main.rs	662	MEDIUM	fs::create_dir_all(&personas_dir).ok();
-crates/cli/src/main.rs	671	MEDIUM	fs::create_dir_all(&mindsets_dst).ok();
-crates/cli/src/main.rs	689	MEDIUM	fs::write(&mcp_file, serde_json::to_string_pretty(&mcp_config).unwrap()).ok();
-crates/cli/src/main.rs	702	MEDIUM	fs::write(&settings_local, json).ok();
-crates/cli/src/main.rs	773	MEDIUM	.ok()
-crates/cli/src/main.rs	774	MEDIUM	.and_then(|r| r.json().ok())
-crates/cli/src/main.rs	775	MEDIUM	.unwrap_or_default();
-crates/cli/src/main.rs	926	MEDIUM	fs::remove_dir_all(&sensei_dir).ok();
-crates/cli/src/main.rs	1165	MEDIUM	let n = |k: &str| r[k].as_u64().unwrap_or(0);
-crates/cli/src/main.rs	1261	MEDIUM	let d: serde_json::Value = r.json().unwrap_or_default();
-crates/cli/src/main.rs	1362	MEDIUM	let models = d["models"].as_array().cloned().unwrap_or_default();
-crates/cli/src/tracker.rs	99	MEDIUM	let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
-crates/cli/src/tracker.rs	128	MEDIUM	let list = trackers.as_array().map(Vec::as_slice).unwrap_or_default();
-crates/cli/src/tracker.rs	448	MEDIUM	let v: Value = resp.json().unwrap_or(Value::Null);
-crates/cli/src/tracker.rs	476	MEDIUM	.unwrap_or_default()
-crates/cli/src/tracker.rs	522	MEDIUM	.unwrap_or_default()
-crates/cli/src/tracker.rs	611	MEDIUM	let list = tasks.as_array().map(Vec::as_slice).unwrap_or_default();
-crates/mcp/src/lib.rs	301	MEDIUM	let outcomes: Value = serde_json::from_str(args["outcomes"].as_str().unwrap_or("[]"))
-crates/mcp/src/lib.rs	302	MEDIUM	.unwrap_or_else(|_| json!([]));
-crates/mcp/src/lib.rs	1199	MEDIUM	let id = p["id"].as_str().unwrap_or_default().to_string();
 crates/engine/src/gateway_setup/config_loader.rs	267	MEDIUM	default_headers: serde_json::from_str(&headers).unwrap_or(serde_json::Value::Null),
 crates/engine/src/gateway_setup/config_loader.rs	268	MEDIUM	config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
-crates/senseid/src/api/handlers/identity.rs	50	MEDIUM	Err(e) => {
-crates/senseid/src/api/handlers/libraries.rs	283	MEDIUM	&& let Ok(content) = std::fs::read_to_string(&pkg_json)
-crates/senseid/src/api/handlers/libraries.rs	284	MEDIUM	&& let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&content)
-crates/senseid/src/api/handlers/mcp.rs	310	MEDIUM	let outcome = params["outcome"].as_str().unwrap_or("completed");
-crates/senseid/src/api/handlers/observatory.rs	647	MEDIUM	} else if let Ok(Some(folder)) = state.pg.get_repo_by_name(&repo_id).await {
-crates/senseid/src/api/handlers/observatory.rs	886	MEDIUM	rows.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
-crates/senseid/src/api/handlers/playbook.rs	165	MEDIUM	Err(e) => {
-crates/senseid/src/api/handlers/query.rs	445	MEDIUM	let Ok(ids) = resolve_scope_ids(state, repo_id).await else { return vec![] };
-crates/senseid/src/api/handlers/query.rs	449	MEDIUM	let roots = state.pg.scope_repo_roots(&ids).await.unwrap_or_default();
-crates/senseid/src/api/handlers/runs.rs	115	MEDIUM	crate::tasks::handlers::resolve_run_memberships(&state.pg, &run).await.unwrap_or_default();
-crates/senseid/src/api/handlers/runs.rs	477	MEDIUM	Err(e) => {
-crates/senseid/src/api/handlers/runs.rs	496	MEDIUM	Err(e) => {
-crates/senseid/src/api/handlers/sessions.rs	232	MEDIUM	let outcome = body["outcome"].as_str().unwrap_or("completed");
-crates/senseid/src/api/handlers/stance.rs	64	MEDIUM	.ok()
-crates/senseid/src/api/handlers/workspace.rs	862	MEDIUM	let enclosing = state.pg.enclosing_watch_root(&root_path).await.ok().flatten();
-crates/senseid/src/api/handlers/workspace.rs	863	MEDIUM	let indexed_repo = state.pg.repo_root_for_path(&root_path).await.ok().flatten();
-crates/senseid/src/api/handlers/workspace.rs	946	MEDIUM	Err(e) => {
-crates/senseid/src/api/handlers/workspace.rs	951	MEDIUM	.and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-crates/senseid/src/api/handlers/workspace.rs	952	MEDIUM	.unwrap_or(serde_json::json!([]));
-crates/senseid/src/api/server.rs	326	MEDIUM	Err(e) => {
-crates/senseid/src/api/server.rs	390	MEDIUM	Err(e) => {
-crates/senseid/src/api/server.rs	790	MEDIUM	let roots = state.pg.list_watch_roots_to_sync().await.unwrap_or_else(|e| {
 crates/engine/src/assistants/helpers.rs	24	MEDIUM	.ok()
 crates/engine/src/assistants/helpers.rs	25	MEDIUM	.and_then(|s| json5::from_str::<serde_json::Value>(&s).ok())
 crates/engine/src/assistants/helpers.rs	27	MEDIUM	.unwrap_or(false)
@@ -167,8 +72,6 @@ crates/engine/src/tasks/handlers/process.rs	78	MEDIUM	let workspace = ctx.pg().g
 crates/engine/src/tasks/handlers/process.rs	374	MEDIUM	let folder = ctx.pg().get_repo_by_path(&task.folder_path).await.ok().flatten();
 crates/engine/src/tasks/handlers/process.rs	1042	MEDIUM	let folder = ctx.pg().get_repo_by_path(&task.folder_path).await.ok().flatten();
 crates/engine/src/tasks/handlers/process.rs	1054	MEDIUM	let folder = ctx.pg().get_repo_by_path(&task.folder_path).await.ok().flatten();
-crates/engine/src/tasks/handlers/publish_run.rs	122	MEDIUM	let constitution = match ctx.pg().run_folder_id(&run_id).await.ok().flatten() {
-crates/engine/src/tasks/handlers/publish_run.rs	127	MEDIUM	.ok()
 crates/engine/src/tasks/handlers/scan.rs	160	MEDIUM	let reabsorbed = ctx.pg().heal_nested_standalone_roots().await.unwrap_or_else(|e| {
 crates/engine/src/tasks/handlers/scan.rs	198	MEDIUM	let repos_assigned = ctx.pg().assign_repositories(&root_id).await.unwrap_or_else(|e| {
 crates/engine/src/tasks/handlers/scan.rs	226	MEDIUM	ctx.pg().link_folders_to_repositories(&links).await.unwrap_or_else(|e| {
@@ -229,29 +132,6 @@ database/ddl/view/activity/turn_usage.ddl	42	MEDIUM	, coalesce((e.payload -> 'us
 database/ddl/view/activity/turn_usage.ddl	81	MEDIUM	, coalesce(h.output, t.output, 0) as output
 database/ddl/view/sensei/workspace_quality_signals.ddl	17	MEDIUM	, AVG(CASE WHEN ftr THEN 1.0 ELSE 0.0 END) AS ftr_7d
 database/ddl/view/sensei/workspace_quality_signals.ddl	45	MEDIUM	, COALESCE(d.open_drift_count, 0) AS open_drift_count
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	29	MEDIUM	const status = str(body.status) ?? 'running';
-dojo/src/routes/v1/t/[origin]/[org]/relay/session/+server.ts	119	MEDIUM	.catch(() => {});
-app/src/lib/appstate.svelte.ts	49	LOW	} catch (e) {
-app/src/lib/appstate.svelte.ts	70	LOW	} catch (e) {
-app/src/lib/events.ts	76	LOW	} catch {
-app/src/lib/setup/loaders.ts	78	LOW	try { parsed = JSON.parse(stored); } catch { /* malformed, treat as empty */ }
-crates/cli/src/main.rs	434	LOW	.ok()
-crates/cli/src/main.rs	435	LOW	.and_then(|r| r.json::<serde_json::Value>().ok())
-crates/cli/src/main.rs	437	LOW	.unwrap_or_default()
-crates/cli/src/main.rs	696	LOW	&& let Ok(content) = fs::read_to_string(&settings_local)
-crates/cli/src/main.rs	697	LOW	&& let Ok(mut settings) = serde_json::from_str::<serde_json::Value>(&content)
-crates/cli/src/main.rs	1072	LOW	.ok()
-crates/cli/src/main.rs	1074	LOW	.unwrap_or(false);
-crates/cli/src/tracker.rs	241	LOW	usage["sessions"].as_i64().unwrap_or(0),
-crates/cli/src/tracker.rs	242	LOW	usage["by_source"]["branch"].as_i64().unwrap_or(0),
-crates/cli/src/tracker.rs	243	LOW	usage["by_source"]["prompt"].as_i64().unwrap_or(0)
-crates/cli/src/tracker.rs	490	LOW	let v: Value = resp.json().unwrap_or(Value::Null);
-crates/mcp/src/lib.rs	381	LOW	serde_json::from_str(args["plan"].as_str().unwrap_or("")).unwrap_or(Value::Null);
-crates/mcp/src/lib.rs	381	LOW	serde_json::from_str(args["plan"].as_str().unwrap_or("")).unwrap_or(Value::Null);
-crates/mcp/src/main.rs	129	LOW	Err(_) => continue,
-crates/mcp/src/main.rs	344	LOW	let duration = data["total_duration_ms"].as_u64().unwrap_or(0);
-crates/mcp/src/main.rs	360	LOW	Ok(resp) => {
-crates/mcp/src/main.rs	521	LOW	Err(e) => {
 crates/indexer/src/adapters/config/json.rs	17	LOW	let Ok(val) = serde_json::from_str::<serde_json::Value>(content) else {
 crates/indexer/src/adapters/config/toml_adapter.rs	21	LOW	let Ok(val) = content.parse::<toml::Value>() else {
 crates/indexer/src/adapters/config/yaml.rs	22	LOW	let Ok(val) = serde_yaml::from_str::<serde_json::Value>(content) else {
@@ -280,43 +160,8 @@ crates/indexer/src/adapters/manifest/pyproject.rs	54	LOW	let Ok(pyp) = content.p
 crates/indexer/src/adapters/manifest/pyproject.rs	92	LOW	let Ok(pyp) = content.parse::<toml::Value>() else { return Vec::new() };
 crates/model/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
 crates/model/src/agent_spawn.rs	280	LOW	Ok(Err(_)) | Err(_) => String::new(),
-crates/senseid/src/api/handlers/auth.rs	1015	LOW	let email = usable.as_ref().ok().and_then(|v| v["email"].as_str().map(String::from));
-crates/senseid/src/api/handlers/auth.rs	1272	LOW	"tenantKey": format!("github/{}", o["login"].as_str().unwrap_or_default()),
-crates/senseid/src/api/handlers/codebase.rs	64	LOW	let repo_id = q.repo_id.unwrap_or_default();
-crates/senseid/src/api/handlers/codebase.rs	252	LOW	let repo_id = q.repo_id.unwrap_or_default();
-crates/senseid/src/api/handlers/codebase.rs	264	LOW	let repo_id = q.repo_id.unwrap_or_default();
-crates/senseid/src/api/handlers/codebase.rs	355	LOW	let repo_id = q.repo_id.unwrap_or_default();
-crates/senseid/src/api/handlers/codebase.rs	587	LOW	_ => Vec::new(),
-crates/senseid/src/api/handlers/libraries.rs	30	LOW	let scope_workspace = q.solution_id.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok());
-crates/senseid/src/api/handlers/mcp.rs	312	LOW	let turns = params["turns"].as_i64().unwrap_or(0) as i32;
-crates/senseid/src/api/handlers/mcp.rs	313	LOW	let corrections = params["corrections"].as_i64().unwrap_or(0) as i32;
-crates/senseid/src/api/handlers/mcp.rs	560	LOW	if let Ok(content) =
-crates/senseid/src/api/handlers/playbook.rs	146	LOW	let pb = state.pg.get_playbook(&rec.playbook).await.ok().flatten();
-crates/senseid/src/api/handlers/query.rs	414	LOW	.ok()
-crates/senseid/src/api/handlers/query.rs	416	LOW	.unwrap_or_default();
-crates/senseid/src/api/handlers/query.rs	480	LOW	.ok()
-crates/senseid/src/api/handlers/query.rs	486	LOW	.unwrap_or_default();
-crates/senseid/src/api/handlers/query.rs	613	LOW	let Ok(dent) = dent else { continue };
-crates/senseid/src/api/handlers/query.rs	852	LOW	Err(_) => {
-crates/senseid/src/api/handlers/query.rs	890	LOW	Err(e) => {
-crates/senseid/src/api/handlers/query.rs	908	LOW	Err(e) => {
-crates/senseid/src/api/handlers/runs.rs	91	LOW	Some(pid) => match state.pg.workspace_root_path(&pid).await.ok().flatten() {
-crates/senseid/src/api/handlers/scan_events.rs	22	LOW	Err(_) => None,
-crates/senseid/src/api/handlers/sessions.rs	233	LOW	let ftr = body["ftr"].as_bool().unwrap_or(false);
-crates/senseid/src/api/handlers/sessions.rs	234	LOW	let turns = body["turns"].as_i64().unwrap_or(0) as i32;
-crates/senseid/src/api/handlers/sessions.rs	235	LOW	let corrections = body["corrections"].as_i64().unwrap_or(0) as i32;
-crates/senseid/src/api/handlers/sessions.rs	672	LOW	Err(e) => {
-crates/senseid/src/api/handlers/sessions.rs	786	LOW	Err(_) => tracing::warn!(workspace = %workspace,
-crates/senseid/src/api/handlers/stance.rs	115	LOW	.ok()
-crates/senseid/src/api/handlers/tasks.rs	236	LOW	let event = result.ok()?;
 crates/model/src/model/tool_signals.rs	132	LOW	.ok()
 crates/model/src/model/tool_signals.rs	134	LOW	let days_since_last_use = last_used.map(|last| (now - last).num_days()).unwrap_or(i64::MAX);
-crates/senseid/src/api/handlers/workspace.rs	1058	LOW	Err(_) => None,
-crates/senseid/src/api/handlers/workspace_detail.rs	155	LOW	let uuid = crate::api::util::resolve_workspace_uuid(state, id).await.ok().flatten()?;
-crates/senseid/src/api/handlers/workspace_detail.rs	156	LOW	let workspace = state.pg.get_workspace(&uuid).await.ok().flatten()?;
-crates/senseid/src/api/handlers/workspace_detail.rs	170	LOW	.ok()?
-crates/senseid/src/api/handlers/workspace_detail.rs	177	LOW	tokio::task::spawn_blocking(move || serve_icon_from_roots(&roots, &rel)).await.ok()?
-crates/senseid/src/api/server.rs	359	LOW	if let Ok(Some(max_str)) = pg.get_config("max_concurrent_repos").await
 crates/engine/src/assistants/claude_code.rs	29	LOW	let Some(content) = std::fs::read_to_string(settings_path).ok() else {
 crates/engine/src/assistants/claude_code.rs	66	LOW	let Some(content) = std::fs::read_to_string(settings_path).ok() else {
 crates/engine/src/assistants/claude_code.rs	135	LOW	let Some(content) = std::fs::read_to_string(&manifest).ok() else {
@@ -335,7 +180,6 @@ crates/store/src/pg_store/patterns.rs	25	LOW	Err(e) => {
 crates/store/src/pg_store/patterns.rs	57	LOW	Err(e) => {
 crates/store/src/pg_store/runs.rs	82	LOW	Ok(row.unwrap_or((None, None)))
 crates/store/src/pg_store/workspaces.rs	782	LOW	.unwrap_or((1,));
-crates/engine/src/dojo/relay_project.rs	38	LOW	arr.iter().filter_map(|v| serde_json::from_value::<Todo>(v.clone()).ok()).collect()
 crates/engine/src/dojo_client/dojo_auth.rs	48	LOW	let body = r.text().await.unwrap_or_default();
 crates/engine/src/dojo_client/dojo_auth.rs	77	LOW	let text = r.text().await.unwrap_or_default();
 crates/engine/src/dojo_client/dojo_auth.rs	98	LOW	let text = r.text().await.unwrap_or_default();
@@ -404,7 +248,6 @@ crates/engine/src/tasks/contribute_scheduler.rs	88	LOW	Err(e) => {
 crates/engine/src/tasks/contribute_scheduler.rs	128	LOW	Err(e) => {
 crates/engine/src/tasks/contribute_scheduler.rs	138	LOW	Err(e) => {
 crates/engine/src/tasks/contribute_scheduler.rs	145	LOW	Err(e) => {
-crates/engine/src/tasks/handlers/advance_run.rs	176	LOW	let Ok(run_id) = uuid::Uuid::parse_str(run_id_str) else {
 crates/engine/src/tasks/handlers/consolidate.rs	168	LOW	.unwrap_or(false)
 crates/engine/src/tasks/handlers/corrections.rs	143	LOW	ctx.pg().get_config("corrections.similarity_threshold").await.ok().flatten().as_deref(),
 crates/engine/src/tasks/handlers/corrections.rs	146	LOW	ctx.pg().get_config("corrections.cluster_min").await.ok().flatten().as_deref(),
@@ -422,7 +265,6 @@ crates/engine/src/tasks/handlers/metrics/explainer.rs	70	LOW	.unwrap_or_default(
 crates/engine/src/tasks/handlers/model_insight.rs	30	LOW	if ctx.pg().model_recommendation_exists(workspace_id, &reco.model).await.unwrap_or(false) {
 crates/engine/src/tasks/handlers/process.rs	188	LOW	let Ok(ns_id) = ctx.pg().upsert_namespace(scope, name, &slug).await else {
 crates/engine/src/tasks/handlers/process.rs	305	LOW	let folder = ctx.pg().get_repo_by_path(&task.folder_path).await.ok().flatten();
-crates/engine/src/tasks/handlers/publish_run.rs	56	LOW	let Ok(run_id) = uuid::Uuid::parse_str(run_id_str) else {
 crates/engine/src/tasks/handlers/session_process.rs	313	LOW	let cap = batch_per_tick(pg.get_config("process.batch_per_tick").await.ok().flatten());
 crates/engine/src/tasks/handlers/warm_narration_cache.rs	22	LOW	let recs = ctx.pg().get_insights_recommendations(None).await.unwrap_or_default();
 crates/engine/src/tasks/index_audit.rs	168	LOW	let folders = pg.list_folders_by_root(&root.id).await.unwrap_or_else(|e| {
@@ -475,8 +317,3 @@ database/ddl/view/activity/turn_usage.ddl	76	LOW	= (t.fresh, coalesce(t.cache_re
 database/ddl/view/activity/turn_usage.ddl	79	LOW	, coalesce(h.cache_read, t.cache_read, 0) as cache_read
 database/ddl/view/activity/turn_usage.ddl	80	LOW	, coalesce(h.cache_write, t.cache_write, 0) as cache_write
 database/ddl/view/sensei/workspace_metric_daily.ddl	38	LOW	, coalesce(sum((pm.props->>'numerator')::numeric), 0)
-dojo/src/lib/server/azure-connect.ts	130	LOW	} catch {
-dojo/src/lib/triage-map.ts	56	LOW	conf: row.confidence ?? 0,
-dojo/src/routes/(app)/org/[slug]/workspaces/[id]/+page.ts	30	LOW	} catch {
-dojo/src/routes/(app)/you/workspaces/[id]/+page.ts	26	LOW	} catch {
-dojo/src/routes/v1/integrations/azure_devops/callback/+server.ts	22	LOW	} catch {

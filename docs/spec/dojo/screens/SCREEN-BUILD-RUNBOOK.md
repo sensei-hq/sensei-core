@@ -3,7 +3,7 @@
 > How to build a dōjō screen against its mockup WITHOUT the cycles we hit on the inbox.
 > Two parts: **(A)** the design-system baseline is configured **once** — you inherit it, you
 > don't re-tune it per screen; **(B)** what to actually do for each screen. Canonical styling
-> rules live in [`../../../architecture/frontend-svelte-guidelines.md`](../../../architecture/frontend-svelte-guidelines.md)
+> rules live in [`../../../architecture/frontend-svelte-guidelines.md`](https://github.com/sensei-hq/sensei/blob/HEAD/docs/architecture/frontend-svelte-guidelines.md)
 > and `../../../mockups/Sensei/CLAUDE.md`; this is the
 > operational "how not to repeat the inbox cycles" layer.
 

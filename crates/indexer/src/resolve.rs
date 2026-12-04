@@ -4536,7 +4536,7 @@ mod tests {
         let module_heads: usize = only_a_module_declares_it.values().sum();
         assert_eq!(
             (module_heads, only_a_module_declares_it.len()),
-            (6, 5),
+            (4, 4),
             "the references whose head only a module declares moved: {:?}",
             only_a_module_declares_it
         );
