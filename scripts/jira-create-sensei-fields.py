@@ -342,6 +342,12 @@ def self_test() -> int:
     except Failure:
         pass
 
+    check(app_metrics_path({}) == APP_METRICS, "the app's labels default to this checkout's app/")
+    check(
+        app_metrics_path({"SENSEI_APP": "/s/app"}) == pathlib.Path("/s/app") / APP_METRICS_IN_APP,
+        "SENSEI_APP names the app of a sensei checkout beside the core",
+    )
+
     two = [("sessions", "Sessions"), ("api_cost", "API cost (USD)")]
     j = FakeJira([{"id": "customfield_10050", "name": "sensei Sessions", "schema": {"custom": NUMBER_TYPE}}])
     quiet = Run(j, dry_run=False, say=lambda _: None)
