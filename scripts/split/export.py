@@ -22,6 +22,7 @@ here). Read-only on this checkout; DEST must not exist.
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import re
 import shutil
@@ -209,6 +210,44 @@ def gitignore(base: str, extra: str | None) -> str:
     return out + (extra if extra else "")
 
 
+# Shared guard data keyed by file: each copy keeps only its repository's rows, or the
+# guard reports every other repository's rows as stale.
+NARROWED_TSV = ("scripts/fabrication-allow.tsv", "scripts/fabrication-known-masks.tsv", "scripts/doc-links-allow.tsv")
+NARROWED_BASELINE = "scripts/fabrication-baseline.json"
+
+
+def narrow_tsv(text: str, keep: set[str]) -> str:
+    """The header line, comment and blank lines, and the rows whose first field is kept."""
+    lines = text.split("\n")
+    out = lines[:1]
+    for line in lines[1:]:
+        if not line.strip() or line.lstrip().startswith("#") or line.split("\t", 1)[0] in keep:
+            out.append(line)
+    return "\n".join(out)
+
+
+def narrow_baseline(data: dict, keep: set[str]) -> dict:
+    """{rule: {file: count}} with only kept files; a rule with none left is dropped."""
+    out = {}
+    for rule, cells in data.items():
+        mine = {f: n for f, n in cells.items() if f in keep}
+        if mine:
+            out[rule] = mine
+    return out
+
+
+def narrow_shared(dest: pathlib.Path, files: list[str]) -> None:
+    keep = set(files)
+    for rel in NARROWED_TSV:
+        if rel in keep:
+            path = dest / rel
+            path.write_text(narrow_tsv(path.read_text(), keep))
+    if NARROWED_BASELINE in keep:
+        path = dest / NARROWED_BASELINE
+        data = narrow_baseline(json.loads(path.read_text()), keep)
+        path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
+
+
 def overlay(repo: str, dest: pathlib.Path, values: dict[str, str]) -> list[str]:
     """Lay templates/<repo>/ over the export; returns the paths written."""
     src = TEMPLATES / repo
@@ -265,6 +304,7 @@ def main() -> int:
         path.write_text(rewrite_manifest(text, core, own_ws, a.core_tag, a.core_git))
     if members:
         (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
+    narrow_shared(a.dest, files)
     extra = TEMPLATES / a.repo / "gitignore"
     (a.dest / ".gitignore").write_text(
         gitignore((ROOT / ".gitignore").read_text(), extra.read_text() if extra.exists() else None))
