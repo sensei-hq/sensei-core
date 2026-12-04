@@ -4531,12 +4531,12 @@ mod tests {
         // re-export the walk does not follow (`crate::installer::install` calls
         // a function re-exported from module `installer::install`). They dangle,
         // which is the correct outcome; without a separate `mod` reach they
-        // would resolve onto the MODULE instead — 8 wrong edges rather than 8
-        // missing ones (R4).
+        // would resolve onto the MODULE instead — 6 wrong edges rather than 6
+        // missing ones (R4). (8 before relay's code left this repository.)
         let module_heads: usize = only_a_module_declares_it.values().sum();
         assert_eq!(
             (module_heads, only_a_module_declares_it.len()),
-            (8, 7),
+            (6, 5),
             "the references whose head only a module declares moved: {:?}",
             only_a_module_declares_it
         );
