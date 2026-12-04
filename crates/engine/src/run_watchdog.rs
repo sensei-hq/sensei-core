@@ -243,29 +243,17 @@ mod tests {
     }
 
     #[test]
-    fn stalled_and_heartbeat_stale_recovers_while_under_the_cap() {
-        let hb = ago(21 * 60); // 21 min > 20 min heartbeat window
-        assert_eq!(
-            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 0, &cfg()),
-            WatchdogAction::Recover { attempt: 1 }
-        );
-        assert_eq!(
-            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 2, &cfg()),
-            WatchdogAction::Recover { attempt: 3 }
-        );
-    }
-
-    #[test]
-    fn stalled_and_heartbeat_stale_crashes_at_and_over_the_cap() {
-        let hb = ago(21 * 60);
-        assert_eq!(
-            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 3, &cfg()),
-            WatchdogAction::Crash
-        );
-        assert_eq!(
-            assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), 4, &cfg()),
-            WatchdogAction::Crash
-        );
+    fn a_stalled_run_stays_stalled_however_stale_its_heartbeat() {
+        // Recovery resumes a run by driving it, and the drive is an add-on's
+        // (relay), so nothing here flips a stalled run back or crashes it.
+        let hb = ago(21 * 60); // past the 20 min heartbeat window
+        for attempts in [0, 2, 3, 4] {
+            assert_eq!(
+                assess_run(RunStatus::Stalled, ago(86_400), hb, fixed_now(), attempts, &cfg()),
+                WatchdogAction::Healthy,
+                "attempts {attempts}"
+            );
+        }
     }
 
     // ── non-acted statuses → Healthy (both signals stale) ───────────────
