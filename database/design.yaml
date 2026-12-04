@@ -19,6 +19,9 @@ schemas:
   - inference
   - gateway
   - export
+  # The host's read contract for add-ons (relay spec E4): views an add-on reads instead
+  # of a host table. Default scope only; pinned by published_views_tests.
+  - published
 # Governance + artifact federation (Dōjō): the `dojo` schema lives in this one DDL
 # tree but is selectively applied. `sensei-dojo` deploys the `dojo` scope — BOTH the
 # governance-federation tables (shared_rules/members/api_keys/audit_log, formerly the
@@ -115,26 +118,9 @@ scopes:
       # nothing — the packs are there and do nothing.
       - staging.rule_pack_adoptions
       - staging.import_rule_pack_adoptions
-      # Relay: one schema, both planes. The daemon's default scope picks it up
-      # by exclusion; the dōjō needs it listed. The ten enums are column
-      # types (not FKs — dbd cannot reach them), and the staging pair seeds
-      # the finding-classes DATA (without it the vocabulary deploys empty).
-      - relay
-      - relay.lane_role
-      - relay.lease_kind
-      - relay.lease_state
-      - relay.item_kind
-      - relay.item_state
-      - relay.task_phase
-      - relay.task_state
-      - relay.action_kind
-      - relay.run_state
-      - relay.task_executor
-      - staging.finding_classes
-      - staging.import_finding_classes
       # Release toggles (#549): the v1 seed DATA for dojo.feature_toggles
       # (without the staging pair the registry deploys empty and every
-      # dojo surface reads fail-open). Same shape as finding-classes above.
+      # dojo surface reads fail-open).
       - staging.feature_toggles
       - staging.import_feature_toggles
       # Plan catalogue (#549): which modules each plan grants. The voucher
@@ -207,17 +193,10 @@ apply:
     # Adds `classify_turn_intent` to an existing sensei.task_execution_kind (#447).
     # No-op on a fresh database and once the value is there.
     - apply/before/sensei_task_kind_classify_turn_intent.sql
-    # Drops the items.added_by and actions.reply_to FKs (#393): live rows may
-    # name archived lanes and actions. No-op afterwards.
-    - apply/before/relay_archive_fks_loosened.sql
   after:
-    - apply/after/realtime_publication.sql
     # USAGE on `dojo` for the API roles (+ service_role's table grants) — what
     # used to be a manual Supabase deploy step. No-op where `dojo` is absent.
     - apply/after/dojo_api_grants.sql
-    # USAGE on `relay` for the API roles (+ service_role's table grants).
-    # No-op where `relay` is absent.
-    - apply/after/relay_api_grants.sql
     # Drops functions the design no longer has — reconcile prunes orphaned
     # tables but not functions. No-op once they are gone.
     - apply/after/retired_functions.sql
@@ -235,6 +214,9 @@ apply:
     # After, not before: it calls the functions the scan calls (adopt_stack_pack).
     # No-op afterwards.
     - apply/after/sensei_stack_packs_converted.sql
+    # relay-runs-autonomy split into runs-planning (host) and relay (add-on): carries
+    # a live flip to both before the import plants them. No-op afterwards.
+    - apply/after/dojo_toggle_module_split.sql
 
 import:
   staging:

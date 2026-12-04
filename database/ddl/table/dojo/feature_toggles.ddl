@@ -14,8 +14,8 @@ create table if not exists dojo.feature_toggles
 );
 
 comment on table dojo.feature_toggles
-     is 'Global release-toggle defaults (#549): one row per module (see the 16-module map in docs/spec/2026-11-29-release-toggles-vouchers.md). Seeded from the release manifest at deploy; per-tenant overrides live in tenant_feature_toggles. Writes are service_role only — no session role may flip product scope.';
+     is 'Global release-toggle defaults (#549): one row per module (see the module map in docs/spec/2026-11-29-release-toggles-vouchers.md). Seeded from the release manifest at deploy; per-tenant overrides live in tenant_feature_toggles. Writes are service_role only — no session role may flip product scope.';
 comment on column dojo.feature_toggles.module
-     is 'Module id (kebab-case, e.g. relay-runs-autonomy). Must match the manifest vocabulary — the dojo reader joins on it.';
+     is 'Module id (kebab-case, e.g. runs-planning). Must match the manifest vocabulary — the dojo reader joins on it.';
 comment on column dojo.feature_toggles.state
      is 'on | off. Authoritative for dojo surfaces; the daemon reads its own signed manifest file instead (same vocabulary).';

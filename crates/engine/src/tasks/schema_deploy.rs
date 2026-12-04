@@ -4,7 +4,7 @@
 //! `brew upgrade` (which does not even restart the service) left the new binary
 //! running on the old release's schema. At boot, before any worker runs, the
 //! version that last deployed the schema is compared with this binary's; when
-//! they differ the deploy runs — `sensei_bootstrap::database::deploy`, the same
+//! they differ the deploy runs — `sensei_foundation::database::deploy`, the same
 //! reconcile-and-backup path the installer takes — and the version is recorded
 //! only once it succeeded. A failure is said loudly and retried next boot.
 
@@ -56,8 +56,8 @@ where
 pub async fn on_boot(pg: &PgStore) {
     let version = env!("CARGO_PKG_VERSION");
     let deploy = || async {
-        let db = sensei_bootstrap::SenseiConfig::from_env().db_name;
-        tokio::task::spawn_blocking(move || sensei_bootstrap::database::deploy(&db, version))
+        let db = sensei_foundation::SenseiConfig::from_env().db_name;
+        tokio::task::spawn_blocking(move || sensei_foundation::database::deploy(&db, version))
             .await
             .map_err(|e| format!("schema deploy task failed: {e}"))?
     };
@@ -151,7 +151,7 @@ mod tests {
         use std::process::Command;
 
         let base = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
-            format!("postgresql://localhost:{}/sensei_test", sensei_bootstrap::POSTGRES_PORT)
+            format!("postgresql://localhost:{}/sensei_test", sensei_foundation::POSTGRES_PORT)
         });
         let host = base.rsplit_once('/').map(|(h, _)| h).unwrap_or(base.as_str());
         let admin_url = format!("{host}/postgres");
@@ -196,7 +196,7 @@ mod tests {
             report.issues.iter().map(|e| (&e.name, &e.errors)).collect::<Vec<_>>()
         );
 
-        let out = sensei_bootstrap::database::deploy_to(&db_url, root, &root.join("backup")).await;
+        let out = sensei_foundation::database::deploy_to(&db_url, root, &root.join("backup")).await;
         assert!(out.is_ok(), "deploy the now-view tree: {out:?}");
 
         assert!(

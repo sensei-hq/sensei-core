@@ -4050,16 +4050,16 @@ mod tests {
         // Manifest state starts with trackers OFF; the tenant blob flips it.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("toggles.json");
-        let manifest = sensei_bootstrap::toggles::ToggleManifest {
+        let manifest = sensei_foundation::toggles::ToggleManifest {
             release: "v1".to_string(),
             modules: [(
                 "trackers".to_string(),
-                sensei_bootstrap::toggles::ModuleState { state: "off".to_string() },
+                sensei_foundation::toggles::ModuleState { state: "off".to_string() },
             )]
             .into_iter()
             .collect(),
         };
-        let signed = sensei_bootstrap::toggles::sign_manifest(&manifest, &sk, "k1");
+        let signed = sensei_foundation::toggles::sign_manifest(&manifest, &sk, "k1");
         std::fs::write(&path, serde_json::to_string(&signed).unwrap()).unwrap();
         let toggles =
             std::sync::Arc::new(crate::toggles::ToggleState::load(&path, &sk.verifying_key()));

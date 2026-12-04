@@ -142,7 +142,7 @@ and file what is still true as an issue.
   content hash.
 
 - **The daemon's startup schema upgrade fails on any release that adds a
-  commented column** — `sensei_bootstrap::database::deploy_to` runs `apply`
+  commented column** — `sensei_foundation::database::deploy_to` runs `apply`
   (which re-runs each table's DDL, its `comment on column` included) BEFORE the
   `reconcile` that adds the column, so the comment hits a column that isn't
   there yet and the whole upgrade aborts ("SCHEMA DEPLOY FAILED … retried next

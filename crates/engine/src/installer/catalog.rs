@@ -74,11 +74,11 @@ pub(super) fn load_or_download(cache: &Path, path: &str) -> Result<String, Strin
 
 pub(super) fn load_marketplace_version() -> String {
     let dir = sensei_dir();
-    sensei_bootstrap::SenseiLocalConfig::load(&dir).marketplace_version.unwrap_or_default()
+    sensei_foundation::SenseiLocalConfig::load(&dir).marketplace_version.unwrap_or_default()
 }
 
 pub(super) fn save_marketplace_version(version: &str) {
-    if let Err(e) = sensei_bootstrap::SenseiLocalConfig::update(&sensei_dir(), |c| {
+    if let Err(e) = sensei_foundation::SenseiLocalConfig::update(&sensei_dir(), |c| {
         c.marketplace_version = Some(version.to_string())
     }) {
         tracing::warn!(error = %e, "installer catalog: save marketplace_version failed");

@@ -183,60 +183,6 @@ pub enum ActivityLevel {
     Error,
 }
 
-// ── Relay crew + run entities ──────────────────────────────────────────────
-
-/// What happened to a lane's crew membership. Each change is one `lane`
-/// event; the screen re-reads the crew (the event notifies, it never
-/// invents rows — the F8 split).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LaneChange {
-    /// Joined the crew (`register`).
-    Registered,
-    /// Came back after leaving (`reregister`).
-    Reregistered,
-    /// Left the crew (`unregister`).
-    Unregistered,
-    /// Still a member, but cannot work.
-    Suspended(LaneReason),
-    /// Able to work again.
-    Resumed(LaneReason),
-}
-
-/// Why a lane was suspended or resumed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LaneReason {
-    /// The sweeper expired its lease (no heartbeat within the TTL).
-    LeaseExpired,
-    /// The lane reported quota exhaustion (`limit_pause`).
-    LimitPause,
-    /// A heartbeat granted a fresh lease after the old one lapsed.
-    LeaseRegranted,
-    /// The sweeper ended a limit pause at its resume time (F03: a beat
-    /// never does).
-    LimitPauseEnded,
-}
-
-/// What happened to a run (CONTRACT §3k). A sprint run (queue cutover)
-/// carries its own id beside its crew's; the older crew-lifecycle events
-/// pass the crew id as both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunChange {
-    /// `POST /relay/runs` minted it (Task 0 waits in the pool).
-    Created,
-    /// `POST /relay/runs` drafted it: items, no crew, no Task 0 (#419).
-    Drafted,
-    /// `POST /relay/runs/{id}/start`: the draft bound its crew (#419).
-    Started,
-    /// `POST /relay/runs/{id}/cancel`: the person stopped it (#419).
-    Cancelled,
-    /// Task 0's plan unpacked: the run is active.
-    Activated,
-    Completed,
-    Archived,
-    Deleted,
-}
-
 // ── Constructors ────────────────────────────────────────────────────────────
 
 impl StateEvent {
@@ -293,170 +239,6 @@ impl StateEvent {
     pub fn assistant_part(event: AssistantPartEvent) -> Self {
         let key = format!("{}:{}", event.family, event.part);
         Self::new(Action::Update, "assistant", key, serde_json::to_value(&event).unwrap())
-    }
-
-    /// A relay write happened (`op`: message, answer, report, …). Lane
-    /// `wait_for_task` holds wake on these and re-read the envelope; the
-    /// payload names the op only — the envelope is the state.
-    pub fn relay(op: &str) -> Self {
-        Self::new(Action::Add, "relay", op.to_string(), serde_json::json!({ "op": op }))
-    }
-
-    /// A task changed (F8): the screen re-reads that task's view. The op
-    /// says what happened; the view is the state (same split as the
-    /// envelope above — the event notifies, it never invents rows).
-    pub fn relay_task(op: &str, task_id: &uuid::Uuid) -> Self {
-        Self::new(
-            Action::Update,
-            "task",
-            task_id.to_string(),
-            serde_json::json!({ "op": op, "task_id": task_id.to_string() }),
-        )
-    }
-
-    /// A checklist step was created (`Add`) or restated (`Update`), with
-    /// the step itself — the screen applies it without re-reading.
-    pub fn relay_step(task_id: &uuid::Uuid, step: &serde_json::Value, created: bool) -> Self {
-        Self::new(
-            if created { Action::Add } else { Action::Update },
-            "step",
-            task_id.to_string(),
-            serde_json::json!({ "task_id": task_id.to_string(), "step": step }),
-        )
-    }
-
-    /// A lane's crew membership changed: the screen adds, re-reads or
-    /// drops the lane row and recounts its crew. `reason` rides only on
-    /// suspend/resume.
-    pub fn relay_lane(change: LaneChange, lane_id: &uuid::Uuid, crew_id: &uuid::Uuid) -> Self {
-        let (action, op, reason) = match change {
-            LaneChange::Registered => (Action::Add, "registered", None),
-            LaneChange::Reregistered => (Action::Add, "reregistered", None),
-            LaneChange::Unregistered => (Action::Remove, "unregistered", None),
-            LaneChange::Suspended(reason) => (Action::Update, "suspended", Some(reason)),
-            LaneChange::Resumed(reason) => (Action::Update, "resumed", Some(reason)),
-        };
-        let mut data = serde_json::json!({
-            "op": op,
-            "lane_id": lane_id.to_string(),
-            "crew_id": crew_id.to_string(),
-        });
-        if let Some(reason) = reason {
-            data["reason"] = serde_json::to_value(reason).unwrap();
-        }
-        // A removal names the row by its id: the screen drops it in place (#418).
-        if matches!(action, Action::Remove) {
-            data["id"] = serde_json::Value::String(lane_id.to_string());
-        }
-        Self::new(action, "lane", lane_id.to_string(), data)
-    }
-
-    /// The event with its entity's row (#418): the row's fields join the
-    /// data, never replacing what the event already says (`op`, `reason`).
-    /// A row that is not an object adds nothing.
-    pub fn with_row(mut self, row: serde_json::Value) -> Self {
-        if let (Some(data), serde_json::Value::Object(row)) = (self.data.as_object_mut(), row) {
-            for (key, value) in row {
-                data.entry(key).or_insert(value);
-            }
-        }
-        self
-    }
-
-    /// A run reached a lifecycle point (CONTRACT §3k). Creation adds it;
-    /// deletion drops it; the rest restate it. The data names both the
-    /// run and its crew.
-    pub fn relay_run(change: RunChange, run_id: &uuid::Uuid, crew_id: &uuid::Uuid) -> Self {
-        let (action, op) = match change {
-            RunChange::Created => (Action::Add, "created"),
-            RunChange::Drafted => (Action::Add, "drafted"),
-            RunChange::Started => (Action::Add, "started"),
-            RunChange::Cancelled => (Action::Remove, "cancelled"),
-            RunChange::Activated => (Action::Update, "activated"),
-            RunChange::Completed => (Action::Update, "completed"),
-            RunChange::Archived => (Action::Update, "archived"),
-            RunChange::Deleted => (Action::Remove, "deleted"),
-        };
-        let mut data = serde_json::json!({
-            "op": op,
-            "run_id": run_id.to_string(),
-            "crew_id": crew_id.to_string(),
-        });
-        // A removal carries the id the screen holds (#418/#419).
-        if matches!(action, Action::Remove) {
-            data["id"] = serde_json::json!(run_id.to_string());
-        }
-        Self::new(action, "run", run_id.to_string(), data)
-    }
-
-    /// A run with no crew (a draft, or a cancelled draft): `crew_id` is
-    /// null, so every stream sees it (#419).
-    pub fn relay_run_crewless(change: RunChange, run_id: &uuid::Uuid) -> Self {
-        let mut event = Self::relay_run(change, run_id, &uuid::Uuid::nil());
-        event.data["crew_id"] = serde_json::Value::Null;
-        event
-    }
-
-    /// A decision asked of the person (`Add`, then its Needs-you row joins
-    /// it) or answered (`Remove`, named by its id) — #418.
-    pub fn relay_decision(answered: bool, decision_id: &uuid::Uuid, crew_id: &uuid::Uuid) -> Self {
-        let (action, op) =
-            if answered { (Action::Remove, "answered") } else { (Action::Add, "asked") };
-        Self::new(
-            action,
-            "decision",
-            decision_id.to_string(),
-            serde_json::json!({
-                "op": op,
-                "id": decision_id.to_string(),
-                "crew_id": crew_id.to_string(),
-            }),
-        )
-    }
-
-    /// A crew → person message joined Needs you (`Add`; its row joins it) —
-    /// #418.
-    pub fn relay_message(message_id: &uuid::Uuid, crew_id: &uuid::Uuid) -> Self {
-        Self::new(
-            Action::Add,
-            "message",
-            message_id.to_string(),
-            serde_json::json!({
-                "op": "sent",
-                "id": message_id.to_string(),
-                "crew_id": crew_id.to_string(),
-            }),
-        )
-    }
-
-    /// A queue row changed (#418): `Add` brings its row, `Remove` names the
-    /// id the screen keys it by. `stage` is the half it is in (or left).
-    pub fn relay_item(added: bool, op: &str, stage: &str, id: &str) -> Self {
-        Self::new(
-            if added { Action::Add } else { Action::Remove },
-            "item",
-            id.to_string(),
-            serde_json::json!({ "op": op, "id": id, "stage": stage }),
-        )
-    }
-
-    /// The relay family's entities, the only ones `/api/relay/events`
-    /// forwards (workspace/folder/activity ride the scan socket).
-    pub fn is_relay_family(entity: &str) -> bool {
-        matches!(
-            entity,
-            "relay" | "task" | "step" | "lane" | "run" | "decision" | "message" | "item"
-        )
-    }
-
-    /// Whether a stream narrowed to `crew` carries this event: no filter
-    /// carries all; otherwise an event naming another crew is dropped, and
-    /// one naming no crew passes.
-    pub fn admits_crew(&self, crew: Option<&uuid::Uuid>) -> bool {
-        match (crew, self.data.get("crew_id").and_then(|v| v.as_str())) {
-            (Some(want), Some(named)) => named == want.to_string(),
-            _ => true,
-        }
     }
 }
 
@@ -519,20 +301,18 @@ mod tests {
         let act = ActivityEvent::new(ActivityLevel::Discover, "found", 0.1);
         let act_id = act.id.clone();
         assert_eq!(StateEvent::activity(act).key, act_id);
-        let task = uuid::Uuid::new_v4();
-        assert_eq!(StateEvent::relay_task("claim", &task).key, task.to_string());
-        assert_eq!(StateEvent::relay("message").key, "message");
     }
 
     /// Terminal frames say so explicitly; ordinary frames omit the markers.
     #[test]
     fn terminal_markers_serialize_only_when_set() {
-        let live = StateEvent::relay("message");
-        let json = serde_json::to_value(&live).unwrap();
+        let live = || StateEvent::new(Action::Add, "job", "message".into(), serde_json::json!({}));
+        let json = serde_json::to_value(live()).unwrap();
         assert!(json.get("done").is_none() && json.get("error").is_none());
-        let done = StateEvent::relay("message").done();
+        let done = live().done();
+
         assert_eq!(serde_json::to_value(&done).unwrap()["done"], true);
-        let failed = StateEvent::relay("message").failed("watchdog-timeout", "budget exceeded");
+        let failed = live().failed("watchdog-timeout", "budget exceeded");
         let json = serde_json::to_value(&failed).unwrap();
         assert_eq!(json["done"], true);
         assert_eq!(json["error"]["code"], "watchdog-timeout");
@@ -613,118 +393,6 @@ mod tests {
             uuid::Uuid::parse_str("01a1c5e8-2117-7351-9818-700adc3c08f5").unwrap(),
             uuid::Uuid::parse_str("01a1c5e6-06a5-7d12-9f38-267a671a28f9").unwrap(),
         )
-    }
-
-    #[test]
-    fn relay_lane_contract_shape_per_change() {
-        // Crew-change SSE: every membership change is a `lane` event on the
-        // F8 contract. The action is what the screen does with the row.
-        let (lane, crew) = ids();
-        let cases = [
-            (LaneChange::Registered, "add", "registered", None),
-            (LaneChange::Reregistered, "add", "reregistered", None),
-            (LaneChange::Unregistered, "remove", "unregistered", None),
-            (
-                LaneChange::Suspended(LaneReason::LeaseExpired),
-                "update",
-                "suspended",
-                Some("lease_expired"),
-            ),
-            (
-                LaneChange::Suspended(LaneReason::LimitPause),
-                "update",
-                "suspended",
-                Some("limit_pause"),
-            ),
-            (
-                LaneChange::Resumed(LaneReason::LeaseRegranted),
-                "update",
-                "resumed",
-                Some("lease_regranted"),
-            ),
-            (
-                LaneChange::Resumed(LaneReason::LimitPauseEnded),
-                "update",
-                "resumed",
-                Some("limit_pause_ended"),
-            ),
-        ];
-        for (change, action, op, reason) in cases {
-            let json = serde_json::to_value(StateEvent::relay_lane(change, &lane, &crew)).unwrap();
-            let mut data = serde_json::json!({
-                "op": op,
-                "lane_id": lane.to_string(),
-                "crew_id": crew.to_string(),
-            });
-            if let Some(reason) = reason {
-                data["reason"] = serde_json::json!(reason);
-            }
-            if action == "remove" {
-                data["id"] = serde_json::json!(lane.to_string());
-            }
-            assert_eq!(
-                json,
-                serde_json::json!({
-                    "action": action,
-                    "entity": "lane",
-                    "key": lane.to_string(),
-                    "data": data,
-                }),
-                "{change:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn relay_run_contract_shape_per_change() {
-        // CONTRACT §3k: run.created / activated / completed / archived /
-        // deleted, and #419's drafted / started / cancelled. A sprint run
-        // names its own id beside its crew's; a crew-lifecycle event passes
-        // the crew id as both; a removal also names the id the screen holds.
-        let (run, crew) = ids();
-        let cases = [
-            (RunChange::Created, "add", "created"),
-            (RunChange::Drafted, "add", "drafted"),
-            (RunChange::Started, "add", "started"),
-            (RunChange::Activated, "update", "activated"),
-            (RunChange::Completed, "update", "completed"),
-            (RunChange::Archived, "update", "archived"),
-            (RunChange::Cancelled, "remove", "cancelled"),
-            (RunChange::Deleted, "remove", "deleted"),
-        ];
-        for (change, action, op) in cases {
-            let json = serde_json::to_value(StateEvent::relay_run(change, &run, &crew)).unwrap();
-            let mut data = serde_json::json!({"op": op, "run_id": run.to_string(), "crew_id": crew.to_string()});
-            if action == "remove" {
-                data["id"] = serde_json::json!(run.to_string());
-            }
-            assert_eq!(
-                json,
-                serde_json::json!({
-                    "action": action,
-                    "entity": "run",
-                    "key": run.to_string(),
-                    "data": data,
-                }),
-                "{change:?}"
-            );
-        }
-        // A draft has no crew: crew_id is null, so every stream admits it.
-        let draft = StateEvent::relay_run_crewless(RunChange::Drafted, &run);
-        assert_eq!(draft.data["crew_id"], serde_json::Value::Null);
-        assert!(draft.admits_crew(Some(&crew)));
-    }
-
-    #[test]
-    fn relay_family_forwards_lane_and_run() {
-        // `/api/relay/events` forwards only the relay family: the new
-        // entities must ride it, the scan entities must not.
-        for entity in ["relay", "task", "step", "lane", "run", "decision", "message", "item"] {
-            assert!(StateEvent::is_relay_family(entity), "{entity}");
-        }
-        for entity in ["workspace", "folder", "activity", "assistant"] {
-            assert!(!StateEvent::is_relay_family(entity), "{entity}");
-        }
     }
 
     #[tokio::test]

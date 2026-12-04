@@ -103,7 +103,7 @@ def collect(root: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[str]]:
       * a transcript adapter reading ANOTHER agent's SQLite database (Zed,
         opencode, VS Code, Copilot CLI) — a different engine and a schema this
         project does not own; and
-      * `indexer/lang/sql/` — sample SQL the parser is TESTED ON, source text
+      * `crates/indexer/src/lang/sql/` — sample SQL the parser is TESTED ON, source text
         rather than a query anyone runs; and
       * the bootstrap deploy tests, which deploy fixture designs (and older
         shapes of this one) to scratch databases of their own; and
@@ -124,10 +124,10 @@ def collect(root: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[str]]:
         if "rusqlite" in text:
             skipped.append(f"{path} — reads another agent's SQLite DB")
             continue
-        if "/indexer/lang/sql/" in str(path):
+        if "/crates/indexer/src/lang/sql/" in str(path):
             skipped.append(f"{path} — sample SQL the parser is tested on")
             continue
-        if str(path).endswith("crates/bootstrap/tests/deploy_upgrade.rs"):
+        if str(path).endswith("crates/foundation/tests/deploy_upgrade.rs"):
             skipped.append(f"{path} — deploys its own fixture designs to scratch databases")
             continue
         # Schemas this file deploys itself, from an inline fixture design.

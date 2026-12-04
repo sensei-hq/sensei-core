@@ -1,5 +1,4 @@
 {"name":"activity_prune","enabled":true,"interval_secs":86400,"modified_at":"2026-08-27"}
-{"name":"advance_run","enabled":true,"interval_secs":15,"modified_at":"2026-08-27"}
 {"name":"analyzer","enabled":true,"interval_secs":3600,"modified_at":"2026-08-27"}
 {"name":"capture_drain","enabled":true,"interval_secs":300,"modified_at":"2026-08-27"}
 {"name":"contribute","enabled":true,"interval_secs":3600,"modified_at":"2026-08-27"}
@@ -15,6 +14,3 @@
 {"name":"watchdog","enabled":true,"interval_secs":60,"modified_at":"2026-08-27"}
 {"name":"git_history_prune","enabled":true,"interval_secs":86400,"modified_at":"2026-10-03"}
 {"name":"tracker_sync","enabled":true,"interval_secs":1800,"modified_at":"2026-10-16"}
-{"name":"relay_health","enabled":true,"interval_secs":15,"modified_at":"2026-11-23"}
-{"name":"relay_janitor","enabled":true,"interval_secs":3600,"modified_at":"2026-11-23"}
-{"name":"relay_lease","enabled":true,"interval_secs":60,"modified_at":"2026-11-06"}

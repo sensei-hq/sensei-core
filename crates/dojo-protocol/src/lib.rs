@@ -23,9 +23,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// The **relay** wire contract — filtered status + segment/gate/reply shapes the
-/// daemon publishes to the Dōjō Worker `/v1/relay/*` (relay-engine.md §4/§6).
-pub mod relay;
+/// A run's status and its steps' state, shared by the daemon and the Dōjō.
+pub mod runs;
 
 // ---------------------------------------------------------------------------
 // Rules wire contract + shared hashing discipline.

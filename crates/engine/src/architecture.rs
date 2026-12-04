@@ -3,7 +3,7 @@
 //! Calls are meant to run one way: model and pure logic at the bottom, then data
 //! access, domain services, workers, the API, and the entry point. A module may
 //! depend on its own layer and the ones below it, never above. The model, the
-//! indexer, the transcript parsers, the relay core and the store (data access)
+//! indexer, the transcript parsers and the store (data access)
 //! are crates of their own now, so a crate boundary holds those lines.
 //!
 //! Measured 2026-12-01 (`docs/analysis/2026-12-01-architecture-zones-and-layers.md`):
@@ -71,8 +71,6 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("federation", Layer::Domain),
     ("gateway_setup", Layer::Domain),
     ("installer", Layer::Domain),
-    ("relay_drivers", Layer::Domain),
-    ("relay_events", Layer::Domain),
     ("sdlc", Layer::Domain),
     ("toggles", Layer::Domain),
     ("tool_discovery", Layer::Domain),
@@ -445,19 +443,29 @@ mod tests {
         }
     }
 
-    /// Step 9: the relay's pure core is its own crate, `sensei-relay`, below the
-    /// store that persists its runs and lanes.
+    /// Relay leaves the shell (user, 2026-12-03): sensei-core, sensei and the
+    /// dōjō work with relay gone; relay is built in its own repository after.
+    /// No crate here is a relay crate, and none depends on one.
     ///
-    /// Breaking mutation: move `relay` back under `senseid/src`.
+    /// Breaking mutation: add `sensei-relay = { path = "../relay" }` to any
+    /// crate's manifest, or put `crates/relay` back in the workspace.
     #[test]
-    fn the_relay_core_is_its_own_crate() {
+    fn no_crate_here_is_or_names_relay() {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        assert!(
-            !crates.join("senseid/src/relay").exists()
-                && !crates.join("senseid/src/relay.rs").exists(),
-            "`relay` is still a senseid module"
-        );
-        assert!(crates.join("relay/src/lib.rs").exists(), "`relay` is not in sensei-relay");
+        for gone in ["relay", "relay-store", "relay-engine"] {
+            assert!(!crates.join(gone).exists(), "`crates/{gone}` is still in the workspace");
+        }
+        let workspace = std::fs::read_to_string(crates.join("../Cargo.toml")).unwrap();
+        assert!(!workspace.contains("crates/relay"), "the workspace lists a relay crate");
+        let mut naming = Vec::new();
+        for entry in std::fs::read_dir(&crates).unwrap() {
+            let manifest = entry.unwrap().path().join("Cargo.toml");
+            let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
+            if text.lines().any(|l| l.trim_start().starts_with("sensei-relay")) {
+                naming.push(manifest.display().to_string());
+            }
+        }
+        assert!(naming.is_empty(), "crates depending on a relay crate: {naming:?}");
     }
 
     /// Step 9b: the store is its own crate, `sensei-store`. It names nothing of
@@ -501,6 +509,67 @@ mod tests {
             assert!(
                 src.join("gateway_setup").join(here).exists(),
                 "`gateway_setup/{here}` is missing"
+            );
+        }
+    }
+
+    /// Repo split: the core (`sensei-core`) builds without the public repo
+    /// (`sensei`). The public crates depend on the core, so a core crate that
+    /// names one — at any dependency kind — makes each repo need the other.
+    /// What the core needs from below the installer (config, paths, the
+    /// schema and its deploy, the toggle manifest, the compiler engines) is
+    /// `sensei-foundation`, a core crate the installer stands on.
+    ///
+    /// Breaking mutation: give `sensei-store` a `sensei-bootstrap` dependency.
+    #[test]
+    fn the_core_names_nothing_public() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        const CORE: [&str; 10] = [
+            "model",
+            "indexer",
+            "transcript",
+            "transcript-formats",
+            "store",
+            "engine",
+            "foundation",
+            "logger",
+            "dojo-protocol",
+            "../database",
+        ];
+        const PUBLIC: [&str; 4] = ["sensei-bootstrap", "senseid", "sensei-cli", "sensei-mcp"];
+        let mut found = BTreeSet::new();
+        for core in CORE.iter().filter(|c| !c.starts_with("..")) {
+            let manifest = crates.join(core).join("Cargo.toml");
+            let text = std::fs::read_to_string(&manifest)
+                .unwrap_or_else(|e| panic!("`crates/{core}/Cargo.toml`: {e}"));
+            for line in text.lines().map(str::trim) {
+                let name = line.split(['=', ' ', '.']).next().unwrap_or_default();
+                if PUBLIC.contains(&name) {
+                    found.insert(format!("{core} -> {name}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "core crates that depend on a public one: {found:?}");
+        for module in [
+            "config",
+            "credentials",
+            "database",
+            "engines",
+            "host",
+            "pg_container",
+            "process_util",
+            "schema",
+            "schema_select",
+            "toggles",
+            "util",
+        ] {
+            assert!(
+                crates.join(format!("foundation/src/{module}.rs")).exists(),
+                "`{module}` is not in sensei-foundation"
+            );
+            assert!(
+                !crates.join(format!("bootstrap/src/{module}.rs")).exists(),
+                "`{module}` is still in sensei-bootstrap"
             );
         }
     }

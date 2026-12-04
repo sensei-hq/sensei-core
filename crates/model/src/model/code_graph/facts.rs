@@ -772,7 +772,7 @@ pub enum Rung {
     /// TOKENS. The external rung then correctly declines, because the package is
     /// ours. Before this rung existed there was nowhere left to go and the
     /// reference fell to `NoImportInScope`: measured on sensei 2026-09-30, 11
-    /// occurrences of `sensei_bootstrap::SenseiConfig::from_env` alone.
+    /// occurrences of `sensei_foundation::SenseiConfig::from_env` alone.
     ///
     /// BELOW [`Rung::RootedInThisPackage`] because the file's own package is the
     /// narrower, more certain scope. ABOVE `FullyQualifiedExternal` because the
@@ -796,6 +796,13 @@ pub enum Rung {
     /// A fully-qualified path that leaves the scanned source (R5). Named, never
     /// opened.
     FullyQualifiedExternal,
+    /// A MEMBER call on a receiver whose stated type an import binds outside
+    /// the scan (#588). The import says which crate and path; the member
+    /// inventory proves no first-party type declares the member, so naming
+    /// the library member steals no first-party edge (R4). The sibling of
+    /// [`Rung::FullyQualifiedExternal`] for member positions: that rung reads
+    /// paths, this one reads the type a member call's receiver carries.
+    MemberOfImportedType,
     /// A name the language puts in scope everywhere. Outranked by a glob, which
     /// could have shadowed it.
     InThePrelude,
@@ -819,6 +826,7 @@ impl Rung {
             Self::RootedInAScannedPackage => "rooted_in_a_scanned_package",
             Self::SettledByScope => "settled_by_scope",
             Self::FullyQualifiedExternal => "fully_qualified_external",
+            Self::MemberOfImportedType => "member_of_imported_type",
             Self::InThePrelude => "in_the_prelude",
             Self::ResolvedByCompiler => "resolved_by_compiler",
         }
@@ -836,6 +844,7 @@ impl Rung {
             "rooted_in_a_scanned_package" => Self::RootedInAScannedPackage,
             "settled_by_scope" => Self::SettledByScope,
             "fully_qualified_external" => Self::FullyQualifiedExternal,
+            "member_of_imported_type" => Self::MemberOfImportedType,
             "in_the_prelude" => Self::InThePrelude,
             "resolved_by_compiler" => Self::ResolvedByCompiler,
             _ => return None,
@@ -853,6 +862,7 @@ impl Rung {
         Rung::RootedInAScannedPackage,
         Rung::SettledByScope,
         Rung::FullyQualifiedExternal,
+        Rung::MemberOfImportedType,
         Rung::InThePrelude,
         Rung::ResolvedByCompiler,
     ];

@@ -1,0 +1,15 @@
+# Host production lines that still name relay, per language (scripts/split/relay_ratchet.py).
+# Only ever lowered; the target is 0 for each. Relay left the shell on 2026-12-03:
+# rust is 0. ts holds 6 lines awaiting a product decision — the dōjō billing seat
+# basis (relay sessions), the Enterprise plan's relay line, and the privacy policy's
+# relay paragraph. db is the schema step.
+[ceiling]
+rust = 0
+ts = 6
+# db (2026-12-03, user ruling "keep them for now"): relay columns and enum values on
+# tables the host keeps (activity.runs, dojo.workspaces, task_execution_kind), the
+# billing seat count over dojo.relay_sessions, the dōjō-schema relay tables (a
+# managed schema: dropping them from the design fails `dbd diff --exit-code` on every
+# database that holds them, and the deploys never prune), and the one-time toggle
+# module split. They leave when relay's own dbd project adopts them.
+db = 27

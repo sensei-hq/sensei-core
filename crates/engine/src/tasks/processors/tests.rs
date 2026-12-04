@@ -123,10 +123,10 @@ fn desktop_package_json() {
 }
 
 #[test]
-fn sensei_mcp_cargo_toml() {
+fn a_crate_cargo_toml() {
     let root = workspace_root();
-    let abs = root.join("crates/mcp/Cargo.toml");
-    assert!(abs.exists(), "sensei-mcp Cargo.toml not found");
+    let abs = root.join("crates/store/Cargo.toml");
+    assert!(abs.exists(), "sensei-store Cargo.toml not found");
     let r = process_file(&abs.to_string_lossy(), &root.to_string_lossy(), "sensei").unwrap();
     assert_eq!(r.kind, "file");
     assert_eq!(r.tags, "config");

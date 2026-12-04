@@ -60,9 +60,9 @@ pub fn same_registry(a: &str, b: &str) -> bool {
 }
 
 /// Load the persisted local config.
-fn local() -> sensei_bootstrap::SenseiLocalConfig {
-    sensei_bootstrap::SenseiLocalConfig::load(
-        &sensei_bootstrap::SenseiConfig::from_env().sensei_dir(),
+fn local() -> sensei_foundation::SenseiLocalConfig {
+    sensei_foundation::SenseiLocalConfig::load(
+        &sensei_foundation::SenseiConfig::from_env().sensei_dir(),
     )
 }
 

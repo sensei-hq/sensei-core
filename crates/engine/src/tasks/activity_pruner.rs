@@ -56,7 +56,7 @@ const DEFAULT_TRANSCRIPT_RAW_RETENTION_DAYS: i32 = 90;
 /// Positive-integer config with a default — shared by the two execution-retention
 /// knobs so neither can drift from the other's parsing rules.
 fn parse_positive(cfg: Option<String>, default: i32) -> i32 {
-    sensei_bootstrap::config::positive_or(cfg, default)
+    sensei_foundation::config::positive_or(cfg, default)
 }
 
 fn parse_retention(cfg: Option<String>) -> i32 {

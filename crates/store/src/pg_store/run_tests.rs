@@ -22,7 +22,7 @@ async fn create_get_and_defaults() {
     assert_eq!(run.id, id);
     assert_eq!(run.workspace_id, None);
     assert_eq!(run.plan_ref, "", "plan_ref defaults to ''");
-    assert_eq!(run.status, RelayRunStatus::Running, "status defaults to running");
+    assert_eq!(run.status, RunStatus::Running, "status defaults to running");
     assert_eq!(run.max_concurrency, 1, "max_concurrency defaults to 1");
     assert!(run.paused_until.is_none());
     assert!(run.completed_at.is_none());
@@ -104,23 +104,18 @@ async fn status_pause_progress_heartbeat_complete() {
 
     // Pause with a FAR-FUTURE resume time + reason (never "due", so the
     // global resume sweep can't flip it mid-assertion).
-    pg.update_run_status(
-        &id,
-        RelayRunStatus::Paused,
-        Some("2999-07-17T11:29:00Z"),
-        Some("weekly cap"),
-    )
-    .await
-    .unwrap();
+    pg.update_run_status(&id, RunStatus::Paused, Some("2999-07-17T11:29:00Z"), Some("weekly cap"))
+        .await
+        .unwrap();
     let run = pg.get_run(&id).await.unwrap().unwrap();
-    assert_eq!(run.status, RelayRunStatus::Paused);
+    assert_eq!(run.status, RunStatus::Paused);
     assert!(run.paused_until.as_deref().unwrap().contains("2999-07-17"));
     assert_eq!(run.pause_reason.as_deref(), Some("weekly cap"));
 
     // Resume clears the pause fields.
-    pg.update_run_status(&id, RelayRunStatus::Running, None, None).await.unwrap();
+    pg.update_run_status(&id, RunStatus::Running, None, None).await.unwrap();
     let run = pg.get_run(&id).await.unwrap().unwrap();
-    assert_eq!(run.status, RelayRunStatus::Running);
+    assert_eq!(run.status, RunStatus::Running);
     assert!(run.paused_until.is_none());
     assert!(run.pause_reason.is_none());
 
@@ -137,9 +132,9 @@ async fn status_pause_progress_heartbeat_complete() {
     assert!(run.heartbeat_at.as_deref().unwrap().contains('T'));
 
     // Terminal completion stamps completed_at.
-    pg.complete_run(&id, RelayRunStatus::Done).await.unwrap();
+    pg.complete_run(&id, RunStatus::Done).await.unwrap();
     let run = pg.get_run(&id).await.unwrap().unwrap();
-    assert_eq!(run.status, RelayRunStatus::Done);
+    assert_eq!(run.status, RunStatus::Done);
     assert!(run.completed_at.as_deref().unwrap().contains('T'));
 
     delete_run(&pg, &id).await;
@@ -150,15 +145,15 @@ async fn list_active_runs_filters_by_status() {
     let pg = PgStore::test_store().await;
     let active = pg.create_run(&NewRun::default()).await.unwrap(); // running
     let paused = pg.create_run(&NewRun::default()).await.unwrap();
-    pg.update_run_status(&paused, RelayRunStatus::Paused, None, None).await.unwrap();
+    pg.update_run_status(&paused, RunStatus::Paused, None, None).await.unwrap();
     // A blocked run (waiting on a gate) must stay in the active set so the
     // scheduler keeps heartbeating it and GET /api/runs keeps showing it —
     // otherwise once P3.3 sets status='blocked' the run drops out and looks
     // crashed. (The advance_run handler has a Blocked-heartbeat branch.)
     let blocked = pg.create_run(&NewRun::default()).await.unwrap();
-    pg.update_run_status(&blocked, RelayRunStatus::Blocked, None, None).await.unwrap();
+    pg.update_run_status(&blocked, RunStatus::Blocked, None, None).await.unwrap();
     let terminal = pg.create_run(&NewRun::default()).await.unwrap();
-    pg.complete_run(&terminal, RelayRunStatus::Done).await.unwrap();
+    pg.complete_run(&terminal, RunStatus::Done).await.unwrap();
 
     let ids: std::collections::HashSet<uuid::Uuid> =
         pg.list_active_runs().await.unwrap().into_iter().map(|r| r.id).collect();
@@ -233,7 +228,7 @@ async fn resume_due_runs_flips_only_elapsed_pauses() {
     let due = pg.create_run(&NewRun::default()).await.unwrap();
     pg.update_run_status(
         &due,
-        RelayRunStatus::Paused,
+        RunStatus::Paused,
         Some("2000-01-01T00:00:00Z"),
         Some("elapsed cap"),
     )
@@ -244,7 +239,7 @@ async fn resume_due_runs_flips_only_elapsed_pauses() {
     let future = pg.create_run(&NewRun::default()).await.unwrap();
     pg.update_run_status(
         &future,
-        RelayRunStatus::Paused,
+        RunStatus::Paused,
         Some("2999-01-01T00:00:00Z"),
         Some("weekly cap"),
     )
@@ -253,7 +248,7 @@ async fn resume_due_runs_flips_only_elapsed_pauses() {
 
     // Indefinite: paused with NULL paused_until (manual pause) → never auto-resumes.
     let indefinite = pg.create_run(&NewRun::default()).await.unwrap();
-    pg.update_run_status(&indefinite, RelayRunStatus::Paused, None, None).await.unwrap();
+    pg.update_run_status(&indefinite, RunStatus::Paused, None, None).await.unwrap();
 
     let resumed: std::collections::HashSet<uuid::Uuid> =
         pg.resume_due_runs().await.unwrap().into_iter().collect();
@@ -263,11 +258,11 @@ async fn resume_due_runs_flips_only_elapsed_pauses() {
 
     // The due run is now running with its pause fields cleared.
     let run = pg.get_run(&due).await.unwrap().unwrap();
-    assert_eq!(run.status, RelayRunStatus::Running);
+    assert_eq!(run.status, RunStatus::Running);
     assert!(run.paused_until.is_none(), "paused_until cleared on resume");
     assert!(run.pause_reason.is_none(), "pause_reason cleared on resume");
     // The future run is untouched.
-    assert_eq!(pg.get_run(&future).await.unwrap().unwrap().status, RelayRunStatus::Paused);
+    assert_eq!(pg.get_run(&future).await.unwrap().unwrap().status, RunStatus::Paused);
 
     // Idempotent: a second call resumes nothing (nothing left due).
     assert!(pg.resume_due_runs().await.unwrap().into_iter().all(|id| id != due));

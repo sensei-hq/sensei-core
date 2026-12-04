@@ -214,6 +214,11 @@ pub struct RepoWorkspaceInput<'a> {
     pub name: &'a str,
 }
 
+/// `GET /v1/t/{tenant_key}/toggles/overrides` on a dōjō.
+pub fn toggle_overrides_url(dojo_url: &str, tenant_key: &str) -> String {
+    format!("{}/v1/t/{tenant_key}/toggles/overrides", dojo_url.trim_end_matches('/'))
+}
+
 pub fn endpoint(dojo_url: &str, path: &str) -> String {
     format!("{dojo_url}/v1/you/{path}")
 }
@@ -320,7 +325,7 @@ pub trait UserPlane: Send + Sync {
     async fn my_memberships(&self, token: &str) -> Result<Vec<MyMembership>, String>;
 
     /// The tenant's signed toggle overrides, raw (`GET
-    /// /v1/t/{tenant_key}/relay/toggles/overrides`, #549). Raw JSON text —
+    /// /v1/t/{tenant_key}/toggles/overrides`, #549). Raw JSON text —
     /// verification + application stay in `toggles.rs`, next to the key.
     async fn toggle_overrides(&self, token: &str, tenant_key: &str) -> Result<String, String>;
 
@@ -557,8 +562,7 @@ impl UserPlane for HttpUserPlane {
         my_memberships(&self.dojo_url, token).await
     }
     async fn toggle_overrides(&self, token: &str, tenant_key: &str) -> Result<String, String> {
-        let req = crate::http::http_client()
-            .get(format!("{}/v1/t/{}/relay/toggles/overrides", self.dojo_url, tenant_key));
+        let req = crate::http::http_client().get(toggle_overrides_url(&self.dojo_url, tenant_key));
         send(req, token, "toggle overrides").await
     }
     async fn preferences(&self, token: &str) -> Result<super::glyph_sync::GlyphPref, String> {
@@ -887,6 +891,16 @@ pub async fn provision(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tenant's toggle overrides are the host's (#549), mounted beside the
+    /// tenant's other routes — not under an add-on's prefix.
+    #[test]
+    fn toggle_overrides_live_at_the_tenant_root() {
+        assert_eq!(
+            toggle_overrides_url("https://dojo.example", "github/acme"),
+            "https://dojo.example/v1/t/github/acme/toggles/overrides"
+        );
+    }
 
     #[test]
     fn a_board_push_answer_is_a_refusal_a_failure_or_an_outcome() {

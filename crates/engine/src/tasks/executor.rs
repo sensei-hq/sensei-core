@@ -191,9 +191,6 @@ async fn execute_task(ctx: &TaskContext, task: &Task) -> Result<u32, String> {
             TaskKind::ConsolidateGovernance => handlers::consolidate_governance(ctx, task).await,
             TaskKind::WarmInsightCopy => handlers::warm_narration_cache(ctx, task).await,
             TaskKind::LearnPlaybooks => handlers::learn_playbooks(ctx, task).await,
-            TaskKind::PublishRelaySegments => handlers::publish_relay_segments(ctx, task).await,
-            TaskKind::AdvanceRun => handlers::advance_run(ctx, task).await,
-            TaskKind::PublishRun => handlers::publish_run(ctx, task).await,
             TaskKind::ComputeWorkspaceMetrics => {
                 handlers::metrics::compute_workspace(ctx, task).await
             }

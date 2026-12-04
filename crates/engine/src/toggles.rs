@@ -6,7 +6,7 @@
 //! present-but-invalid manifest fails closed to the last good one (or
 //! all-off when none was ever verified).
 
-use sensei_bootstrap::toggles::{ToggleManifest, module_on};
+use sensei_foundation::toggles::{ToggleManifest, module_on};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -29,7 +29,7 @@ pub const PUSHED_OVERRIDES_KEY: &str = "toggles.pushed_overrides";
 
 /// Re-exports: the key + path helpers live in bootstrap so the MCP server
 /// (a separate binary) reads the same signed file as the daemon.
-pub use sensei_bootstrap::toggles::{
+pub use sensei_foundation::toggles::{
     DEV_RELEASE_PUBKEY_HEX, manifest_path, release_pubkey, using_dev_key,
 };
 
@@ -77,8 +77,8 @@ impl ToggleState {
     }
 
     fn verified(text: &str, key: &ed25519_dalek::VerifyingKey) -> Option<ToggleManifest> {
-        let signed: sensei_bootstrap::toggles::SignedManifest = serde_json::from_str(text).ok()?;
-        sensei_bootstrap::toggles::verify_manifest(&signed, key).ok().cloned()
+        let signed: sensei_foundation::toggles::SignedManifest = serde_json::from_str(text).ok()?;
+        sensei_foundation::toggles::verify_manifest(&signed, key).ok().cloned()
     }
 
     fn last_good_path(path: &Path) -> PathBuf {
@@ -130,13 +130,13 @@ impl ToggleState {
         for (module, state) in modules {
             inner.modules.insert(
                 module.clone(),
-                sensei_bootstrap::toggles::ModuleState { state: state.clone() },
+                sensei_foundation::toggles::ModuleState { state: state.clone() },
             );
         }
         for (module, state) in self.local.read().unwrap().iter() {
             inner.modules.insert(
                 module.clone(),
-                sensei_bootstrap::toggles::ModuleState { state: state.clone() },
+                sensei_foundation::toggles::ModuleState { state: state.clone() },
             );
         }
     }
@@ -173,7 +173,7 @@ impl ToggleState {
                 local.insert(id.clone(), state.to_string());
                 inner.modules.insert(
                     id.clone(),
-                    sensei_bootstrap::toggles::ModuleState { state: state.to_string() },
+                    sensei_foundation::toggles::ModuleState { state: state.to_string() },
                 );
                 honored.push(id.clone());
             } else {
@@ -340,10 +340,9 @@ fn verify_signature_bytes(
 /// `every_api_route_has_a_module` test enforces it against routes.rs.
 const MODULE_ROUTES: &[(&str, &str)] = &[
     ("/api/workspaces", "observatory-home"),
-    ("/api/relay/", "relay-runs-autonomy"),
-    ("/api/runs", "relay-runs-autonomy"),
-    ("/api/playbook", "relay-runs-autonomy"),
-    ("/api/planner", "relay-runs-autonomy"),
+    ("/api/runs", "runs-planning"),
+    ("/api/playbook", "runs-planning"),
+    ("/api/planner", "runs-planning"),
     ("/api/transcripts", "setup-assistants"),
     ("/api/assistants", "setup-assistants"),
     ("/api/install", "setup-assistants"),
@@ -457,12 +456,13 @@ pub fn guard_decision(
     Some((axum::http::StatusCode::NOT_FOUND, body))
 }
 
-/// All known module ids, for the effective-states read.
+/// The host's own module ids. An add-on's module is the signed manifest's data
+/// (relay spec E8), listed through it.
 pub const ALL_MODULES: &[&str] = &[
     "setup-assistants",
     "health-ops",
     "observatory-home",
-    "relay-runs-autonomy",
+    "runs-planning",
     "code-intelligence",
     "diagrams-codemap",
     "sessions-analysis",
@@ -477,11 +477,16 @@ pub const ALL_MODULES: &[&str] = &[
     "workflow-commands",
 ];
 
-/// Effective states for nav gating: every known module → bool.
+/// Effective states for nav gating: every host module and every module the
+/// loaded manifest names (an add-on's) → bool.
 pub fn effective_map(state: &ToggleState) -> serde_json::Value {
+    let mut ids: std::collections::BTreeSet<String> =
+        ALL_MODULES.iter().map(|m| m.to_string()).collect();
+    ids.extend(state.inner.read().unwrap().modules.keys().cloned());
     let mut map = serde_json::Map::new();
-    for m in ALL_MODULES {
-        map.insert(m.to_string(), serde_json::Value::Bool(state.is_on(m)));
+    for m in ids {
+        let on = state.is_on(&m);
+        map.insert(m, serde_json::Value::Bool(on));
     }
     serde_json::Value::Object(map)
 }
@@ -522,17 +527,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn effective_map_lists_all_sixteen_modules() {
-        let state = state_with(&[("trackers", "off")]);
+    fn effective_map_lists_the_host_modules_and_the_manifest_s_own() {
+        // An add-on's module is the manifest's data, not the host's code (relay
+        // spec E8): it is listed because the signed manifest names it.
+        let state = state_with(&[("trackers", "off"), ("an-addon", "on")]);
         let v = super::effective_map(&state);
         let obj = v.as_object().unwrap();
-        assert_eq!(obj.len(), 16);
-        assert_eq!(obj["relay-runs-autonomy"], serde_json::Value::Bool(false));
+        assert_eq!(obj.len(), ALL_MODULES.len() + 2, "{obj:?}");
+        assert_eq!(obj["runs-planning"], serde_json::Value::Bool(false));
+        assert_eq!(obj["an-addon"], serde_json::Value::Bool(true));
+        assert_eq!(ALL_MODULES.len(), 16, "the host's own modules");
     }
 
     #[test]
     fn paths_map_to_modules() {
-        assert_eq!(module_for_path("/api/relay/register"), Some("relay-runs-autonomy"));
+        // Runs, the playbook and the planner are the free host's.
+        assert_eq!(module_for_path("/api/runs"), Some("runs-planning"));
+        assert_eq!(module_for_path("/api/playbook"), Some("runs-planning"));
+        assert_eq!(module_for_path("/api/planner"), Some("runs-planning"));
         assert_eq!(module_for_path("/api/graph/nodes"), Some("diagrams-codemap"));
         assert_eq!(
             module_for_path("/api/workspaces/abc/diagrams/structure"),
@@ -549,11 +561,11 @@ mod tests {
 
     #[test]
     fn guard_denies_off_module_with_code() {
-        let state = state_with(&[("relay-runs-autonomy", "off"), ("observatory-home", "on")]);
-        let (status, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
+        let state = state_with(&[("diagrams-codemap", "off"), ("observatory-home", "on")]);
+        let (status, body) = super::guard_decision(&state, "/api/graph/nodes").unwrap();
         assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
         assert_eq!(body["code"], "feature_disabled");
-        assert_eq!(body["module"], "relay-runs-autonomy");
+        assert_eq!(body["module"], "diagrams-codemap");
     }
 
     #[test]
@@ -566,8 +578,8 @@ mod tests {
 
     #[test]
     fn guard_denial_carries_no_upgrade_hint_for_an_unpaid_module() {
-        let state = state_with(&[("relay-runs-autonomy", "off")]);
-        let (_, body) = super::guard_decision(&state, "/api/relay/register").unwrap();
+        let state = state_with(&[("diagrams-codemap", "off")]);
+        let (_, body) = super::guard_decision(&state, "/api/graph/nodes").unwrap();
         assert!(body.get("upgrade").is_none());
     }
 
@@ -646,12 +658,12 @@ mod tests {
                 .map(|(id, s)| {
                     (
                         id.to_string(),
-                        sensei_bootstrap::toggles::ModuleState { state: s.to_string() },
+                        sensei_foundation::toggles::ModuleState { state: s.to_string() },
                     )
                 })
                 .collect(),
         };
-        let signed = sensei_bootstrap::toggles::sign_manifest(&m, &sk, "k1");
+        let signed = sensei_foundation::toggles::sign_manifest(&m, &sk, "k1");
         std::fs::write(&path, serde_json::to_string(&signed).unwrap()).unwrap();
         ToggleState::load(&path, &vk)
     }
@@ -738,11 +750,11 @@ mod tests {
 
     #[test]
     fn effective_payload_carries_states_and_local_overrides() {
-        let state = state_with(&[("relay-runs-autonomy", "off")]);
-        state.apply_local(r#"{"relay-runs-autonomy": "on"}"#);
+        let state = state_with(&[("an-addon", "off")]);
+        state.apply_local(r#"{"an-addon": "on"}"#);
         let v = super::effective_payload(&state);
-        assert_eq!(v["states"]["relay-runs-autonomy"], serde_json::Value::Bool(true));
-        assert_eq!(v["local_overrides"], serde_json::json!(["relay-runs-autonomy"]));
+        assert_eq!(v["states"]["an-addon"], serde_json::Value::Bool(true));
+        assert_eq!(v["local_overrides"], serde_json::json!(["an-addon"]));
     }
 
     /// Test blob signer (mirrors the dojo signer's canonical bytes).
@@ -804,8 +816,8 @@ mod tests {
         assert!(!state.is_on("relay-crews"));
     }
 
-    fn v1_manifest() -> sensei_bootstrap::toggles::ToggleManifest {
-        sensei_bootstrap::toggles::ToggleManifest {
+    fn v1_manifest() -> sensei_foundation::toggles::ToggleManifest {
+        sensei_foundation::toggles::ToggleManifest {
             release: "v1".to_string(),
             modules: [
                 ("relay-crews".to_string(), mod_state("on")),
@@ -816,16 +828,16 @@ mod tests {
         }
     }
 
-    fn mod_state(state: &str) -> sensei_bootstrap::toggles::ModuleState {
-        sensei_bootstrap::toggles::ModuleState { state: state.to_string() }
+    fn mod_state(state: &str) -> sensei_foundation::toggles::ModuleState {
+        sensei_foundation::toggles::ModuleState { state: state.to_string() }
     }
 
     fn signed_text(
-        m: &sensei_bootstrap::toggles::ToggleManifest,
+        m: &sensei_foundation::toggles::ToggleManifest,
         sk: &ed25519_dalek::SigningKey,
         key_id: &str,
     ) -> String {
-        let signed = sensei_bootstrap::toggles::sign_manifest(m, sk, key_id);
+        let signed = sensei_foundation::toggles::sign_manifest(m, sk, key_id);
         serde_json::to_string(&signed).unwrap()
     }
 

@@ -2,15 +2,10 @@
 -- person's row, so nobody writes it directly:
 --
 --   * the SYNC files it — dojo.file_repository_workspace (see
---     repository_workspace_filing.sql), the only thing that CREATES a workspace;
---   * a RELAY run is a person's sessions IN a workspace — it attaches to the
---     existing workspace through dojo.attach_run_to_workspace, which may move only
---     last_run_at and the constitution, and never creates one.
+--     repository_workspace_filing.sql), the only thing that CREATES a workspace.
 --
 -- WHAT BREAKS THIS TEST: a grant or policy that lets `authenticated` insert or
--- update dojo.workspaces directly; attach creating a workspace that does not exist;
--- attach for a tenant the caller is not a member of; attach touching anything
--- but last_run_at / constitution.
+-- update dojo.workspaces directly.
 
 begin;
 
@@ -28,7 +23,6 @@ set local role authenticated;
 
 do $$
 declare
-    got uuid;
     n   int;
     pr  record;
 begin
@@ -48,33 +42,9 @@ begin
     exception when insufficient_privilege then null;
     end;
 
-    -- Attach finds the shared workspace and moves only last_run_at / constitution.
-    got := dojo.attach_run_to_workspace('b0000000-0000-4000-8000-00000000016a', 'ztest-pw-sensei', '{"rules":[]}'::jsonb);
-    if got is distinct from 'c0000000-0000-4000-8000-000000000161' then
-        raise exception 'attach: expected the shared workspace, got %', got;
-    end if;
-
-    -- An unknown workspace is not created: a run is never where a workspace begins.
-    got := dojo.attach_run_to_workspace('b0000000-0000-4000-8000-00000000016a', 'ztest-pw-nope', null);
-    if got is not null then raise exception 'attach: an unknown workspace returned %', got; end if;
-
-    -- A tenant the caller is not a member of is refused.
-    perform set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000162"}', true);
-    begin
-        perform dojo.attach_run_to_workspace('b0000000-0000-4000-8000-00000000016a', 'ztest-pw-sensei', null);
-        raise exception 'attach: a non-member attached a run';
-    exception when insufficient_privilege then null;
-    end;
-
     reset role;
-    select name, last_run_at, constitution into pr from dojo.workspaces where id = 'c0000000-0000-4000-8000-000000000161';
-    if pr.name <> 'sensei' then raise exception 'attach or update renamed the workspace to %', pr.name; end if;
-    if pr.last_run_at is null then raise exception 'attach did not record the run time'; end if;
-    if pr.constitution is distinct from '{"rules":[]}'::jsonb then
-        raise exception 'attach did not record the constitution: %', pr.constitution;
-    end if;
-    select count(*) into n from dojo.workspaces where slug = 'ztest-pw-nope';
-    if n <> 0 then raise exception 'attach created a workspace for an unknown slug'; end if;
+    select name into pr from dojo.workspaces where id = 'c0000000-0000-4000-8000-000000000161';
+    if pr.name <> 'sensei' then raise exception 'a direct update renamed the workspace to %', pr.name; end if;
 end $$;
 
 rollback;

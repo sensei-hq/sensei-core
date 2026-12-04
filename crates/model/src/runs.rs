@@ -1,19 +1,13 @@
-//! Relay run-state model — the daemon-owned durable state of an autonomous
-//! multi-phase run (`activity.runs`) plus its append-only cadence log
-//! (`activity.run_events`).
+//! The run-state model — the daemon-owned durable state of a multi-phase run
+//! (`activity.runs`) plus its append-only cadence log (`activity.run_events`).
 //!
-//! This is P3.1: pure data + the DB-facing types. No scheduler, no agent spawn,
-//! no HTTP — those live in later P3 chunks. The CRUD access methods hang off
-//! [`crate::db::pg_store::PgStore`].
+//! Pure data and the DB-facing types; the access methods hang off the store.
 //!
-//! **Status enum reuse:** the run's `status` is
-//! [`dojo_protocol::relay::RelayRunStatus`] — `sensei.run_status` and
-//! `dojo.relay_run_status` share the same 7-variant string set, so we reuse the
-//! one authoritative enum (with its own `as_db_str`/`from_db_str` + DDL-match
-//! test) rather than duplicating it here. `run_event_kind` has no relay
-//! equivalent, so [`RunEventKind`] is defined fresh with the same discipline.
+//! The run's `status` is [`dojo_protocol::runs::RunStatus`] (`sensei.run_status`),
+//! the host's one enum for it, with its own `as_db_str`/`from_db_str` and DDL-match
+//! test. `run_event_kind` is [`RunEventKind`] here, with the same discipline.
 
-use dojo_protocol::relay::RelayRunStatus;
+use dojo_protocol::runs::RunStatus;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -145,7 +139,7 @@ pub struct Run {
     /// to `''` in the DDL.
     pub plan_ref: String,
     pub goal: Option<String>,
-    pub status: RelayRunStatus,
+    pub status: RunStatus,
     /// When a limit pause auto-resumes; `None` while running. RFC-3339 text.
     pub paused_until: Option<String>,
     pub pause_reason: Option<String>,
@@ -324,10 +318,10 @@ mod tests {
 
     #[test]
     fn run_status_reuses_relay_enum() {
-        // The run's status is dojo_protocol's RelayRunStatus — the same 7
+        // The run's status is dojo_protocol's RunStatus — the same 7
         // variants sensei.run_status declares. Sanity-check the shared strings.
         let expected = ["running", "paused", "stalled", "crashed", "blocked", "done", "failed"];
-        let got: Vec<&str> = RelayRunStatus::ALL.iter().map(|v| v.as_db_str()).collect();
+        let got: Vec<&str> = RunStatus::ALL.iter().map(|v| v.as_db_str()).collect();
         assert_eq!(got, expected);
     }
 
@@ -338,7 +332,7 @@ mod tests {
             workspace_id: Some(Uuid::nil()),
             plan_ref: "docs/plan/P3.md".into(),
             goal: Some("ship the relay engine".into()),
-            status: RelayRunStatus::Running,
+            status: RunStatus::Running,
             paused_until: None,
             pause_reason: None,
             current_phase: Some("P3".into()),

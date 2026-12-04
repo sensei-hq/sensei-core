@@ -22,7 +22,6 @@ use chrono::{DateTime, Datelike, NaiveDateTime, NaiveTime, Timelike, Utc};
 /// asserts this list and `sensei.schedules` agree in both directions.
 pub const SCHEDULABLE: &[&str] = &[
     "activity_prune",
-    "advance_run",
     "analyzer",
     "capture_drain",
     "contribute",
@@ -36,9 +35,6 @@ pub const SCHEDULABLE: &[&str] = &[
     "log_prune",
     "metrics",
     "reconcile",
-    "relay_health",
-    "relay_janitor",
-    "relay_lease",
     "tracker_sync",
     "watchdog",
 ];
@@ -63,7 +59,7 @@ pub struct Schedule {
 /// it first woke and skips forever: its window is only open for three hours and
 /// the poll never lands inside them. So a worker must wake often enough to
 /// notice its window open. 60s bounds window granularity; a sub-minute interval
-/// (advance_run is 15s) keeps its own cadence rather than being slowed down.
+/// (a 15s worker) keeps its own cadence rather than being slowed down.
 pub fn poll_secs(interval_secs: u32) -> u64 {
     u64::from(interval_secs).clamp(1, 60)
 }
@@ -472,7 +468,6 @@ mod tests {
             seed["index_audit"], 86_400,
             "the audit stats every indexed file/folder — heavier than reconcile, so daily"
         );
-        assert_eq!(seed["advance_run"], 15, "run advancement is user-facing latency");
         assert_eq!(seed["watchdog"], 60, "a stalled watcher must be caught within a minute");
     }
 

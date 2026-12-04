@@ -513,7 +513,7 @@ else
     printf '#!/usr/bin/env bash\npsql -h localhost postgres -qc "CREATE DATABASE \\"$3\\"" >/dev/null 2>&1\nexit 1\n' > "$fakebin/createdb"
     chmod +x "$fakebin/createdb"
     if PATH="$fakebin:$PATH" sensei_ensure_db "postgresql://localhost:5432/$racedb" >/dev/null 2>&1 \
-        && psql -h localhost -X -q -c 'select count(*) from relay.crews' "postgresql://localhost:5432/$racedb" >/dev/null 2>&1; then
+        && psql -h localhost -X -q -c 'select count(*) from sensei.schedules' "postgresql://localhost:5432/$racedb" >/dev/null 2>&1; then
         pass "lost createdb race rescued and deployed on $racedb"
     else
         fail "lost createdb race not rescued on $racedb"

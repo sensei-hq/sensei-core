@@ -29,6 +29,7 @@ pub mod misc_tests;
 pub mod overlay_core_tests;
 pub mod patterns_tests;
 pub mod personas_tests;
+pub mod published_views_tests;
 pub mod receivers_tests;
 pub mod recommendation_actions_tests;
 pub mod repo_anchor_tests;
@@ -120,12 +121,12 @@ async fn the_test_suite_fits_postgres_connection_budget() {
 
     const ADMIN_HEADROOM: u32 = 10;
     let worst =
-        threads * super::TEST_POOL_MAX_CONNECTIONS + sensei_bootstrap::DB_POOL_MAX_CONNECTIONS;
+        threads * super::TEST_POOL_MAX_CONNECTIONS + sensei_foundation::DB_POOL_MAX_CONNECTIONS;
     assert!(
         worst + ADMIN_HEADROOM <= max,
         "{threads} threads × {} + daemon {} = {worst}, + {ADMIN_HEADROOM} headroom > max_connections {max}",
         super::TEST_POOL_MAX_CONNECTIONS,
-        sensei_bootstrap::DB_POOL_MAX_CONNECTIONS
+        sensei_foundation::DB_POOL_MAX_CONNECTIONS
     );
 }
 

@@ -73,7 +73,7 @@ impl CompilerEngine for TsEngine {
                 "-e".into(),
                 DRIVER.into(),
                 project_root.into(),
-                sensei_bootstrap::engines_dir().to_string_lossy().into_owned(),
+                sensei_foundation::engines_dir().to_string_lossy().into_owned(),
                 output.into(),
             ],
             cwd: project_root.to_string(),
@@ -246,7 +246,7 @@ mod tests {
                 "-e".to_string(),
                 DRIVER.to_string(),
                 "/r/dojo".to_string(),
-                sensei_bootstrap::engines_dir().to_string_lossy().into_owned(),
+                sensei_foundation::engines_dir().to_string_lossy().into_owned(),
                 "/tmp/o.scip".to_string(),
             ]
         );

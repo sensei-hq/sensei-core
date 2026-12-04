@@ -2,7 +2,6 @@
 //!
 //! Split by pipeline phase: scan, process, resolve, libraries, helpers.
 
-pub mod advance_run;
 mod analyze;
 mod community;
 pub mod complexity;
@@ -24,8 +23,6 @@ mod model_insight;
 mod orm_schema;
 mod process;
 pub mod prompt_classify;
-mod publish_run;
-mod publish_segments;
 mod rank;
 pub mod repo_scan;
 pub mod scan;
@@ -52,8 +49,6 @@ pub use orm_schema::derive_orm_schema;
 pub use process::{
     delete_file, delete_folder, process_file, process_folder, reconcile_repo_metadata,
 };
-pub use publish_run::publish_run;
-pub use publish_segments::publish_relay_segments;
 pub use repo_scan::{compile_projects, process_git_folder, process_manifest, process_repo_files};
 pub use scan::{branch_switch, scan_root};
 pub use tool_insights::aggregate_tool_insights;
@@ -61,8 +56,6 @@ pub use verdicts::measure_verdicts;
 pub use verdicts_classify::classify_pending_verdicts;
 // Shared with the run-nudge API handler (get_pending_nudges): membership
 // resolution is identical to the federation task's, so it lives in one place.
-pub use advance_run::advance_run;
 pub use learn_playbooks::learn_playbooks;
-pub use publish_run::resolve_run_memberships;
 pub use session_process::analyze_session_process;
 pub use warm_narration_cache::warm_narration_cache;

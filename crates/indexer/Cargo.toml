@@ -26,7 +26,7 @@ regex = "1"
 reqwest = { workspace = true, features = ["blocking", "stream"] }
 scip = "0.10"
 semver = "1"
-sensei-bootstrap = { workspace = true }
+sensei-foundation = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 serde_yaml = "0.9"

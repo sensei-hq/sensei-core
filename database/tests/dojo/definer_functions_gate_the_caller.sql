@@ -61,12 +61,12 @@ do $$
 declare
     listed text[] := array[
       'add_team_member','administers_repository','administers_team','administers_workspace',
-      'attach_run_to_workspace','can_read_repository','can_read_repository_metric','can_read_workspace',
+      'can_read_repository','can_read_repository_metric','can_read_workspace',
       'clear_repository_role_override','create_team','current_principal_id','delete_team',
       'file_delivery','file_delivery_facts','file_graph_slices','file_metric_rows','file_repository_workspace','grant_workspace_viewer',
       'grant_workspace_viewer_to_team','graph_file_hashes','is_dojo_viewer','is_member',
       'is_workspace_viewer','leads_team_member','my_adopted_pack_slugs','my_graph_branches',
-      'my_repositories','org_repositories','owns_membership','peer_run_status','redeem_voucher',
+      'my_repositories','org_repositories','owns_membership','redeem_voucher',
       'register_repository',
       'remove_dojo_viewer','remove_team_member','rename_team','repo_role_at_least',
       'repository_activity',
@@ -186,7 +186,6 @@ begin
         'dojo.my_graph_branches()',
         'dojo.my_repositories()',
         format('dojo.org_repositories(%s)', t),
-        format('dojo.peer_run_status(%s)', t),
         format('dojo.repository_activity(array[%s])', r),
         format('dojo.team_metric_totals(%s, array[%s], ''2000-01-01'')', t, metric_key),
         format('dojo.tenant_pack_rules(%s, null)', t),
@@ -215,7 +214,6 @@ begin
     -- Writes at alice's things: refused, or a no-op (the fingerprint says which).
     foreach call in array array[
         format('dojo.add_team_member(%s, %s)', tm, bob),
-        format('dojo.attach_run_to_workspace(%s, ''ztest-definer-w'', ''{}''::jsonb)', t),
         format('dojo.clear_repository_role_override(%s, %s)', r, alice),
         format('dojo.create_team(%s, ''bob''''s'')', t),
         format('dojo.delete_team(%s)', tm),
@@ -280,7 +278,7 @@ begin
             format('dojo.repo_role_at_least(%s, ''contributor'')', r), format('dojo.team_tenant_member(%s)', tm),
             format('dojo.tenant_role_at_least(%s, ''contributor'')', t),
             format('dojo.workspace_in_my_dojo_or_none(%s)', w)],
-         array[format('dojo.peer_run_status(%s)', t), 'dojo.my_repositories()',
+         array['dojo.my_repositories()',
             format('dojo.org_repositories(%s)', t),
             format('dojo.workspace_activity(array[%s])', w),
             format('dojo.workspace_metric_series(%s, ''2000-01-01'')', w),

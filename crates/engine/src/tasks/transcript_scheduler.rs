@@ -76,7 +76,7 @@ pub fn spawn(queue: Arc<TaskQueue>, pg: Arc<PgStore>) {
 }
 
 async fn run(queue: Arc<TaskQueue>, pg: Arc<PgStore>) {
-    let isolated = sensei_bootstrap::SenseiConfig::from_env().is_isolated_instance();
+    let isolated = sensei_foundation::SenseiConfig::from_env().is_isolated_instance();
     let test_mode = sensei_transcript::transcript_test_root().is_some();
     if !should_ingest(isolated, test_mode) {
         tracing::info!(

@@ -543,18 +543,32 @@ impl<'a> Ladder<'a> {
             Resolution::Unresolved { reason: Reason::Unplaced, evidence } => {
                 self.climb(evidence, at)
             }
-            // ...with ONE exception, and it is an exception for a reason the
-            // walk can state precisely: `ReceiverTypeUnknown` means the walk
-            // could not type the receiver FROM THE FILE IT HAD. That cause does
-            // NOT still hold once a completed pass is in hand — the receiver may
-            // be a call whose return type another file states. Nothing else is
-            // retried: a name with no import in scope is still nameless, and
-            // plumbing is still plumbing.
+            // ...with TWO exceptions, each for a reason the walk states
+            // precisely. `ReceiverTypeUnknown` means the walk could not type
+            // the receiver FROM THE FILE IT HAD. That cause does NOT still
+            // hold once a completed pass is in hand — the receiver may be a
+            // call whose return type another file states. Nothing else of
+            // that shape is retried: a name with no import in scope is still
+            // nameless, and plumbing is still plumbing.
             Resolution::Unresolved { reason: Reason::ReceiverTypeUnknown, evidence } => {
                 match self.through_what_the_receiver_returns(evidence, at) {
                     Some((fqn, via)) => Resolution::Resolved { fqn, via },
                     None => Resolution::Unresolved {
                         reason: self.filtered(Reason::ReceiverTypeUnknown, evidence),
+                        evidence: evidence.clone(),
+                    },
+                }
+            }
+            // ...and a SECOND exception: `ExternalBoundary` carrying the
+            // receiver's STATED type (`UnplacedType`) is a member call on an
+            // imported type, and the import says which crate names the
+            // member. Without the type there is nothing to bind, and the
+            // walk's verdict stands as it left it.
+            Resolution::Unresolved { reason: Reason::ExternalBoundary, evidence } => {
+                match self.member_of_imported_type(evidence, at) {
+                    Some((fqn, via)) => Resolution::Resolved { fqn, via },
+                    None => Resolution::Unresolved {
+                        reason: self.filtered(Reason::ExternalBoundary, evidence),
                         evidence: evidence.clone(),
                     },
                 }
@@ -837,6 +851,92 @@ impl<'a> Ladder<'a> {
         self.world.declared_members.contains(&minted).then_some((minted, Rung::DeclaredByItsType))
     }
 
+    /// A member call on a receiver whose STATED type an import binds (#588).
+    ///
+    /// The walk typed the receiver and placed the type outside the scan; what
+    /// it cannot do is name the member there. The import says which package
+    /// and path, so this rung mints it — with the guard that keeps a
+    /// first-party edge from being stolen:
+    ///
+    /// - the import's package is OWNED by the scan: a sibling crate's member
+    ///   is first-party, exact-matched against what the scan read declaring
+    ///   (the same proof as `DeclaredByItsType`, which is the rung returned);
+    /// - otherwise the member must be ABSENT from every first-party
+    ///   declaration: it may come from a first-party trait on the external
+    ///   type, and then the miss stands (R4).
+    ///
+    /// An empty member inventory is "not supplied", never a proof of absence.
+    /// A qualified type stays missed: resolving it needs the path rungs, and
+    /// guessing its head would mint from the wrong import.
+    fn member_of_imported_type(&self, evidence: &Evidence, at: Span) -> Option<(Fqn, Rung)> {
+        let raw = evidence.saw.iter().find_map(|o| match o {
+            Observation::UnplacedType(t) => Some(t.as_str()),
+            _ => None,
+        })?;
+        let ty = unplaced_type_name(raw, &evidence.name);
+        if ty.is_empty()
+            || ty.contains(['.', '\\'])
+            || ty.contains(self.grammar.module_separator)
+            || evidence.name.is_empty()
+            || evidence.name.contains(['.', '\\'])
+            || evidence.name.contains(self.grammar.module_separator)
+        {
+            return None;
+        }
+        let import = self.binding_for(ty, at)?;
+        let Rooted::At(mut segments) = self.specifier(import) else {
+            return None;
+        };
+        if let Binding::MemberOf { member, .. } = &import.binds {
+            segments.push(member.clone());
+        }
+        let ImportOrigin::External { package } = &import.origin else {
+            return None;
+        };
+        if let Some(owned) = self.owned_by_this_scan(package) {
+            let (last, front) = segments.split_last()?;
+            let module = front.join(self.grammar.module_separator);
+            let minted = fqn::refer(&Form::Member {
+                lang: self.grammar.language,
+                package: owned,
+                module: module.as_str(),
+                ty: last.as_str(),
+                member: &evidence.name,
+                reach: evidence.reach,
+            })
+            .ok()?;
+            return self
+                .world
+                .declared_members
+                .contains(&minted)
+                .then_some((minted, Rung::DeclaredByItsType));
+        }
+        if self.world.first_party_members.is_empty()
+            || self.world.first_party_members.contains(&evidence.name)
+        {
+            return None;
+        }
+        segments.push(evidence.name.clone());
+        let Placed::Proven(fqn) = self.library(package, &segments) else {
+            return None;
+        };
+        Some((fqn, Rung::MemberOfImportedType))
+    }
+
+    /// The import binding `name` at `at`, innermost wins: a `use` inside a
+    /// block shadows one at the top of the file, and two bindings of one name
+    /// in one block do not compile, so there is nothing to break a tie
+    /// between. One place, so the path rung and the member rung cannot read
+    /// shadowing two ways.
+    fn binding_for(&self, name: &str, at: Span) -> Option<&Import> {
+        self.bound
+            .get(name)?
+            .iter()
+            .filter(|i| self.binds_at(i, at))
+            .max_by_key(|i| (i.at.start_line, i.at.start_col))
+            .copied()
+    }
+
     /// The module a type of THIS package and THIS language lives in, from the
     /// identities the scan declared — or nothing, where the scan does not say
     /// exactly one thing.
@@ -1058,17 +1158,7 @@ impl<'a> Ladder<'a> {
         let Some((head, tail)) = wanted.segments.split_first() else {
             return Placed::Unbound;
         };
-        let Some(imports) = self.bound.get(head.as_str()) else {
-            return Placed::Unbound;
-        };
-        // Innermost binding wins: a `use` inside a block shadows one at the top
-        // of the file. Two bindings of one name in one block do not compile, so
-        // there is nothing to break a tie between.
-        let Some(import) = imports
-            .iter()
-            .filter(|i| self.binds_at(i, at))
-            .max_by_key(|i| (i.at.start_line, i.at.start_col))
-        else {
+        let Some(import) = self.binding_for(head.as_str(), at) else {
             return Placed::Unbound;
         };
 
@@ -1641,6 +1731,25 @@ fn same_package(one: &str, other: &str) -> bool {
     fold(one) == fold(other)
 }
 
+/// The type an `UnplacedType` observation names: bare (`Widget`, what Rust
+/// emits) or combined with the member (`Widget.wide`, `Widget\wide` — other
+/// walks combine; the member rides in the evidence either way). Strips only
+/// a separator-bound suffix, so a bare type that merely ends with the
+/// member's letters is never cut. `::` is deliberately NOT stripped: that
+/// is a qualified path, and the rung declines those rather than guessing
+/// which segment names the type.
+fn unplaced_type_name<'a>(raw: &'a str, member: &str) -> &'a str {
+    if member.is_empty() {
+        return raw;
+    }
+    [".", "\\"]
+        .into_iter()
+        .find_map(|sep| {
+            raw.strip_suffix(member).and_then(|t| t.strip_suffix(sep)).filter(|t| !t.is_empty())
+        })
+        .unwrap_or(raw)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -1651,9 +1760,9 @@ mod tests {
     };
     use crate::{module_of, package_of};
     use sensei_model::model::code_graph::facts::{
-        FileFacts, RefKind, Reference, RelationKind, Resolution, Rung,
+        FileFacts, Fqn, Language, RefKind, Reference, RelationKind, Resolution, Rung,
     };
-    use sensei_model::model::code_graph::fqn;
+    use sensei_model::model::code_graph::fqn::{self, Form, Reach};
 
     fn placed(reference: &Reference) -> &str {
         match &reference.target {
@@ -3365,6 +3474,10 @@ mod tests {
                 // a declaration this scan actually holds.
                 "settled_by_scope",
                 "fully_qualified_external",
+                // The member-position sibling of the path above: same proof
+                // (the import says outside), read off the receiver's type
+                // rather than a spelled path.
+                "member_of_imported_type",
                 "in_the_prelude",
                 "resolved_by_compiler",
             ],
@@ -3420,6 +3533,220 @@ mod tests {
 
         let unknown = ladder("m", "use senseid::db::PgStore;\nfn f(store: &PgStore) {}");
         assert_placed(&unknown, "lib·senseid·db::PgStore");
+    }
+
+    /// `ladder` with a caller-built world: the member-of-imported-type rung
+    /// reads the member inventory, so its tests name one.
+    fn ladder_world(
+        module: &str,
+        text: &str,
+        first_party: &[&str],
+        members: &[&str],
+        declared: BTreeSet<Fqn>,
+    ) -> FileFacts {
+        let facts = rust::read(&Source { package: "p", module, path: "src/fixture.rs", text })
+            .expect("the fixture parses");
+        let first_party: BTreeSet<String> = first_party.iter().map(|p| (*p).to_string()).collect();
+        let members: BTreeSet<String> = members.iter().map(|m| (*m).to_string()).collect();
+        let scanned = BTreeSet::new();
+        resolve(
+            facts,
+            &rust::GRAMMAR,
+            &World {
+                first_party: &first_party,
+                first_party_members: &members,
+                declared_members: &declared,
+                returns: &BTreeMap::new(),
+                scanned: &scanned,
+            },
+        )
+    }
+
+    fn member(package: &str, module: &str, ty: &str, name: &str) -> Fqn {
+        fqn::refer(&Form::Member {
+            lang: Language::Rust,
+            package,
+            module,
+            ty,
+            member: name,
+            reach: Reach::Item,
+        })
+        .expect("mints")
+    }
+
+    fn via_of(facts: &FileFacts, fqn: &str) -> Rung {
+        facts
+            .references
+            .iter()
+            .find_map(|r| match &r.target {
+                Resolution::Resolved { fqn: f, via } if f.as_str() == fqn => Some(*via),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("nothing placed {fqn}"))
+    }
+
+    fn reasons_for(facts: &FileFacts, name: &str) -> Vec<String> {
+        facts
+            .references
+            .iter()
+            .filter(|r| r.kind == RefKind::Calls)
+            .map(|r| match &r.target {
+                Resolution::Resolved { fqn, .. } => format!("RESOLVED {}", fqn.as_str()),
+                Resolution::Unresolved { reason, evidence } => {
+                    format!("{reason:?}({})", evidence.name)
+                }
+            })
+            .filter(|shown| shown.contains(name))
+            .collect()
+    }
+
+    /// A MEMBER call on a receiver whose STATED type an import binds outside
+    /// the scan is a library edge (#588). The import says which crate and
+    /// path; the member inventory proves no first-party type declares the
+    /// member, so no first-party edge is stolen (R4).
+    #[test]
+    fn a_member_call_on_an_imported_type_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f() { let x: File = foo(); x.metadata(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·fs::File::metadata");
+        assert_eq!(via_of(&facts, "lib·std·fs::File::metadata"), Rung::MemberOfImportedType);
+    }
+
+    /// Parameters are recorded like annotated `let`s, so a member call on
+    /// one reaches the same rung (#588).
+    #[test]
+    fn a_member_call_on_a_parameter_of_imported_type_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·fs::File::metadata");
+        assert_eq!(via_of(&facts, "lib·std·fs::File::metadata"), Rung::MemberOfImportedType);
+    }
+
+    /// The iconic case: `unwrap` is plumbing by name, but with a stated
+    /// external receiver the rung names the library member instead of
+    /// filtering it.
+    #[test]
+    fn a_plumbing_call_on_a_stated_external_receiver_is_a_library_edge() {
+        let facts = ladder_world(
+            "m",
+            "use std::result::Result;\nfn f(r: Result<u8, String>) { r.unwrap(); }",
+            &[],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert_placed(&facts, "lib·std·result::Result::unwrap");
+        assert_eq!(via_of(&facts, "lib·std·result::Result::unwrap"), Rung::MemberOfImportedType);
+    }
+
+    /// A member SOME first-party type declares is left alone: it may come
+    /// from a first-party trait implemented on the external type, and minting
+    /// a library edge would steal it (R4).
+    #[test]
+    fn a_member_some_first_party_type_declares_is_left_alone() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &["clone", "metadata"],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "ExternalBoundary(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// Without an import binding the type, the ladder has no crate to name —
+    /// the walk's open question stands.
+    #[test]
+    fn without_an_import_the_type_stays_unplaced() {
+        let facts =
+            ladder_world("m", "fn f(x: File) { x.metadata(); }", &[], &["clone"], BTreeSet::new());
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "NoImportInScope(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// An empty member inventory is "not supplied", never a proof of absence:
+    /// with no world, nothing is reclassified.
+    #[test]
+    fn without_a_member_inventory_nothing_is_reclassified() {
+        let facts = ladder_world(
+            "m",
+            "use std::fs::File;\nfn f(x: File) { x.metadata(); }",
+            &[],
+            &[],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "metadata").iter().any(|r| r == "ExternalBoundary(metadata)"),
+            "got {:?}",
+            reasons_for(&facts, "metadata")
+        );
+    }
+
+    /// The same rung with a type the scan OWNS: a sibling crate's member is a
+    /// first-party edge, exact-matched against what the scan read declaring
+    /// (the walk can only call the import external — the manifest overrules).
+    #[test]
+    fn a_member_call_on_a_sibling_crates_type_is_first_party() {
+        let declared: BTreeSet<Fqn> =
+            [member("senseid", "db", "PgStore", "connect")].into_iter().collect();
+        let facts = ladder_world(
+            "m",
+            "use senseid::db::PgStore;\nfn f(s: &PgStore) { s.connect(); }",
+            &["senseid"],
+            &["clone"],
+            declared,
+        );
+        assert_placed(&facts, "rust·senseid·db·PgStore·connect·item");
+        assert_eq!(via_of(&facts, "rust·senseid·db·PgStore·connect·item"), Rung::DeclaredByItsType);
+    }
+
+    /// Owned but undeclared: the exact match is the whole proof, so without
+    /// it the miss stands rather than minting an identity nothing declares.
+    #[test]
+    fn a_sibling_member_no_declaration_mints_stays_missed() {
+        let facts = ladder_world(
+            "m",
+            "use senseid::db::PgStore;\nfn f(s: &PgStore) { s.connect(); }",
+            &["senseid"],
+            &["clone"],
+            BTreeSet::new(),
+        );
+        assert!(
+            reasons_for(&facts, "connect").iter().any(|r| r == "ExternalBoundary(connect)"),
+            "got {:?}",
+            reasons_for(&facts, "connect")
+        );
+    }
+
+    /// `UnplacedType` payloads come bare (`Widget`, what Rust emits) or
+    /// combined with the member (`Widget.wide`, `Widget\\wide` — other walks
+    /// combine; the member rides in the evidence either way). The rung reads
+    /// the type in both shapes, and never strips a bare type that merely ends
+    /// with the member's letters.
+    #[test]
+    fn unplaced_type_payloads_read_bare_or_combined_but_never_misstrip() {
+        use super::unplaced_type_name;
+        assert_eq!(unplaced_type_name("Widget", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Widget.wide", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Widget\\wide", "wide"), "Widget");
+        assert_eq!(unplaced_type_name("Foo", "oo"), "Foo");
+        assert_eq!(unplaced_type_name("a::B", "B"), "a::B");
     }
 
     /// Rung 3. A path that roots itself in the package needs no import at all,
@@ -4204,12 +4531,12 @@ mod tests {
         // re-export the walk does not follow (`crate::installer::install` calls
         // a function re-exported from module `installer::install`). They dangle,
         // which is the correct outcome; without a separate `mod` reach they
-        // would resolve onto the MODULE instead — 8 wrong edges rather than 8
-        // missing ones (R4).
+        // would resolve onto the MODULE instead — 6 wrong edges rather than 6
+        // missing ones (R4). (8 before relay's code left this repository.)
         let module_heads: usize = only_a_module_declares_it.values().sum();
         assert_eq!(
             (module_heads, only_a_module_declares_it.len()),
-            (8, 7),
+            (6, 5),
             "the references whose head only a module declares moved: {:?}",
             only_a_module_declares_it
         );

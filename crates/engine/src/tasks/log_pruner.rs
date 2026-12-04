@@ -24,7 +24,7 @@ const DEFAULT_RETENTION_DAYS: i32 = 30;
 /// Resolve the retention window (days) from config. Must be positive; missing /
 /// unparseable / non-positive values fall back to the default.
 fn parse_retention(cfg: Option<String>) -> i32 {
-    sensei_bootstrap::config::positive_or(cfg, DEFAULT_RETENTION_DAYS)
+    sensei_foundation::config::positive_or(cfg, DEFAULT_RETENTION_DAYS)
 }
 
 /// Spawn the pruner for the daemon's lifetime.

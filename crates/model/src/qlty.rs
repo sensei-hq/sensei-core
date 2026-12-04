@@ -20,7 +20,7 @@ pub fn run_qlty(dir: &Path, args: &[&str]) -> Option<String> {
     // silently empties the whole quality family. `command_for` scans PATH + those
     // user-local dirs (its doc: callers MUST use it when the binary may live outside
     // the process PATH).
-    let mut cmd = match sensei_bootstrap::util::command_for("qlty") {
+    let mut cmd = match sensei_foundation::util::command_for("qlty") {
         Ok(cmd) => cmd,
         Err(e) => {
             // qlty is a SOFT prereq (absent → honest-empty, daemon runs fine), but a

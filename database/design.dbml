@@ -14,6 +14,7 @@ Enum "sensei"."assistant_family" {
   "kiro"
   "copilot"
   "vscode"
+  "muse"
 }
 
 Enum "sensei"."auth_type" {
@@ -153,6 +154,7 @@ Enum "sensei"."folder_kind" {
   "subtree"
   "standalone"
   "folder"
+  "core"
 }
 
 Enum "sensei"."folder_role" {
@@ -254,6 +256,7 @@ Enum "sensei"."library_source_type" {
 Enum "sensei"."link_source" {
   "branch"
   "prompt"
+  "fetch"
   "commit"
 }
 
@@ -277,6 +280,9 @@ Enum "sensei"."memory_scope" {
   "stack"
   "task_type"
   "module"
+  "user"
+  "repository"
+  "organization"
 }
 
 Enum "sensei"."memory_share_batch_status" {
@@ -303,6 +309,7 @@ Enum "sensei"."memory_type" {
   "preference"
   "continuity"
   "question"
+  "skill"
 }
 
 Enum "sensei"."metric_cadence" {
@@ -681,6 +688,7 @@ Enum "sensei"."task_execution_kind" {
   "process_manifest"
   "process_repo_files"
   "compile_projects"
+  "build_core"
   "delete_file"
   "delete_folder"
   "branch_switch"
@@ -693,6 +701,7 @@ Enum "sensei"."task_execution_kind" {
   "index_library_page"
   "ingest_captures"
   "ingest_capture"
+  "finalize_transcript_wave"
   "analyze_workspace"
   "analyze_session_process"
   "reconcile_repo_metadata"
@@ -723,6 +732,7 @@ Enum "sensei"."task_execution_kind" {
   "backfill_transcript_file"
   "import_dbd_schema"
   "derive_orm_schema"
+  "classify_turn_intent"
 }
 
 Enum "sensei"."task_status" {
@@ -739,6 +749,11 @@ Enum "sensei"."task_type_kind" {
   "test"
   "chore"
   "unknown"
+}
+
+Enum "sensei"."tool_kind" {
+  "assistant"
+  "editor"
 }
 
 Enum "sensei"."tool_usage" {
@@ -834,6 +849,17 @@ Enum "sensei"."tracker_writeback_status" {
   "not_private"
 }
 
+Enum "sensei"."turn_intent" {
+  "correction"
+  "neither"
+  "principle"
+}
+
+Enum "sensei"."turn_intent_source" {
+  "intent"
+  "phrase"
+}
+
 Enum "sensei"."watch_status" {
   "scanning"
   "watching"
@@ -855,6 +881,16 @@ Enum "sensei"."workspace_maturity" {
   "active"
   "maintenance"
   "archived"
+}
+
+Table "activity"."alert_acks" {
+  "class" text [pk, not null]
+  "alert_key" text [pk, not null]
+  "acked" boolean [not null, default: false]
+  "seen_clears" int [not null, default: 0, note: 'How many times this condition stood and cleared. A recurrence with seen_clears > 0 escalates one level.']
+  "updated_at" timestamptz [not null, default: `now()`]
+
+  Note: 'Operations alert dispositions: acked flags and recurrence memory per (class, key). Alerts re-derive from the feeds; this table holds only dispositions. Stale cleared rows prune in the PUT path.'
 }
 
 Table "activity"."capture_watermarks" {
@@ -976,6 +1012,8 @@ Table "activity"."task_executions" {
   "error_message" text [note: 'Error detail if status = failed.']
   "started_at" timestamptz [not null, default: `now()`]
   "completed_at" timestamptz
+  "retried_from_execution_id" uuid [note: 'Crash/manual-retry lineage: the execution row id this attempt retries. A uuid, not a task_id — task IDs restart every session, so only the row id is unambiguous across restarts.']
+  "phases_ms" jsonb [note: 'Per-phase wall milliseconds for handlers that record them (process_file: parse_ms, world_load_ms, compile_wait_ms, resolve_ms, write_ms). Absent phases read as missing keys, never zero — a phase the handler never reached is not a phase that took no time.']
 
   indexes {
     task_kind [name: 'task_executions_task_kind_idx']
@@ -1030,6 +1068,26 @@ Table "activity"."transcript_messages" {
   Note: 'One row per API response in a transcript, usage counted once; priced at read by activity.message_api_cost.'
 }
 
+Table "activity"."transcript_raw" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "source" text [not null]
+  "file_path" text [not null]
+  "session_id" text [not null]
+  "sha256" text [not null, note: 'Hex sha256 of the raw bytes: the skip-rewrite key — an upsert with the same sha advances last_seen_at without touching the blob.']
+  "raw_bytes" bigint [not null]
+  "content_gzip" bytea [not null, note: 'Gzip of the raw unit bytes; gunzip to recover the file. Units too large to hold whole (load_content cap) have no row.']
+  "created_at" timestamptz [not null, default: `now()`]
+  "last_seen_at" timestamptz [not null, default: `now()`, note: 'The retention clock: advanced on every ingest of the present file (including fresh skips), never once the file is gone.']
+
+  indexes {
+    (source, file_path) [unique, note: 'unique constraint']
+    last_seen_at [name: 'transcript_raw_last_seen_idx']
+    session_id [name: 'transcript_raw_session_idx']
+  }
+
+  Note: 'Raw transcript bytes as ingested, gzipped — recovery for rotated files. Written during ingest with a sha-compare skip; pruned off last_seen_at. Grain = one ingested unit. Identity = (source, file_path).'
+}
+
 Table "activity"."transcript_turns" {
   "id" uuid [pk, not null, default: `gen_random_uuid()`]
   "source" text [not null]
@@ -1057,6 +1115,9 @@ Table "activity"."transcript_turns" {
   "service_tier" text
   "origin" text [not null, default: 'human']
   "prompt_id" text
+  "intent" sensei.turn_intent [note: 'What this user turn means for the agent reply before it (#447): correction, principle or neither. NULL until labelled; a re-ingest that changes user_text clears it.']
+  "intent_source" sensei.turn_intent_source [note: 'Who decided `intent` (#447): intent = the measured classifier (qwen3.8, two stages); phrase = the key-phrase fallback when the model was unavailable, relabelled when it returns.']
+  "intent_at" timestamptz [note: 'When `intent` was last written (#447). A label newer than the session\'s analyzed_at makes the session due for re-analysis.']
 
   indexes {
     (source, session_id, turn_index) [unique, note: 'unique constraint']
@@ -1065,9 +1126,31 @@ Table "activity"."transcript_turns" {
     skill [name: 'transcript_turns_skill_idx', note: 'where: skill IS NOT NULL']
   }
 
+  checks {
+    `(intent IS NULL) = (intent_source IS NULL) AND (intent IS NULL) = (intent_at IS NULL)` [name: 'transcript_turns_intent_has_source']
+  }
+
   Note: '''Per-turn assistant/user prose parsed from agent transcripts (#73). Backfills the
 prose the hook stream lacks; consumed by the analyzer LLM tiers. Grain = one
 user-prompt -> assistant-response turn. Identity = (source, session_id, turn_index).'''
+}
+
+Table "activity"."wave_runs" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "wave" text [not null]
+  "key" text [not null]
+  "parent_task_id" bigint
+  "total" int [not null, default: 0]
+  "settled" int [not null, default: 0]
+  "outcome" text [not null, default: 'open', note: 'open, done, or abandoned. done = terminal emitted with settled counts; abandoned = owning session died first (boot closed it).']
+  "opened_at" timestamptz [not null, default: `now()`]
+  "closed_at" timestamptz
+
+  indexes {
+    (wave, key, opened_at) [name: 'wave_runs_wave_key_idx', note: 'order: asc, asc, desc']
+  }
+
+  Note: 'Pipeline wave runs: opened by WaveTotals, closed done by the terminal or abandoned by boot reconcile. History for the operations center; re-drive input for crash recovery.'
 }
 
 Table "gateway"."fallback_chains" {
@@ -1241,38 +1324,20 @@ Common queries:
   SELECT * FROM logs WHERE running_on = 'mcp' ORDER BY logged_at DESC'''
 }
 
-Table "sensei"."assistants" {
-  "id" uuid [pk, not null, default: `gen_random_uuid()`, note: 'Surrogate primary key (UUID).']
-  "family" sensei.assistant_family [not null, note: 'Assistant product family: claude, cursor, zed, continue, codex, aider, opencode, kiro.']
-  "name" text [not null, note: 'Specific variant or display name (e.g. "Claude Code CLI", "Cursor").']
-  "version" text [note: 'Detected version of the assistant binary/app.']
-  "path" text [note: 'Filesystem path to the assistant binary or config directory.']
-  "transport" text [not null, default: 'stdio', note: 'Communication transport: stdio (pipes) or http (localhost).']
-  "configured" boolean [not null, default: false, note: 'True once sensei has registered its extensions (skills, commands, hooks, MCP) with this assistant.']
-  "configured_at" timestamptz [note: 'Timestamp of the last configuration/registration run. Null if never configured.']
-  "configured_version" text [note: 'Sensei version string at last configuration. Bootstrap compares this to running version to trigger upgrade reconfiguration.']
-  "props" jsonb [not null, default: '{}', note: 'Extra metadata: {detected_at, install_method, registration_log, capabilities, supported_hooks, last_health_check}.']
-  "modified_at" timestamptz [not null, default: `now()`, note: 'Timestamp of the last modification to this row.']
+Table "sensei"."assistant_catalogue" {
+  "id" text [pk, not null, note: 'The tool\'s id, the word the system writes most (claude, cursor, zed …).']
+  "name" text [not null, note: 'The name people know it by (Claude Code, Cursor, VS Code).']
+  "kind" sensei.tool_kind [not null, note: 'assistant (runs a model and does the work) or editor (hosts an assistant).']
+  "aliases" text[] [not null, default: '{}', note: 'Other spellings the system writes for this tool (claude-code, copilot_cli, gemini-cli).']
+  "joins_crew" boolean [not null, default: true, note: 'Whether a session of it can join a relay crew. False for Claude Desktop, which does not run in a repository.']
+  "launch_template" text [note: 'One command string that starts this tool, with a {repo} placeholder for the repository (#513). Null when the invocation is not known — a wrong command is worse than none.']
+  "sequence" int [note: 'Display order within its kind.']
+  "modified_at" timestamptz [not null, default: `now()`, note: 'When the seed row last changed; the import only overwrites with a row at least as new.']
 
-  indexes {
-    (family, name) [unique, note: 'unique constraint']
-    family [name: 'assistants_family_idx']
-    configured [name: 'assistants_configured_idx', note: 'where: configured = true']
-  }
-
-  Note: '''Detected AI coding assistants (ACPs) and their configuration state.
-Bootstrap detects installed assistants and upserts rows here.
-Setup wizard (step 3) registers sensei plugins/skills/commands per assistant.
-On upgrade, bootstrap compares configured_version against the running sensei
-version — if stale, the upgrade flow re-pushes skills, agents, hooks, and
-commands to each configured assistant.
-
-- family: groups variants of the same product (e.g. claude covers claude-code CLI and claude-code desktop)
-- transport: stdio or http — how sensei communicates with this assistant
-- configured: true once sensei has registered its extensions with this assistant
-- configured_at: when registration last ran (null = never configured)
-- configured_version: sensei version at last configuration — drives upgrade reconfiguration
-- props: extra metadata — {detected_at, install_method, registration_log, capabilities}'''
+  Note: '''The supported tools (#455): every assistant and editor sensei knows, seeded from
+import/staging/assistant_catalogue.jsonl by staging.import_assistant_catalogue().
+It owns their display names and kinds; supporting a new tool is a new seed row.
+Read it through sensei.assistant_catalogue_words to resolve any spelling.'''
 }
 
 Table "sensei"."collective_preferences" {
@@ -1721,6 +1786,8 @@ Table "sensei"."schedules" {
   "runs" int [not null, default: 0, note: 'Passes timed since durations were recorded (#96). With total_ms gives the average; passes before that are not counted, so no average is invented for them.']
   "total_ms" bigint [not null, default: 0, note: 'Summed wall-clock duration of the timed passes, in milliseconds (#96).']
   "running_since" timestamptz [note: 'When the pass now in progress started (#283); NULL when idle. Set as a pass starts, cleared as it ends and at daemon start, so a pass blocked for an hour reads as running for an hour rather than as an hour-old result.']
+  "last_skip_reason" text [note: 'Why the last tick skipped (disabled, not_due, outside_window, wrong_day, unscheduled). Written only when the reason changes, so the row says why a worker has not run without a write per poll.']
+  "last_skip_at" timestamptz [note: 'When that skip was recorded. NULL = never skipped since the columns existed.']
   "created_at" timestamptz [not null, default: `now()`]
   "modified_at" timestamptz [not null, default: `now()`]
 
@@ -1958,6 +2025,17 @@ One workspace per git/subtree folder by default, but users can merge or split.
 - excluded_globs: file/folder patterns to exclude from indexing ["dist/**", "*.generated.*"]'''
 }
 
+Table "staging"."assistant_catalogue" {
+  "id" text
+  "name" text
+  "kind" text
+  "aliases" text[] [default: '{}']
+  "joins_crew" boolean [default: true]
+  "launch_template" text
+  "sequence" int
+  "modified_at" timestamptz [not null, default: `now()`]
+}
+
 Table "staging"."assistant_events" {
   "session_id" text
   "family" text [default: 'claude']
@@ -2032,6 +2110,11 @@ Table "staging"."fallback_chains" {
   "is_active" boolean [default: true]
   "sequence" int [default: 0]
   "modified_at" timestamptz [not null, default: `now()`]
+}
+
+Table "staging"."finding_classes" {
+  "code" text [not null]
+  "label" text [not null]
 }
 
 Table "staging"."intake_guide" {
@@ -2349,6 +2432,7 @@ Table "activity"."runs" {
   "goal" text
   "author_name" text [note: 'Git author name (user.name, local→global) resolved for the run\'s workspace at start_run — who is doing the work. Matches the commit author + the Dōjō sign-in. NULL when git identity was unresolvable.']
   "author_email" text [note: 'Git author email (user.email, local→global) — the identity key. Used to attribute the run to a person; the Dōjō membership resolves it to a login.']
+  "assistant" text [note: 'The run\'s primary agent — the first task agent in the registered plan graph\'s phase/task order, stamped at register_plan. Published to the run header. NULL for ad-hoc runs (no plan names one), never a default.']
   "status" sensei.run_status [not null, default: 'running']
   "paused_until" timestamptz [note: 'When a limit pause auto-resumes; NULL while running. Reset time parsed from the CLI limit message.']
   "pause_reason" text [note: 'Human-readable pause cause (e.g. "rate limit", "weekly cap") shown in the feed.']
@@ -2435,6 +2519,24 @@ Table "inference"."reasoning_traces" {
 - action_proposed: the recommendation generated, if any'''
 }
 
+Table "sensei"."assistant_installs" {
+  "catalogue_id" text [pk, not null, note: 'The catalogue tool this row is about.']
+  "installed" boolean [not null, note: 'Whether the probe found the tool on this machine at detected_at.']
+  "version" text [note: 'The detected version, when the probe reports one.']
+  "path" text [note: 'Where the tool was found (binary or app bundle), when the probe reports it.']
+  "config_path" text [note: 'The tool\'s config file sensei writes its MCP entry into.']
+  "configured" boolean [not null, default: false, note: 'Whether sensei is wired into the tool (plugin installed or MCP entry present).']
+  "configured_at" timestamptz [note: 'When sensei last configured itself into it from this machine (configure, or an upgrade\nthat re-pushed it). Detection never sets it: null when sensei has not configured it here.']
+  "configured_version" text [note: 'The sensei version that made that configuration; null with configured_at.']
+  "detected_at" timestamptz [not null, note: 'When the probe last ran for this tool.']
+  "modified_at" timestamptz [not null, default: `now()`, note: 'When this row last changed.']
+
+  Note: '''What this machine has installed (#455), one row per catalogue tool, written by
+assistants::sync_installs on first run, after configure/remove/upgrade, and when
+the person asks from Settings. A tool never detected has no row: readers say
+"not detected yet", never "not installed". Replaces sensei.assistants.'''
+}
+
 Table "sensei"."code_duplicates" {
   "repository_id" uuid [pk, not null, note: 'The repository measured.']
   "hash" text [pk, not null, note: 'qlty\'s structural hash: the copies of one piece of code share it.']
@@ -2512,6 +2614,26 @@ same commit can land on different days in the two systems, and that is the cost
 of making a repository-grain fact stable across checkouts.'''
 }
 
+Table "sensei"."delivery_withdrawals" {
+  "board_key" text [pk, not null, note: 'hex(sha256(kind + LF + base_url + LF + board_ref)), as pushed (crate::dojo::delivery::board_key).']
+  "tenant_id" uuid [pk, not null, note: 'The dōjō tenant the board was pushed to (its push mark\'s tenant).']
+  "persona_id" uuid [pk, not null, note: 'The install-persona that pushed: the DELETE is signed by its session and names it as the source of the rows to remove.']
+  "queued_at" timestamptz [not null, default: `now()`]
+  "attempted_at" timestamptz [note: 'The last time the DELETE was tried; NULL until then.']
+  "refused_at" timestamptz [note: 'When the dōjō last refused it (4xx other than its own 404): not tried again for an hour, so a refusal never fails every tick.']
+  "error" text [note: 'Why the last try did not land; NULL when it has not been tried or landed.']
+
+  indexes {
+    persona_id [name: 'delivery_withdrawals_persona_id_idx']
+  }
+
+  checks {
+    `board_key ~ '^[0-9a-f]{64}$'`
+  }
+
+  Note: 'Boards this install reported to a dōjō and must withdraw (B13): the tracker was deleted, or its workspace lost consent. Outlives the tracker by design — the board key is all the DELETE needs. Signing out queues nothing; a persona removed drops its queue (it can no longer sign the request).'
+}
+
 Table "sensei"."dojo_membership_personas" {
   "membership_id" uuid [pk, not null, note: 'sensei.dojo_memberships.id — the service membership id (dojo.memberships.id).']
   "persona_id" uuid [not null, note: 'sensei.personas.id — the person the dōjō lists this membership under (GET /v1/you/memberships).']
@@ -2580,6 +2702,8 @@ Table "sensei"."folders" {
   "props" jsonb [not null, default: '{}', note: 'Extensible JSON metadata. For git/subtree: {role, lang, files, loc, stack:{languages,frameworks,runtimes}, libs, indexed_at, last_error, duplicate_of, label}.']
   "tags" text[] [not null, default: '{}', note: 'Array of tag strings for quick filtering. Vocabulary controlled by sensei.tags table.']
   "branch" text [note: 'The checked-out branch for this checkout folder (develop vs main = two folders, one repository). Metrics-only seam — does NOT make the code graph branch-aware.']
+  "git_common_dir" text [note: 'The canonical git common dir (repository store) this checkout reads from. A main checkout and every linked worktree of it share one value; a separate clone of the same remote has its own. NULL for a folder that is not a checkout, or before its first scan.']
+  "core_folder_id" uuid [note: 'The layer below this one (overlay design D2): a checkout points at its base core, the develop core at the main core. NULL for the bottom core, for a folder that is not a checkout, and before the cores are built. ON DELETE SET NULL; deleting a core queues its rebuild.']
   "modified_at" timestamptz [not null, default: `now()`, note: 'Timestamp of the last modification to this row.']
 
   indexes {
@@ -2590,6 +2714,7 @@ Table "sensei"."folders" {
     tags [type: gin, name: 'folders_tags_idx']
     repository_id [name: 'folders_repository_id_idx', note: 'where: repository_id IS NOT NULL']
     workspace_root_id [name: 'folders_workspace_root_id_idx', note: 'where: workspace_root_id IS NOT NULL']
+    core_folder_id [name: 'folders_core_folder_id_idx', note: 'where: core_folder_id IS NOT NULL']
   }
 
   Note: '''The scanned filesystem tree — every directory sensei considered worth indexing,
@@ -2943,6 +3068,7 @@ Table "sensei"."repository_metrics" {
   "props" jsonb [not null, default: '{}', note: 'Extensible parts: numerator/denominator, session_count, correction_count, low_n, evidence ids.']
   "computed_by" sensei.metric_computed_by [not null, default: 'local', note: 'WHO computed this row — the loop-breaker for pull-else-compute. Without it local cannot tell a value dōjō handed down from one it produced, so it recomputes the shared value and pushes it back, forever.']
   "shared_at" timestamptz
+  "next_attempt_at" timestamptz [note: 'H2 backoff: a loud (3x shortfall) row waits until this time before the push window offers it again. NULL = due now. Set by the daemon on going loud, read by unpushed_metric_rows; never blocks a row\'s first push.']
   "source" sensei.metric_source [not null, default: 'measured', note: 'Provenance: measured | estimated. estimated is never rendered as truth.']
   "modified_at" timestamptz [not null, default: `now()`]
 
@@ -3015,6 +3141,7 @@ Table "sensei"."trackers" {
 
   indexes {
     (kind, base_url, board_ref) [unique, note: 'unique constraint']
+    workspace_id [name: 'trackers_workspace_id_idx']
   }
 
   Note: 'An issue-tracker board connected to a sensei workspace at a level (epic, sprint, task): a workspace may hold several, and a board belongs to one workspace. Trackers of one workspace on one site share its credential (D14). Mirror source for sensei.sprints / sensei.tracker_tasks; writes back usage and SDLC metrics only, to tickets assigned to the token owner (spec tracker-metrics-writeback). The API token is never stored here; secret_service names its keyring entry. Deleting a row (or its workspace) tombstones that entry via the tracker_secret_tombstone trigger.'
@@ -3063,7 +3190,7 @@ Table "activity"."sessions" {
   "repo_key" text [note: 'Stable repo identity — the primary git remote URL (else the repo abs_path). Lets\nattribution survive a full folder-row rebuild (spec 2026-08-18, D2).']
   "workspace_id" uuid [note: 'Foreign key to workspaces — derived from the repo anchor.']
   "task" text [not null, default: '', note: 'Task description passed at get_session_context.']
-  "acp_id" text [note: 'Assistant family name (matches sensei.assistants.family): claude, cursor, codex, aider, etc.']
+  "acp_id" text [note: 'The assistant family the capturing adapter reports (claude, cursor, codex, aider …); named and classified through sensei.assistant_catalogue_words.']
   "client_session_id" text [note: 'The assistant\'s own session id (e.g. Claude session_id from hooks). Correlates all hook events of one session to a single row; NULL for MCP-created sessions.']
   "outcome" sensei.session_outcome [note: 'Session outcome: completed, corrected, blocked, partial, abandoned.']
   "ftr" boolean [note: 'First-Try Rate: true if zero corrections.']
@@ -3095,6 +3222,7 @@ Table "activity"."sessions" {
   "process_analyzed_at" timestamptz [note: 'When the LLM process-quality analyzer last scored this session (spec\n2026-08-20). Gates the daily incremental pass: NULL ⇒ never scored ⇒ eligible;\nset to now() after a successful pass. Cleared when a transcript re-ingest bumps\nthe session so its judgments are recomputed. props.process holds the judgments;\nactivity.session_process_evidence holds the cited turns.']
   "sdd_framework" sensei.sdd_framework [note: 'The third-party SDD framework the session worked in (sdlc::framework, blueprint 2026-11-10-ticket-sdd-framework): from what it did, else from its repo\'s marker directories. NULL = none found, or the probe failed (see sdd_framework_source). Derived by the session-signals pass; a value is never replaced by none (B12).']
   "sdd_framework_source" text [note: 'How sdd_framework was found: behavioural (what the session did), static (the one framework whose markers its repo holds), static_ambiguous (markers of two or more; never pinned onto a ticket), or probe_failed (the marker probe errored or timed out; sdd_framework is NULL). NULL with sdd_framework NULL = nothing found.']
+  "host" text [note: 'The editor the session ran in (cursor, zed, vscode): its transcript adapter\'s declaration, or a hook event\'s terminal env through the shared table (#512). Null for a terminal session or one with no evidence of an editor; never guessed, and a later write with no host never clears it (#455).']
 
   indexes {
     (folder_id, started_at) [name: 'sessions_folder_id_idx', note: 'order: asc, desc']
@@ -3913,6 +4041,7 @@ Table "sensei"."tracker_push_marks" {
   "tracker_id" uuid [pk, not null]
   "persona_id" uuid [pk, not null, note: 'The signed-in persona whose session pushed; a persona\'s marks go with it.']
   "tenant_id" uuid [pk, not null, note: 'The dōjō tenant (dojo.tenants.id) the part went to; a re-filed workspace in another tenant starts afresh.']
+  "board_key" text [not null, note: 'The board\'s key as pushed: what a withdrawal names once the tracker itself is gone (sensei.queue_delivery_withdrawals).']
   "part" text [pk, not null, note: 'facts (the board\'s one-copy part) or effort (this person\'s).']
   "attempted_at" timestamptz [not null, default: `now()`, note: 'When a push of this part was last attempted, written before sending.']
   "hash" text [note: 'sha256 of the canonical JSON of the part last acknowledged (accepted or stale); NULL until one is.']
@@ -3921,7 +4050,12 @@ Table "sensei"."tracker_push_marks" {
   "failed_at" timestamptz [note: 'When the dōjō last refused the part.']
   "error" text [note: 'The dōjō\'s refusal, as it answered.']
 
+  indexes {
+    persona_id [name: 'tracker_push_marks_persona_id_idx']
+  }
+
   checks {
+    `board_key ~ '^[0-9a-f]{64}$'`
     `part IN ('facts', 'effort')`
   }
 
@@ -4203,6 +4337,7 @@ Table "sensei"."impact_verdicts" {
   "id" uuid [pk, not null, default: `gen_random_uuid()`, note: 'Surrogate primary key (UUID).']
   "workspace_id" uuid [not null, note: 'FK to workspaces — every impact entry belongs to exactly one workspace.']
   "session_id" uuid [note: 'Optional FK to the session that shipped the change. Null for retrospective entries.']
+  "memory_id" uuid [note: 'Optional FK to the memory under judgment (#569 slice 2, D65). Deciding the verdict drives it: success reinforces, failure retires (archives), mixed keeps and suggests retire. Set null keeps the old record-only behavior.']
   "title" text [not null, note: 'Short label — the "what" being logged.']
   "note" text [note: 'Optional context — why the change was worth logging or what to watch for.']
   "verdict" sensei.impact_verdict [not null, default: 'pending', note: 'Outcome: pending (not yet judged), success (delivered as intended), mixed (delivered value but not clean), failure (regressed or missed the goal).']
@@ -4211,6 +4346,7 @@ Table "sensei"."impact_verdicts" {
 
   indexes {
     (workspace_id, created_at) [name: 'impact_verdicts_workspace_idx', note: 'order: asc, desc']
+    memory_id [name: 'impact_verdicts_memory_id_idx']
     (workspace_id, verdict, created_at) [name: 'impact_verdicts_verdict_idx', note: 'where: verdict <> \'pending\'\norder: asc, asc, desc']
     session_id [name: 'impact_verdicts_session_idx', note: 'where: session_id IS NOT NULL']
   }
@@ -4290,6 +4426,7 @@ Table "sensei"."memory_outcomes" {
   "id" uuid [pk, not null, default: `gen_random_uuid()`]
   "memory_id" uuid [not null, note: 'Foreign key to memories — which memory this event is about.']
   "session_id" uuid [note: 'Foreign key to activity.sessions. Null when unknown or after the session is deleted.']
+  "client_session_id" text [note: 'Assistant-side session id string (#569: report_memory_use self-reports). Kept verbatim — per-session streaks correlate on this, since agent sessions are rarely DB UUIDs.']
   "outcome" sensei.memory_outcome [not null, note: 'What happened: applied (used in output), consulted (loaded but not used), violated (user overruled), ignored (loaded but discarded).']
   "context" text [note: 'Optional free-form note (e.g. file path, brief reason).']
   "recorded_at" timestamptz [not null, default: `now()`, note: 'When the event was recorded (server clock).']
@@ -4352,6 +4489,7 @@ Table "sensei"."nodes" {
     (folder_id, name) [name: 'nodes_name_idx']
     (folder_id, is_exported) [name: 'nodes_exported_idx', note: 'where: is_exported']
     community_id [name: 'nodes_community_id_idx', note: 'where: community_id IS NOT NULL']
+    (folder_id, community_id) [name: 'nodes_folder_community_idx', note: 'where: community_id IS NOT NULL']
     embedding [type: hnsw, name: 'nodes_embedding_hnsw', note: 'where: embedding IS NOT NULL\nopclass: vector_cosine_ops\nwith: ef_construction = 64, m = 16']
     tags [type: gin, name: 'nodes_tags_idx']
   }
@@ -4484,6 +4622,8 @@ Table "sensei"."tracker_tasks" {
 
   indexes {
     (tracker_id, external_id) [unique, note: 'unique constraint']
+    current_sprint_id [name: 'tracker_tasks_current_sprint_id_idx']
+    sdd_framework_session_id [name: 'tracker_tasks_sdd_framework_session_id_idx']
     (tracker_id, key) [name: 'tracker_tasks_tracker_id_key_idx']
   }
 
@@ -4536,6 +4676,7 @@ Table "sensei"."call_sites" {
   indexes {
     (folder_id, file_path) [name: 'call_sites_folder_file_idx']
     (folder_id, callee) [name: 'call_sites_folder_callee_idx']
+    from_node_id [name: 'call_sites_from_node_id_idx']
   }
 
   Note: '''What a call site was handed beyond its callee — string literals, lambdas, type
@@ -4624,10 +4765,11 @@ schema_indexes / schema_refs) its columns, indexes and column-level foreign keys
 Table "sensei"."session_task_links" {
   "session_id" uuid [pk, not null, note: 'The AI session.']
   "task_id" uuid [pk, not null, note: 'The ticket.']
-  "source" sensei.link_source [pk, not null, note: 'Where the key was found: branch or prompt (commit is reserved).']
+  "source" sensei.link_source [pk, not null, note: 'Where the link came from: branch or prompt (key matching), or fetch (the assistant fetched the ticket, get_ticket). commit is reserved.']
   "matched_key" text [not null, note: 'The key as matched, upper-cased with its digits as written (an old key of a renamed issue stays as it was typed).']
-  "mentions" int [not null, note: 'branch: distinct branches carrying the key; prompt: occurrences across the session\'s prompts.']
+  "mentions" int [not null, note: 'branch: distinct branches carrying the key; prompt: occurrences across the session\'s prompts; fetch: 1.']
   "linked_at" timestamptz [not null, default: `now()`, note: 'When the link was (re)computed.']
+  "started_at" timestamptz [note: 'When work on the ticket started: the first fetch of it in this session (fetch links only; NULL on branch and prompt links). A later fetch leaves it as it was.']
 
   indexes {
     task_id [name: 'session_task_links_task_id_idx']
@@ -4637,7 +4779,7 @@ Table "sensei"."session_task_links" {
     `mentions > 0`
   }
 
-  Note: 'A session linked to a tracker ticket because its branch or prompts carry one of the ticket\'s keys (current or former). Recomputed on every sync of the ticket\'s tracker (a full relink in the sync\'s apply transaction). Only keys the board actually has can link.'
+  Note: 'A session linked to a tracker ticket because its branch or prompts carry one of the ticket\'s keys (current or former), or because the assistant fetched the ticket through Sensei (`fetch`, D63: the start of work on it). Branch and prompt links are recomputed on every sync of the ticket\'s tracker (a full relink in the sync\'s apply transaction); a fetch link is kept. Only keys the board actually has can link.'
 }
 
 Table "sensei"."tracker_task_changes" {
@@ -4739,8 +4881,10 @@ Ref: "activity"."assistant_events"."repository_id" > "sensei"."repositories"."id
 Ref: "activity"."runs"."workspace_id" > "sensei"."workspaces"."id" [delete: set null]
 Ref: "gateway"."models"."provider_id" > "gateway"."providers"."id" [delete: cascade]
 Ref: "inference"."reasoning_traces"."workspace_id" > "sensei"."workspaces"."id" [delete: set null]
+Ref: "sensei"."assistant_installs"."catalogue_id" > "sensei"."assistant_catalogue"."id"
 Ref: "sensei"."code_duplicates"."repository_id" > "sensei"."repositories"."id" [delete: cascade]
 Ref: "sensei"."commits"."repository_id" > "sensei"."repositories"."id" [delete: cascade]
+Ref: "sensei"."delivery_withdrawals"."persona_id" > "sensei"."personas"."id" [delete: cascade]
 Ref: "sensei"."dojo_membership_personas"."membership_id" > "sensei"."dojo_memberships"."id" [delete: cascade]
 Ref: "sensei"."dojo_membership_personas"."persona_id" > "sensei"."personas"."id" [delete: cascade]
 Ref: "sensei"."extension_workspaces"."extension_id" > "sensei"."extensions"."id" [delete: cascade]
@@ -4750,6 +4894,7 @@ Ref: "sensei"."folders"."root_id" > "sensei"."folders_to_watch"."id" [delete: ca
 Ref: "sensei"."folders"."parent_id" > "sensei"."folders"."id" [delete: cascade]
 Ref: "sensei"."folders"."repository_id" > "sensei"."repositories"."id" [delete: set null]
 Ref: "sensei"."folders"."workspace_root_id" > "sensei"."folders"."id" [delete: set null]
+Ref: "sensei"."folders"."core_folder_id" > "sensei"."folders"."id" [delete: set null]
 Ref: "sensei"."library_enablement"."library_id" > "sensei"."libraries"."id" [delete: cascade]
 Ref: "sensei"."library_enablement"."workspace_id" > "sensei"."workspaces"."id" [delete: cascade]
 Ref: "sensei"."library_packages"."library_id" > "sensei"."libraries"."id" [delete: cascade]
@@ -4836,6 +4981,7 @@ Ref: "sensei"."federated_memories"."knowledge_source_id" > "sensei"."knowledge_s
 Ref: "sensei"."federated_memories"."memory_id" > "sensei"."memories"."id" [delete: set null]
 Ref: "sensei"."impact_verdicts"."workspace_id" > "sensei"."workspaces"."id" [delete: cascade]
 Ref: "sensei"."impact_verdicts"."session_id" > "activity"."sessions"."id" [delete: set null]
+Ref: "sensei"."impact_verdicts"."memory_id" > "sensei"."memories"."id" [delete: set null]
 Ref: "sensei"."memory_evidence"."memory_id" > "sensei"."memories"."id" [delete: cascade]
 Ref: "sensei"."memory_examples"."memory_id" > "sensei"."memories"."id" [delete: cascade]
 Ref: "sensei"."memory_links"."parent_id" > "sensei"."memories"."id" [delete: cascade]
@@ -4856,6 +5002,7 @@ Ref: "sensei"."rule_pack_adoptions"."namespace_id" > "sensei"."namespaces"."id" 
 Ref: "sensei"."rule_pack_rules"."pack_id" > "sensei"."rule_packs"."id" [delete: cascade]
 Ref: "sensei"."tracker_tasks"."tracker_id" > "sensei"."trackers"."id" [delete: cascade]
 Ref: "sensei"."tracker_tasks"."current_sprint_id" > "sensei"."sprints"."id" [delete: set null]
+Ref: "sensei"."tracker_tasks"."sdd_framework_session_id" > "activity"."sessions"."id" [delete: set null]
 Ref: "inference"."drift_items"."folder_id" > "sensei"."folders"."id" [delete: cascade]
 Ref: "inference"."drift_items"."doc_node_id" > "sensei"."nodes"."id" [delete: cascade]
 Ref: "inference"."drift_items"."code_node_id" > "sensei"."nodes"."id" [delete: set null]
@@ -4875,4 +5022,3 @@ Ref: "sensei"."schema_columns"."node_id" > "sensei"."schema_entities"."node_id" 
 Ref: "sensei"."schema_indexes"."node_id" > "sensei"."schema_entities"."node_id" [delete: cascade]
 Ref: "sensei"."schema_refs"."from_node_id" > "sensei"."schema_entities"."node_id" [delete: cascade]
 Ref: "sensei"."schema_refs"."to_node_id" > "sensei"."schema_entities"."node_id" [delete: cascade]
-Ref: "sensei"."tracker_tasks"."sdd_framework_session_id" > "activity"."sessions"."id" [delete: set null]

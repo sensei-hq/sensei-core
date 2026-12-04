@@ -13,8 +13,8 @@ pub const WORKSPACE_NAMESPACE_JOIN: &str =
 /// bump (`reinforce_memory` caps the running total at 5.0). Shared by the
 /// reinforce route and the verdict-driven reinforce (#569 D65).
 pub const REINFORCE_AMOUNT: f64 = 1.0;
-use dojo_protocol::relay::RelayRunStatus;
-use sensei_bootstrap::{
+use dojo_protocol::runs::RunStatus;
+use sensei_foundation::{
     DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS, DB_POOL_MAX_CONNECTIONS,
     DB_POOL_MAX_LIFETIME_SECS, DB_POOL_MIN_CONNECTIONS,
 };
@@ -35,7 +35,7 @@ pub struct PgStore {
 /// The most connections one test's pool may hold ([`PgStore::connect_test`]).
 ///
 /// One factor of the suite's connection budget (#204): test threads × this,
-/// plus the daemon's [`sensei_bootstrap::DB_POOL_MAX_CONNECTIONS`], must stay
+/// plus the daemon's [`sensei_foundation::DB_POOL_MAX_CONNECTIONS`], must stay
 /// under Postgres's `max_connections`. `.cargo/config.toml` caps the threads,
 /// and `the_test_suite_fits_postgres_connection_budget` checks the sum.
 pub const TEST_POOL_MAX_CONNECTIONS: u32 = 4;
@@ -607,8 +607,6 @@ pub mod personas;
 pub use personas::ForgeTokenRow;
 mod playbook;
 mod reasons;
-pub mod relay;
-pub mod relay_janitor;
 pub mod repo_key;
 mod runs;
 mod schedules;
@@ -660,7 +658,7 @@ mod tool_calls_tests;
 // not improve readability at the call sites.
 impl PgStore {
     /// Connect to a PostgreSQL database using the shared pool defaults from
-    /// [`sensei_bootstrap`] (`DB_POOL_MIN_CONNECTIONS`, `DB_POOL_MAX_CONNECTIONS`,
+    /// [`sensei_foundation`] (`DB_POOL_MIN_CONNECTIONS`, `DB_POOL_MAX_CONNECTIONS`,
     /// `DB_POOL_ACQUIRE_TIMEOUT_SECS`, `DB_POOL_IDLE_TIMEOUT_SECS`,
     /// `DB_POOL_MAX_LIFETIME_SECS`).
     ///
@@ -813,7 +811,7 @@ impl PgStore {
            FROM activity.runs";
 
     /// Map a raw run row tuple to a [`Run`]. `status` arrives as text and is
-    /// parsed with [`RelayRunStatus::from_db_str`]; an unknown value is a hard
+    /// parsed with [`RunStatus::from_db_str`]; an unknown value is a hard
     /// error (never a silent default) — the enum and the DDL must agree.
     #[allow(clippy::type_complexity)]
     fn map_run_row(
@@ -854,7 +852,7 @@ impl PgStore {
             created_at,
             updated_at,
         ) = row;
-        let status = RelayRunStatus::from_db_str(&status)
+        let status = RunStatus::from_db_str(&status)
             .ok_or_else(|| format!("unknown run_status from DB: {status:?}"))?;
         Ok(Run {
             id,

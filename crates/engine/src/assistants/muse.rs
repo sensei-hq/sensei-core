@@ -267,7 +267,7 @@ impl Assistant for MuseAssistant {
         muse_config_root().join("settings.json").exists()
             || muse_data_root().join("plugins/installed.json").exists()
             || h.join(".local/bin/muse").exists()
-            || sensei_bootstrap::util::which_binary("muse").is_some()
+            || sensei_foundation::util::which_binary("muse").is_some()
     }
 
     /// Muse integrates via `muse plugins install
