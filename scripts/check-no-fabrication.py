@@ -910,6 +910,13 @@ def self_test() -> int:
         check(rc == 1 and any("T5" in ln for ln in lines), "the absolute T5 fixture did not fail the gate")
         check(any(THE_RULE in ln for ln in lines), "failure output does not state the rule")
 
+        # A scan root that is a link is another repository's checkout (the dōjō links
+        # sensei's packages/): its masks are that repository's to gate, not this one's.
+        repo = pathlib.Path(td) / "repo"
+        (repo / "packages").parent.mkdir()
+        (repo / "packages").symlink_to(FIXTURES / "packages", target_is_directory=True)
+        check(_walk(repo, "packages", TS_EXTS) == [], "a linked scan root was read as this repository's")
+
     if fails:
         print("check-no-fabrication --test: FAILED")
         for f in fails:
