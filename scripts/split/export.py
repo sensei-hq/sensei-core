@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import posixpath
 import re
 import shutil
 import subprocess
@@ -191,15 +192,15 @@ def self_test() -> int:
     check(narrow_baseline(base, mine) == {"R1": {"crates/engine/src/a.rs": 2}},
           "the fabrication baseline keeps this repository's cells; a rule left empty goes")
     def home(path: str) -> str | None:
-        return "sensei-hq/sensei" if path.startswith(("homebrew", "docs/architecture/guide.md")) else None
+        return "sensei-hq/sensei" if path.startswith(("tapdir", "docs/architecture/guide.md")) else None
 
     md = "see [g](../architecture/guide.md#tokens), [here](local.md), [web](https://x.y), [h](#top)"
     check(relink(md, "docs/design/a.md", home) ==
           "see [g](https://github.com/sensei-hq/sensei/blob/HEAD/docs/architecture/guide.md#tokens), "
           "[here](local.md), [web](https://x.y), [h](#top)",
           "a doc link into another repository becomes that repository's GitHub URL")
-    check(relink("[tap](../../homebrew/)", "docs/prd/a.md", home) ==
-          "[tap](https://github.com/sensei-hq/sensei/blob/HEAD/homebrew/)",
+    check(relink("[tap](../../tapdir/)", "docs/prd/a.md", home) ==
+          "[tap](https://github.com/sensei-hq/sensei/blob/HEAD/tapdir/)",
           "a link to a directory of another repository resolves too")
     print(f"  {'all passed' if not fails else f'{len(fails)} failed'}")
     return 1 if fails else 0
@@ -259,6 +260,47 @@ def narrow_shared(dest: pathlib.Path, files: list[str]) -> None:
         path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
+MD_LINK = re.compile(r"(!?\[[^\]]*\]\()([^)\s]+)(\))")
+
+
+def relink(text: str, md_path: str, home) -> str:
+    """Point each relative link whose target `home` places in another repository (it
+    returns that repository's `org/name`, else None) at the target on GitHub."""
+    def sub(m: re.Match) -> str:
+        url = m.group(2)
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url) or url.startswith("#"):
+            return m.group(0)
+        target, hash_, anchor = url.partition("#")
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(md_path), target))
+        repo = home(resolved)
+        if not repo:
+            return m.group(0)
+        tail = "/" if target.endswith("/") else ""
+        return f"{m.group(1)}https://github.com/{repo}/blob/HEAD/{resolved}{tail}{hash_}{anchor}{m.group(3)}"
+    return MD_LINK.sub(sub, text)
+
+
+def relink_docs(dest: pathlib.Path, repo: str, files: list[str], m: dict, owners: dict[str, str]) -> int:
+    """relink every exported Markdown file; returns how many it changed."""
+    shared = [p for p, repos in m.get("shared", {}).items() if repo in repos]
+
+    def home(path: str) -> str | None:
+        if any(path == s or path.startswith(s + "/") for s in shared):
+            return None
+        owner = owner_of(path, owners)
+        return m["repos"][owner]["github"] if owner and owner != repo else None
+
+    changed = 0
+    for f in files:
+        if f.endswith(".md") and (dest / f).is_file() and not (dest / f).is_symlink():
+            text = (dest / f).read_text()
+            new = relink(text, f, home)
+            if new != text:
+                (dest / f).write_text(new)
+                changed += 1
+    return changed
+
+
 def overlay(repo: str, dest: pathlib.Path, values: dict[str, str]) -> list[str]:
     """Lay templates/<repo>/ over the export; returns the paths written."""
     src = TEMPLATES / repo
@@ -316,12 +358,14 @@ def main() -> int:
     if members:
         (a.dest / "Cargo.toml").write_text(root_cargo(members, core, a.core_tag, a.core_git))
     narrow_shared(a.dest, files)
+    relinked = relink_docs(a.dest, a.repo, files, m, owners)
     extra = TEMPLATES / a.repo / "gitignore"
     (a.dest / ".gitignore").write_text(
         gitignore((ROOT / ".gitignore").read_text(), extra.read_text() if extra.exists() else None))
     values = {"CORE_TAG": a.core_tag, "SENSEI_REF": a.sensei_ref, "HARD_RULES": HARD_RULES.read_text().rstrip("\n")}
     written = overlay(a.repo, a.dest, values)
     print(f"export: {a.repo}: {len(files)} files -> {a.dest} (members: {', '.join(members) or 'none'})")
+    print(f"export: {a.repo}: {relinked} doc(s) relinked to another repository's GitHub URL")
     print(f"export: {a.repo}: from templates: {', '.join(written) or 'none'}")
     return 0
 
