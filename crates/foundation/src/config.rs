@@ -87,6 +87,8 @@ pub const OLLAMA_PORT: u16 = 11434;
 
 /// Default PostgreSQL port.
 pub const POSTGRES_PORT: u16 = 5432;
+/// The host the daemon's database URL names.
+pub const POSTGRES_HOST: &str = "localhost";
 
 // ── Database pool defaults ────────────────────────────────────────────────────
 
@@ -175,7 +177,7 @@ impl SenseiConfig {
             Some(name) => (format!("sensei_{name}"), format!(".sensei-{name}")),
             None => ("sensei".to_string(), DEFAULT_DIR_SUFFIX.to_string()),
         };
-        let db_url = format!("postgresql://localhost:{POSTGRES_PORT}/{db_name}");
+        let db_url = format!("postgresql://{POSTGRES_HOST}:{POSTGRES_PORT}/{db_name}");
         Self { daemon_port: DAEMON_PORT, db_name, db_url, dir_suffix }
     }
 

@@ -61,6 +61,13 @@ pub fn run_args() -> Vec<String> {
     args
 }
 
+/// `restart` rather than `stop` + `start`: one call, and Podman sets up the
+/// container's published port again, which a container brought back by the
+/// engine's own restart policy can be left without.
+pub fn restart_args() -> Vec<String> {
+    ["restart", CONTAINER].map(String::from).into()
+}
+
 pub fn start_args() -> Vec<String> {
     ["start", CONTAINER].map(String::from).into()
 }
@@ -79,6 +86,82 @@ fn pick_engine_cli(which: impl Fn(&str) -> Option<String>) -> Result<String, Str
         .iter()
         .find_map(|name| which(name))
         .ok_or_else(|| format!("neither {} is installed", ENGINE_CLIS.join(" nor ")))
+}
+
+/// What one address of the daemon's database host did when asked to speak
+/// Postgres.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reach {
+    /// Postgres answered.
+    Answers,
+    /// The connection failed at once; a client moves on to the next address.
+    Refused,
+    /// The connection hung, or was taken and then not answered: a client
+    /// stops here and waits. The port forward of a container engine can
+    /// accept on the host with nothing behind it.
+    Silent(String),
+}
+
+/// Postgres's `SSLRequest`: length 8, code 80877103. Every Postgres answers
+/// it with one byte, `S` or `N`, before any credentials are asked for.
+const SSL_REQUEST: [u8; 8] = [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f];
+
+/// Ask one address whether Postgres is behind it.
+pub fn reach(addr: std::net::SocketAddr, timeout: Duration) -> Reach {
+    use std::io::{ErrorKind, Read, Write};
+    let mut stream = match std::net::TcpStream::connect_timeout(&addr, timeout) {
+        Ok(s) => s,
+        Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+            return Reach::Silent(format!("connecting to {addr} timed out"));
+        }
+        Err(_) => return Reach::Refused,
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let mut reply = [0u8; 1];
+    match stream.write_all(&SSL_REQUEST).and_then(|()| stream.read_exact(&mut reply)) {
+        Ok(()) => ssl_reply(addr, reply[0]),
+        Err(e) => Reach::Silent(format!("{addr} took the connection but did not answer ({e})")),
+    }
+}
+
+fn ssl_reply(addr: std::net::SocketAddr, byte: u8) -> Reach {
+    match byte {
+        b'S' | b'N' => Reach::Answers,
+        other => Reach::Silent(format!("{addr} answered {other:#04x}, which is not Postgres")),
+    }
+}
+
+/// Whether a client connecting to `host:port` reaches Postgres. A client
+/// tries the host's addresses in order: a refusal sends it to the next, a
+/// silent address stops it there. So the first address that is not refused
+/// decides.
+pub fn reachable(host: &str, port: u16, timeout: Duration) -> Result<(), String> {
+    use std::net::ToSocketAddrs;
+    let addrs: Vec<_> =
+        (host, port).to_socket_addrs().map_err(|e| format!("{host}: {e}"))?.collect();
+    first_decisive(host, port, addrs.into_iter().map(|a| reach(a, timeout)))
+}
+
+fn first_decisive(
+    host: &str,
+    port: u16,
+    reaches: impl Iterator<Item = Reach>,
+) -> Result<(), String> {
+    for r in reaches {
+        match r {
+            Reach::Answers => return Ok(()),
+            Reach::Silent(why) => return Err(why),
+            Reach::Refused => {}
+        }
+    }
+    Err(format!("nothing accepts connections on {host}:{port}"))
+}
+
+/// Postgres reachable where the daemon looks for it.
+pub fn reachable_from_host() -> Result<(), String> {
+    use crate::config::{POSTGRES_HOST, POSTGRES_PORT};
+    reachable(POSTGRES_HOST, POSTGRES_PORT, Duration::from_secs(3))
 }
 
 /// One `docker` invocation's result.
@@ -171,6 +254,79 @@ mod tests {
     }
     fn fail(stderr: &str) -> Result<Run, String> {
         Ok(Run { ok: false, stdout: String::new(), stderr: stderr.into() })
+    }
+
+    fn addr() -> std::net::SocketAddr {
+        "127.0.0.1:5432".parse().unwrap()
+    }
+
+    #[test]
+    fn postgres_answers_the_ssl_request_with_s_or_n() {
+        assert_eq!(ssl_reply(addr(), b'S'), Reach::Answers);
+        assert_eq!(ssl_reply(addr(), b'N'), Reach::Answers);
+        assert!(matches!(ssl_reply(addr(), b'H'), Reach::Silent(_)));
+    }
+
+    #[test]
+    fn a_refused_address_passes_the_client_to_the_next() {
+        let r = first_decisive("localhost", 5432, [Reach::Refused, Reach::Answers].into_iter());
+        assert_eq!(r, Ok(()));
+    }
+
+    #[test]
+    fn a_silent_address_stops_the_client_even_when_a_later_one_answers() {
+        let r = first_decisive(
+            "localhost",
+            5432,
+            [Reach::Silent("::1 hung".into()), Reach::Answers].into_iter(),
+        );
+        assert_eq!(r, Err("::1 hung".into()));
+    }
+
+    #[test]
+    fn with_every_address_refused_nothing_accepts() {
+        let r = first_decisive("localhost", 5432, [Reach::Refused, Reach::Refused].into_iter());
+        assert_eq!(r, Err("nothing accepts connections on localhost:5432".into()));
+    }
+
+    #[test]
+    fn a_listener_that_takes_the_connection_and_says_nothing_is_silent() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let hold = std::thread::spawn(move || {
+            let (s, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            drop(s);
+        });
+        assert!(matches!(reach(at, Duration::from_millis(200)), Reach::Silent(_)));
+        hold.join().unwrap();
+    }
+
+    #[test]
+    fn a_listener_that_answers_like_postgres_answers() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut req = [0u8; 8];
+            s.read_exact(&mut req).unwrap();
+            assert_eq!(req, SSL_REQUEST);
+            s.write_all(b"N").unwrap();
+        });
+        assert_eq!(reach(at, Duration::from_secs(2)), Reach::Answers);
+        serve.join().unwrap();
+    }
+
+    #[test]
+    fn a_closed_port_is_refused() {
+        let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        assert_eq!(reach(at, Duration::from_secs(1)), Reach::Refused);
+    }
+
+    #[test]
+    fn restart_restarts_the_sensei_container() {
+        assert_eq!(restart_args(), ["restart", "sensei-pg"]);
     }
 
     #[test]
