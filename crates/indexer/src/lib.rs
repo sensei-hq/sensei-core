@@ -60,6 +60,36 @@ pub mod tell_file;
 #[cfg(test)]
 mod code_graph_tests;
 
+#[cfg(test)]
+mod front_end_dirs_tests {
+    use super::front_end_dirs;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_front_ends_in_this_checkout_are_the_corpus() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("app")).unwrap();
+        std::fs::create_dir(root.path().join("dojo")).unwrap();
+        assert_eq!(
+            front_end_dirs(None, root.path()).unwrap(),
+            vec![root.path().join("app"), root.path().join("dojo")]
+        );
+    }
+
+    #[test]
+    fn sensei_front_ends_names_them_when_they_live_elsewhere() {
+        let got = front_end_dirs(Some("/s/app:/d/dojo"), Path::new("/core")).unwrap();
+        assert_eq!(got, vec![PathBuf::from("/s/app"), PathBuf::from("/d/dojo")]);
+    }
+
+    #[test]
+    fn with_neither_the_corpus_is_an_error_naming_the_variable() {
+        let root = tempfile::tempdir().unwrap();
+        let err = front_end_dirs(None, root.path()).unwrap_err();
+        assert!(err.contains("SENSEI_FRONT_ENDS"), "{err}");
+    }
+}
+
 /// Every guarded source file, as `(path relative to its root, body)`.
 ///
 /// Several of this indexer's rules are properties of the CODE rather than of
