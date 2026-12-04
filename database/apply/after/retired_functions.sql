@@ -49,3 +49,8 @@ drop procedure if exists sensei.import_rule_pack_rules();
 -- had it — production among them, where the Supabase advisor lists it as a
 -- SECURITY DEFINER function signed-in people can call (2026-10-27).
 drop function if exists dojo.upsert_repository_metrics(jsonb);
+
+-- 2026-12-03 (relay leaves the shell): a run attaching to its workspace and the
+-- peer run-status read served the relay routes, which left with the add-on.
+drop function if exists dojo.attach_run_to_workspace(uuid, text, jsonb);
+drop function if exists dojo.peer_run_status(uuid);

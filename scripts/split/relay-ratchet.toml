@@ -6,7 +6,10 @@
 [ceiling]
 rust = 0
 ts = 6
-# +3 (2026-12-03): apply/after/dojo_toggle_module_split.sql names the module it retires
-# (relay-runs-autonomy) and the add-on's new one; a one-time migration. It leaves with
-# the other dōjō relay rows at S8.
-db = 47
+# db (2026-12-03, user ruling "keep them for now"): relay columns and enum values on
+# tables the host keeps (activity.runs, dojo.workspaces, task_execution_kind), the
+# billing seat count over dojo.relay_sessions, the dōjō-schema relay tables (a
+# managed schema: dropping them from the design fails `dbd diff --exit-code` on every
+# database that holds them, and the deploys never prune), and the one-time toggle
+# module split. They leave when relay's own dbd project adopts them.
+db = 27
