@@ -6,14 +6,14 @@
 
 use std::path::Path;
 
-/// The crates (bootstrap, senseid) inherit `dbd-core` from the root's
-/// `[workspace.dependencies]`, so the root manifest holds the one cargo pin.
-const PINNED_IN: [&str; 4] = [
-    "Cargo.toml",
-    ".github/workflows/rust.yml",
-    ".github/workflows/release.yml",
-    ".github/workflows/dojo-db.yml",
-];
+/// The core's own pins: the crates inherit `dbd-core` from the root's
+/// `[workspace.dependencies]`, and the dōjō schema's CI installs the CLI.
+const PINNED_IN: [&str; 2] = ["Cargo.toml", ".github/workflows/dojo-db.yml"];
+
+/// The shell's workflows (sensei's CI and release), read while they share this
+/// checkout. In the core alone they are another repository's, which checks its own
+/// pins against the core's.
+const SHELL_PINS: [&str; 2] = [".github/workflows/rust.yml", ".github/workflows/release.yml"];
 
 /// Every `tag` given for a `sensei-hq/dbd` git source in `text`.
 fn dbd_tags(text: &str) -> Vec<String> {
@@ -32,7 +32,8 @@ fn dbd_tags(text: &str) -> Vec<String> {
 fn every_dbd_pin_names_one_version() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut pins = Vec::new();
-    for file in PINNED_IN {
+    let shell = SHELL_PINS.into_iter().filter(|file| root.join(file).exists());
+    for file in PINNED_IN.into_iter().chain(shell) {
         let text =
             std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         let tags = dbd_tags(&text);
