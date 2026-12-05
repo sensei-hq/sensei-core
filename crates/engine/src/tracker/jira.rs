@@ -872,9 +872,7 @@ mod tests {
             assert_eq!(parse_board_url(raw), Ok((SITE.into(), id.into())), "{raw}");
         }
         assert_eq!(
-            parse_board_url(
-                "https://acme.jira.com/jira/software/c/projects/P057542601/boards/333"
-            ),
+            parse_board_url("https://acme.jira.com/jira/software/c/projects/P057542601/boards/333"),
             Ok(("https://acme.jira.com".into(), "333".into()))
         );
     }
