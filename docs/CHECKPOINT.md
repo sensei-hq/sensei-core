@@ -1,30 +1,30 @@
-# CHECKPOINT — 2026-12-04: S9 cut — verified end to end, awaiting GitHub approval
+# CHECKPOINT — 2026-12-07: dōjō sync drained the Supabase disk-IO budget — fixed
 
-**Goal (user):** working sensei-core, sensei and dōjō with relay gone; push; THEN relay
-separately. Relay folder (`~/Developer/sensei-hq/relay`) only HOLDS moved code; its `docs/`
-is the user's — untouched.
+**Slice:** Supabase `sensei-hq` was "running out of Disk IO Budget". Cause: the local
+daemon's `dojo_sync` ran every 60 s (a local `sensei.schedules` edit from 2026-08-28; the
+seed is 3600 and the `modified_at` guard kept the edit) and re-sent the graph tail
+(unplaced slice + manifest) every cycle. `dojo.file_graph_slices` replaces the unplaced
+nodes wholesale, so that was ~2,750 `graph_nodes` deletes + inserts a minute.
+Deployments were not the cause (all dbd statements together: ~3k blocks).
 
-**User rulings today:** core public, FSL-1.1-ALv2 (licensor "Sensei HQ"); keep history from
-the original start date, employer-domain emails removed; Pavan's commits → his GitHub
-noreply (id 204984704); private `sensei-hq/sensei-core` renamed to `sensei-monorepo` (the
-archive); `.env.dev` dropped (untracked); `feature/windows-distribution` merged (done,
-b17460d1c; Windows README section carried into the sensei template).
+**Done:**
+- Local `dojo_sync` interval set to 3600. Re-measured: zero cloud writes and zero
+  token refreshes after the change.
+- core `develop` (pushed, ff36411f): 79c83bc0 red tests → bedb7f17 skip the tail when
+  its digest (`sync_state.remote_version`) is unchanged and no file batch went;
+  graph-sync.md step 5 updated. ff36411f: `test-affected` no longer runs `senseid`.
 
-**Done (lane step8-indexer, committed, NOT pushed):** templates + workflows; Cargo.lock
-settled from monorepo pins; public core (https pin, no deploy key, Rust cache);
-`scripts/split/history.py` (ownership = export's `belongs()`, mailmap, redact file,
-private-names denylist outside digests); live leaks scrubbed (employer name ×4 files,
-Pavan's home path in the flake).
+**Remains (not started):**
+- Ship it: `make release-core v=…`, then move sensei's core pin and release. The
+  installed daemon has the 3600 interval but not the skip yet.
+- Token refresh on every use (`live_session`): one `auth.refresh_tokens` row per call.
+- No-op upserts: `file_repository_workspace` `do update` lacks an `is distinct from`
+  guard; `register_repository` is called for every repo on every cycle.
+- Decide whether a local schedule edit may override a shipped default forever.
 
-**Verified** (`scratchpad/verify-all.sh 10`): histories core 3,473 / sensei 4,226 / dōjō 765
-commits from 2026-03-06; cut tree == export byte for byte; hook audit clean ×3; history
-scan: no private names / foreign identities; gitleaks: fixtures only; tests core 4,537/0,
-sensei 985/0 (locked).
+**Next command:** `make release-core v=0.29.1` (when shipping).
 
-**Next (ASK first):** rename sensei-core → sensei-monorepo; `git remote set-url` the
-monorepo FIRST; create sensei-core (private), push hist + cut, tag core-v0.28.2; export
-sensei against the published tag, cut, force-push to sensei-hq/sensei, delete its stray
-branch; create private sensei-hq/dojo, push → user reviews → flip public (ASK) → CI.
+**Open:** the archive checkout `~/Developer/sensei-hq/sensei` had `core.bare=true` and a
+stale working tree (develop moved by another worktree). Fixed by hand; cause unknown.
 
-**Open:** core has no hosted workflow yet; tags not carried; Pavan should check the
-flake's dbd input (now github:sensei-hq/dbd).
+**Known broken:** none.
