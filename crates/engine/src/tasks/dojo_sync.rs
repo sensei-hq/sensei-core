@@ -4697,6 +4697,96 @@ mod tests {
             drop_checkout(&pg, c).await;
         }
 
+        /// The dōjō already holds every committed file at its hash.
+        fn remote_in_step(c: &Checkout) -> StubPlane {
+            let mut plane = StubPlane::default();
+            plane.graph_remote.insert(
+                (c.repo_key.clone(), "main".into()),
+                HashMap::from([
+                    ("src/a.ts".to_string(), "ha".to_string()),
+                    ("src/b.ts".to_string(), "hb-committed".to_string()),
+                ]),
+            );
+            plane
+        }
+
+        /// The last batch (unplaced slice + manifest) went on EVERY cycle, and the
+        /// dōjō replaces the unplaced nodes wholesale: 6,582 rows deleted and
+        /// re-inserted per minute on sensei-hq for months, with nothing changed —
+        /// the cloud project's disk-IO budget ran out on it.
+        #[tokio::test]
+        async fn a_checkout_with_nothing_new_sends_nothing_on_the_next_cycle() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+            assert_eq!(
+                plane.graph_pushes.lock().unwrap().len(),
+                1,
+                "the first cycle files the tail"
+            );
+
+            let batches = push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+            assert_eq!(batches, 0);
+            assert_eq!(
+                plane.graph_pushes.lock().unwrap().len(),
+                1,
+                "the second cycle has nothing the dōjō does not already hold"
+            );
+            assert_eq!(
+                state(&pg, &format!("{}@main", c.repo_key)).await.map(|s| s.0),
+                Some("synced".into()),
+                "skipping an unchanged tail is still in sync"
+            );
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn a_changed_unplaced_slice_is_sent_on_the_next_cycle() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            sqlx_core::query::query(
+                "insert into sensei.nodes(folder_id, file_id, kind, name, fqn) values($1, null, 'function', 'u.z', 'u.z')",
+            )
+            .bind(c.folder)
+            .execute(pg.pool())
+            .await
+            .unwrap();
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            let seen = plane.graph_pushes.lock().unwrap().clone();
+            assert_eq!(seen.len(), 2, "the new unplaced node goes: {seen:?}");
+            assert!(seen[1].paths.contains(&None) && seen[1].manifest.is_some());
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn a_new_commit_sends_the_tail_at_the_new_head() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            // A commit that touches no indexed file still moves the branch head.
+            std::fs::write(c.dir.path().join("README.md"), "x").unwrap();
+            git(c.dir.path(), &["add", "README.md"]);
+            git(c.dir.path(), &["commit", "-q", "-m", "c2"]);
+            let head = git(c.dir.path(), &["rev-parse", "HEAD"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            let seen = plane.graph_pushes.lock().unwrap().clone();
+            assert_eq!(seen.len(), 2, "the head moved, so the dōjō hears of it: {seen:?}");
+            assert_eq!(seen[1].sha, head);
+            drop_checkout(&pg, c).await;
+        }
+
         #[tokio::test]
         async fn a_checkout_on_a_branch_the_dojo_does_not_track_pushes_nothing_and_says_why() {
             let pg = PgStore::connect_test().await.unwrap();
