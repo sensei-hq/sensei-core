@@ -140,7 +140,15 @@ branches, each local checkout (a `git` folder) on one of them — one per branch
 4. Read their slices (§2) 200 files at a time, batch whole slices under 3 MB
    (the route caps at 4 MB), `POST /v1/you/graph` per batch.
 5. Last request: the unplaced slice and the manifest, so the dōjō prunes.
-6. Record `sync_state(repository_graph, <repo_key>@<branch>)`: `synced`, the
+   The dōjō replaces the unplaced nodes whole on every such request, so it is
+   **skipped** when step 4 sent nothing and its digest (commit + unplaced slice +
+   manifest, SHA-256) equals the one the last `synced` cycle recorded in
+   `sync_state.remote_version`. Sending it every cycle cost sensei-hq ~4M row
+   rewrites a day for an unchanged graph and drained its disk-IO budget. A dōjō
+   that lost its graph reads every file as changed, so step 4 sends and the
+   tail follows.
+6. Record `sync_state(repository_graph, <repo_key>@<branch>)`: `synced` (with the
+   tail digest as `remote_version`), the
    `skipped` reason, or `error` — including a file whose single slice is over the
    cap, which is named rather than split.
 

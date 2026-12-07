@@ -874,12 +874,34 @@ const GRAPH_SLICE_CHUNK: usize = 200;
 
 /// What became of one checkout.
 enum CheckoutPush {
-    /// Batches sent; files whose single slice was over the cap, if any.
+    /// Batches sent (0 when the dōjō already held all of it); files whose single
+    /// slice was over the cap, if any; the digest of the tail it now holds.
     Sent {
         batches: usize,
         oversize: Vec<String>,
+        tail: i64,
     },
     Skipped(&'static str),
+}
+
+/// A stable digest of a checkout's last batch — the commit, the unplaced slice
+/// and the manifest — recorded as the mark's `remote_version` once it lands.
+///
+/// The dōjō REPLACES the unplaced nodes on every such batch, so resending an
+/// unchanged one is pure write load (graph-sync.md §5). SHA-256 rather than
+/// `std::hash`, whose output is not promised to survive a toolchain upgrade.
+fn tail_digest(
+    commit: &user_plane::GraphCommit,
+    slices: &[serde_json::Value],
+    manifest: &std::collections::BTreeMap<String, String>,
+) -> Result<i64, String> {
+    use sha2::{Digest, Sha256};
+    let bytes = serde_json::to_vec(&(commit, slices, manifest))
+        .map_err(|e| format!("graph tail digest: {e}"))?;
+    let sum = Sha256::digest(&bytes);
+    let mut head = [0u8; 8];
+    head.copy_from_slice(&sum[..8]);
+    Ok(i64::from_be_bytes(head))
 }
 
 /// Push the code graph of every tracked branch this persona has a checkout of
@@ -914,12 +936,13 @@ async fn push_graphs(
             if pushed_branches.contains(&branch) {
                 continue;
             }
-            match push_checkout(pg, token, plane, &repo.repo_key, &branch, &checkout).await {
-                Ok(CheckoutPush::Sent { batches, oversize }) => {
+            let filed = pg.sync_remote_version(&mark).await?;
+            match push_checkout(pg, token, plane, &repo.repo_key, &branch, &checkout, filed).await {
+                Ok(CheckoutPush::Sent { batches, oversize, tail }) => {
                     sent += batches;
                     pushed_branches.insert(branch.clone());
                     match graph_outcome(&oversize) {
-                        GraphOutcome::Synced => pg.mark_synced(&mark, None).await?,
+                        GraphOutcome::Synced => pg.mark_synced(&mark, Some(tail)).await?,
                         GraphOutcome::Partial(missing) => {
                             tracing::warn!(persona, repo = %repo.repo_key, branch, %missing, "dojo_sync: graph incomplete");
                             pg.mark_sync_partial(&mark, &missing).await?;
@@ -939,6 +962,10 @@ async fn push_graphs(
 
 /// One checkout's push: committed changes in batches, then the unplaced slice
 /// and the manifest. See `graph_push` for what is held back and why.
+///
+/// `filed` is the tail digest the dōjō last accepted for this branch. The tail
+/// is skipped only when no file batch went this cycle AND it is unchanged: a
+/// dōjō that lost its graph reads every file as changed, so it is refilled.
 async fn push_checkout(
     pg: &PgStore,
     token: &str,
@@ -946,6 +973,7 @@ async fn push_checkout(
     repo_key: &str,
     branch: &str,
     checkout: &sensei_store::pg_store::GraphCheckout,
+    filed: Option<i64>,
 ) -> Result<CheckoutPush, String> {
     use crate::tasks::graph_push::{HEAD_FORMAT, batch, parse_head, parse_porcelain_z, plan_push};
     let dir = std::path::Path::new(&checkout.abs_path);
@@ -995,6 +1023,10 @@ async fn push_checkout(
     let mut last = batch(vec![("(unplaced)".to_string(), unplaced)], GRAPH_BATCH_BYTES);
     oversize.append(&mut last.oversize);
     let slices = last.batches.pop().unwrap_or_default();
+    let tail = tail_digest(&commit, &slices, &plan.manifest)?;
+    if batches == 0 && filed == Some(tail) {
+        return Ok(CheckoutPush::Sent { batches: 0, oversize, tail });
+    }
     let push = user_plane::GraphPush {
         repo_key,
         commit: &commit,
@@ -1002,7 +1034,7 @@ async fn push_checkout(
         manifest: Some(&plan.manifest),
     };
     plane.push_graph(token, &push).await?;
-    Ok(CheckoutPush::Sent { batches: batches + 1, oversize })
+    Ok(CheckoutPush::Sent { batches: batches + 1, oversize, tail })
 }
 
 /// One persona's whole pass on its own — every repository it may sync is its

@@ -289,6 +289,24 @@ impl PgStore {
         Ok(row.and_then(|(t,)| t))
     }
 
+    /// The `remote_version` the last successful sync recorded for this mark —
+    /// `None` if it never synced or recorded none. Failures, partials and skips
+    /// leave it as it was, so it names what the remote last accepted.
+    pub async fn sync_remote_version(&self, m: &SyncMark<'_>) -> Result<Option<i64>, String> {
+        let row: Option<(Option<i64>,)> = sqlx_core::query_as::query_as(
+            "SELECT remote_version FROM sensei.sync_state \
+              WHERE entity = $1::sensei.sync_entity AND entity_key = $2 \
+                AND direction = $3::sensei.sync_direction",
+        )
+        .bind(m.entity)
+        .bind(m.key)
+        .bind(m.direction)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| format!("sync_remote_version: {e}"))?;
+        Ok(row.and_then(|(v,)| v))
+    }
+
     /// Record that a sync attempt failed.
     ///
     /// `synced_at` is deliberately NOT cleared: it still says when the two sides
