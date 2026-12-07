@@ -25,7 +25,6 @@ paths = [
   "scripts/jira-create-sensei-fields.py", "scripts/lane-db-url.sh", "scripts/record-github-fixtures.py",
   "scripts/record-gitlab-fixtures.py", "scripts/relocate-ddl-comments.py",
   "scripts/self-test-lane-db-url.sh", "scripts/split", "scripts/test-affected.py", "scripts/test-template-fingerprint.sh",
-  "flake.nix", "flake.lock", "Taskfile.yaml", "process-compose.yaml", ".envrc",
   ".github/workflows/placement-floor.yml",
   # The dōjō's schema is the core's (database/), so its deploy is too; the dōjō's CI
   # runs it from its .core/ checkout.
@@ -44,6 +43,7 @@ paths = [
   "scripts/codesign-local.sh", "scripts/create-dev-signing-cert.sh", "scripts/fetch-core.sh",
   "scripts/llama-cmake-prelude.cmake", "scripts/release-guard.sh", "scripts/render-homebrew-tap.py",
   "scripts/senseid-pure-coverage.sh",
+  "process-compose.yaml",
   "CHANGELOG.md", "LICENSE", "VERSION", "sensei.svg", ".deepsource.toml",
   ".github/ISSUE_TEMPLATE", ".github/actions", ".github/workflows/cleanup-workflow-runs.yml",
   ".github/workflows/coverage.yml", ".github/workflows/qlty-plugin-bump.yml",
@@ -99,6 +99,12 @@ paths = [
 "scripts/fixtures/no-fabrication" = ["core", "sensei", "dojo", "relay"]
 "scripts/check-doc-links.py" = ["core", "sensei", "dojo", "relay"]
 "scripts/doc-links-allow.tsv" = ["core", "sensei", "dojo", "relay"]
+# The dev shell and tasks: each repository's own tools (the core's crates and schema,
+# the shell's daemon and desktop app).
+"flake.nix" = ["core", "sensei"]
+"flake.lock" = ["core", "sensei"]
+".envrc" = ["core", "sensei"]
+"Taskfile.yaml" = ["core", "sensei"]
 
 # Literal edits the export makes in a repository's copy: what changes because the
 # other repositories' files are no longer beside it. Each `from` must appear exactly

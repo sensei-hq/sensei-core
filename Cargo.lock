@@ -7047,35 +7047,3 @@ dependencies = [
  "syn 2.0.117",
  "winnow 1.0.3",
 ]
-
-[[patch.unused]]
-name = "dojo-protocol"
-version = "0.2.29"
-
-[[patch.unused]]
-name = "sensei-engine"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-foundation"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-indexer"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-logger"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-model"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-store"
-version = "0.28.2"
-
-[[patch.unused]]
-name = "sensei-transcript"
-version = "0.28.2"

@@ -57,7 +57,6 @@ make test-template       # the lane's test database
 make test                # everything
 make test-affected       # what a branch can break (before a push)
 make ci                  # fmt, clippy, make test, the SQL plan check (the core's CI; no hosted CI)
-make ci-dojo-db          # the dōjō schema on local Supabase + its SQL tests
 make release-core v=X.Y.Z  # stamp, commit, tag core-vX.Y.Z, push
 ```
 
