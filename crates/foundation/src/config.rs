@@ -87,6 +87,31 @@ pub const OLLAMA_PORT: u16 = 11434;
 
 /// Default PostgreSQL port.
 pub const POSTGRES_PORT: u16 = 5432;
+
+/// sensei's Postgres port when `PGPORT` does not say otherwise (#2).
+#[cfg(windows)]
+pub const DEFAULT_POSTGRES_PORT: u16 = 55432;
+#[cfg(not(windows))]
+pub const DEFAULT_POSTGRES_PORT: u16 = 5432;
+
+/// The port sensei's Postgres listens on: `PGPORT` from the environment or
+/// `~/.sensei/.env`, else [`DEFAULT_POSTGRES_PORT`].
+pub fn postgres_port() -> Result<u16, String> {
+    todo!("#2")
+}
+
+fn port_from(_value: Option<String>) -> Result<u16, String> {
+    todo!("#2")
+}
+
+/// The URL of database `db_name` on sensei's Postgres, as the host reaches it.
+pub fn database_url(_db_name: &str) -> Result<String, String> {
+    todo!("#2")
+}
+
+fn database_url_on(_port: u16, _db_name: &str) -> String {
+    todo!("#2")
+}
 /// The host every sensei database URL names. On Windows, `127.0.0.1`:
 /// `localhost` resolves to `::1` first, and a container engine's port forward
 /// listens on IPv4 only, so each new connection waited ~2s for Windows to give
@@ -646,6 +671,31 @@ mod tests {
     fn home_dir_is_not_empty() {
         let h = home_dir();
         assert!(!h.as_os_str().is_empty());
+    }
+
+    #[test]
+    fn windows_defaults_to_a_port_clear_of_a_native_postgres() {
+        let expected = if cfg!(windows) { 55432 } else { 5432 };
+        assert_eq!(DEFAULT_POSTGRES_PORT, expected);
+    }
+
+    #[test]
+    fn pgport_overrides_the_default_and_a_bad_one_is_an_error_naming_it() {
+        assert_eq!(port_from(None), Ok(DEFAULT_POSTGRES_PORT));
+        assert_eq!(port_from(Some("6543".into())), Ok(6543));
+        assert_eq!(port_from(Some(" 6543 ".into())), Ok(6543));
+        for bad in ["abc", "0", "70000", ""] {
+            let err = port_from(Some(bad.into())).unwrap_err();
+            assert!(err.contains(&format!("PGPORT={bad}")), "{err}");
+        }
+    }
+
+    #[test]
+    fn the_database_url_names_the_port() {
+        assert_eq!(
+            database_url_on(55432, "sensei"),
+            format!("postgresql://{POSTGRES_HOST}:55432/sensei")
+        );
     }
 
     #[test]

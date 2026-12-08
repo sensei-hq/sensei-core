@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 
 pub const PGUSER: &str = "PGUSER";
 pub const PGPASSWORD: &str = "PGPASSWORD";
+/// The port sensei's Postgres listens on, when it is not the platform's
+/// default ([`crate::config::DEFAULT_POSTGRES_PORT`]). Optional.
+pub const PGPORT: &str = "PGPORT";
 
 /// The keys read from the file; any other line is ignored.
 pub const KEYS: [&str; 2] = [PGUSER, PGPASSWORD];
@@ -164,6 +167,17 @@ mod tests {
             parse(text).unwrap(),
             pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p@ss word")])
         );
+    }
+
+    #[test]
+    fn the_file_may_set_the_port_and_it_is_not_required() {
+        let text = "PGUSER=sensei\nPGPASSWORD=p\nPGPORT=55432\n";
+        assert_eq!(
+            parse(text).unwrap(),
+            pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p"), ("PGPORT", "55432")])
+        );
+        let file = Ok(Some(pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p")])));
+        assert_eq!(problem(Path::new("/h/.env"), file, |_| false), None, "no PGPORT is fine");
     }
 
     #[test]
