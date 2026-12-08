@@ -210,7 +210,10 @@ fn default_base() -> String {
             let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../scripts/lane-db-url.sh");
             lane_template_url(&script).unwrap_or_else(|| {
-                format!("postgresql://localhost:{}/sensei_test", sensei_foundation::POSTGRES_PORT)
+                format!(
+                    "postgresql://localhost:{}/sensei_test",
+                    sensei_foundation::DEFAULT_POSTGRES_PORT
+                )
             })
         })
         .clone()

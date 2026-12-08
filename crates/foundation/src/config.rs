@@ -85,10 +85,10 @@ pub const DAEMON_PORT: u16 = 7744;
 /// Default Ollama port.
 pub const OLLAMA_PORT: u16 = 11434;
 
-/// Default PostgreSQL port.
-pub const POSTGRES_PORT: u16 = 5432;
-
-/// sensei's Postgres port when `PGPORT` does not say otherwise (#2).
+/// sensei's Postgres port when `PGPORT` does not say otherwise
+/// (sensei-hq/sensei#2). On Windows it is the `sensei-pg` container's host
+/// port, clear of the 5432 a native Postgres install takes; elsewhere it is the
+/// local server's own.
 #[cfg(windows)]
 pub const DEFAULT_POSTGRES_PORT: u16 = 55432;
 #[cfg(not(windows))]
@@ -97,20 +97,26 @@ pub const DEFAULT_POSTGRES_PORT: u16 = 5432;
 /// The port sensei's Postgres listens on: `PGPORT` from the environment or
 /// `~/.sensei/.env`, else [`DEFAULT_POSTGRES_PORT`].
 pub fn postgres_port() -> Result<u16, String> {
-    todo!("#2")
+    port_from(crate::credentials::current(crate::credentials::PGPORT)?)
 }
 
-fn port_from(_value: Option<String>) -> Result<u16, String> {
-    todo!("#2")
+fn port_from(value: Option<String>) -> Result<u16, String> {
+    let Some(v) = value else { return Ok(DEFAULT_POSTGRES_PORT) };
+    match v.trim().parse::<u16>() {
+        Ok(port) if port != 0 => Ok(port),
+        _ => Err(format!("PGPORT={v} is not a port number (1-65535)")),
+    }
 }
 
 /// The URL of database `db_name` on sensei's Postgres, as the host reaches it.
-pub fn database_url(_db_name: &str) -> Result<String, String> {
-    todo!("#2")
+/// It carries no credentials: clients read `PGUSER`/`PGPASSWORD` from the
+/// environment ([`crate::credentials`]).
+pub fn database_url(db_name: &str) -> Result<String, String> {
+    Ok(database_url_on(postgres_port()?, db_name))
 }
 
-fn database_url_on(_port: u16, _db_name: &str) -> String {
-    todo!("#2")
+fn database_url_on(port: u16, db_name: &str) -> String {
+    format!("postgresql://{POSTGRES_HOST}:{port}/{db_name}")
 }
 /// The host every sensei database URL names. On Windows, `127.0.0.1`:
 /// `localhost` resolves to `::1` first, and a container engine's port forward
@@ -198,7 +204,6 @@ const DEFAULT_DIR_SUFFIX: &str = ".sensei";
 pub struct SenseiConfig {
     pub daemon_port: u16,
     pub db_name: String,
-    pub db_url: String,
     pub dir_suffix: String,
 }
 
@@ -209,8 +214,13 @@ impl SenseiConfig {
             Some(name) => (format!("sensei_{name}"), format!(".sensei-{name}")),
             None => ("sensei".to_string(), DEFAULT_DIR_SUFFIX.to_string()),
         };
-        let db_url = format!("postgresql://{POSTGRES_HOST}:{POSTGRES_PORT}/{db_name}");
-        Self { daemon_port: DAEMON_PORT, db_name, db_url, dir_suffix }
+        Self { daemon_port: DAEMON_PORT, db_name, dir_suffix }
+    }
+
+    /// This install's database URL ([`database_url`]). An error when `PGPORT`
+    /// is not a port or `~/.sensei/.env` cannot be read.
+    pub fn db_url(&self) -> Result<String, String> {
+        database_url(&self.db_name)
     }
 
     /// True when this daemon runs against a THROWAWAY database and data dir
@@ -610,11 +620,7 @@ mod tests {
              reaches outside them (reading the developer's real transcripts) \
              must be able to ask"
         );
-        assert!(
-            cfg.db_url.ends_with("/sensei_e2e"),
-            "db_url embeds the derived db_name: {}",
-            cfg.db_url,
-        );
+        assert_eq!(cfg.db_name, "sensei_e2e", "db_url() names db_name");
         // Port is NOT instance-scoped — only one instance runs at a time.
         assert_eq!(cfg.daemon_port, 7744);
         // Nor are the engines: like rustup's components they belong to the
@@ -632,18 +638,6 @@ mod tests {
         unsafe {
             std::env::remove_var("SENSEI_INSTANCE");
         }
-    }
-
-    #[test]
-    fn db_url_contains_db_name() {
-        let cfg = SenseiConfig::from_env();
-        assert!(cfg.db_url.contains(&cfg.db_name));
-    }
-
-    #[test]
-    fn db_url_is_well_formed() {
-        let cfg = SenseiConfig::from_env();
-        assert!(cfg.db_url.starts_with("postgresql://"));
     }
 
     #[test]
@@ -702,14 +696,13 @@ mod tests {
     fn port_constants() {
         assert_eq!(DAEMON_PORT, 7744);
         assert_eq!(OLLAMA_PORT, 11434);
-        assert_eq!(POSTGRES_PORT, 5432);
     }
 
     #[test]
     fn windows_names_ipv4_loopback_so_no_connection_waits_on_ipv6() {
         let expected = if cfg!(windows) { "127.0.0.1" } else { "localhost" };
         assert_eq!(POSTGRES_HOST, expected);
-        let url = SenseiConfig::from_env().db_url;
+        let url = database_url_on(5432, "sensei");
         assert!(url.starts_with(&format!("postgresql://{expected}:5432/")), "{url}");
     }
 
