@@ -129,8 +129,10 @@ pub fn deploy_with_source(
     source: &str,
     backup_dir: &Path,
 ) -> Result<(), String> {
-    // postgres:// with no user — psql / dbd use the OS user by default.
-    let db_url = format!("postgres://{}/{db_name}", crate::config::POSTGRES_HOST);
+    // No credentials in the URL: psql and dbd read PGUSER/PGPASSWORD (the OS
+    // user where those are unset). The port is sensei's (#2), as the host
+    // reaches it; a tool in the container reaches it through `tool_url`.
+    let db_url = crate::config::database_url(db_name)?;
 
     if let Some(recorded) = read_deployed_version(&db_url)? {
         match compare_versions(&recorded, app_version) {
@@ -735,7 +737,8 @@ fn drop_views_reading(db_url: &str, tables: &[&str]) -> Result<(), String> {
 /// psql's own message.
 fn run_psql(db_url: &str, command: &str) -> Result<(), String> {
     let out = crate::pg_container::pg_tool("psql")?
-        .args([db_url, "-v", "ON_ERROR_STOP=1", "-c", command])
+        .arg(crate::pg_container::tool_url(db_url))
+        .args(["-v", "ON_ERROR_STOP=1", "-c", command])
         .output()
         .map_err(|e| format!("could not run psql: {e}"))?;
     if out.status.success() {
@@ -768,7 +771,7 @@ fn query_psql(db_url: &str, command: &str) -> Result<String, String> {
 /// Err is psql's own message.
 fn psql_stdout(db_url: &str, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = crate::pg_container::pg_tool("psql")?
-        .arg(db_url)
+        .arg(crate::pg_container::tool_url(db_url))
         .args(args)
         .output()
         .map_err(|e| format!("could not run psql: {e}"))?;

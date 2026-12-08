@@ -151,7 +151,10 @@ mod tests {
         use std::process::Command;
 
         let base = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
-            format!("postgresql://localhost:{}/sensei_test", sensei_foundation::POSTGRES_PORT)
+            format!(
+                "postgresql://localhost:{}/sensei_test",
+                sensei_foundation::DEFAULT_POSTGRES_PORT
+            )
         });
         let host = base.rsplit_once('/').map(|(h, _)| h).unwrap_or(base.as_str());
         let admin_url = format!("{host}/postgres");

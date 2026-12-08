@@ -1,6 +1,7 @@
 //! Database credentials from `~/.sensei/.env` (#505, design D3).
 //!
-//! The file holds the standard libpq names `PGUSER` and `PGPASSWORD`. They are
+//! The file holds the standard libpq names `PGUSER` and `PGPASSWORD`, and
+//! optionally `PGPORT` (sensei-hq/sensei#2). They are
 //! put into the process environment at startup — never into a connection URL —
 //! because every client sensei uses reads them from there: `psql`, `createdb`
 //! and `pg_isready` (libpq), and sqlx (the daemon's pool and dbd-core's
@@ -17,9 +18,15 @@ use std::path::{Path, PathBuf};
 
 pub const PGUSER: &str = "PGUSER";
 pub const PGPASSWORD: &str = "PGPASSWORD";
+/// The port sensei's Postgres listens on, when it is not the platform's
+/// default ([`crate::config::DEFAULT_POSTGRES_PORT`]). Optional.
+pub const PGPORT: &str = "PGPORT";
+
+/// The credentials a Windows install requires.
+pub const KEYS: [&str; 2] = [PGUSER, PGPASSWORD];
 
 /// The keys read from the file; any other line is ignored.
-pub const KEYS: [&str; 2] = [PGUSER, PGPASSWORD];
+const FILE_KEYS: [&str; 3] = [PGUSER, PGPASSWORD, PGPORT];
 
 /// `~/.sensei/.env` — the real install's, whatever `SENSEI_INSTANCE` says:
 /// instances share one Postgres server, so they share its credentials.
@@ -52,7 +59,7 @@ fn parse(text: &str) -> Result<Vec<(String, String)>, String> {
             return Err(format!("line {} is not KEY=VALUE", i + 1));
         };
         let key = key.trim();
-        if !KEYS.contains(&key) {
+        if !FILE_KEYS.contains(&key) {
             continue;
         }
         pairs.push((key.to_string(), unquote(value.trim()).to_string()));
@@ -164,6 +171,17 @@ mod tests {
             parse(text).unwrap(),
             pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p@ss word")])
         );
+    }
+
+    #[test]
+    fn the_file_may_set_the_port_and_it_is_not_required() {
+        let text = "PGUSER=sensei\nPGPASSWORD=p\nPGPORT=55432\n";
+        assert_eq!(
+            parse(text).unwrap(),
+            pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p"), ("PGPORT", "55432")])
+        );
+        let file = Ok(Some(pairs(&[("PGUSER", "sensei"), ("PGPASSWORD", "p")])));
+        assert_eq!(problem(Path::new("/h/.env"), file, |_| false), None, "no PGPORT is fine");
     }
 
     #[test]
