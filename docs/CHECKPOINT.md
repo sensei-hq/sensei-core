@@ -1,30 +1,18 @@
-# CHECKPOINT — 2026-12-07: dōjō sync drained the Supabase disk-IO budget — fixed
+# Checkpoint (current)
 
-**Slice:** Supabase `sensei-hq` was "running out of Disk IO Budget". Cause: the local
-daemon's `dojo_sync` ran every 60 s (a local `sensei.schedules` edit from 2026-08-28; the
-seed is 3600 and the `modified_at` guard kept the edit) and re-sent the graph tail
-(unplaced slice + manifest) every cycle. `dojo.file_graph_slices` replaces the unplaced
-nodes wholesale, so that was ~2,750 `graph_nodes` deletes + inserts a minute.
-Deployments were not the cause (all dbd statements together: ~3k blocks).
+**Slice:** Batch 1 — stabilize + core-detection fix + hosted CI.
 
-**Done:**
-- Local `dojo_sync` interval set to 3600. Re-measured: zero cloud writes and zero
-  token refreshes after the change.
-- core `develop` (pushed, ff36411f): 79c83bc0 red tests → bedb7f17 skip the tail when
-  its digest (`sync_state.remote_version`) is unchanged and no file batch went;
-  graph-sync.md step 5 updated. ff36411f: `test-affected` no longer runs `senseid`.
+**Done (pushed, PRs open):**
+- sensei `fix/phase0-stabilize` → PR #27: OpenSpec root init + `fix-core-dir-detection` (proposal/spec/design/tasks, depth-reviewed); red → green: `coreDirFor`/`schemaDirFor`/`core.ts`/`fetch-core.sh` key on `database/design.yaml`; `make test-fast`, `cargo fmt`, `cargo clippy -D warnings`, `bun run check` green.
+- core `ci/add-hosted-ci` → PR #6: OpenSpec `add-hosted-ci`; new `rust.yml` (lint + `test-fast`, first hosted Rust CI); `dbd_pins` inventory fix; `serde_json 1.0.157`; `rg` install; lane self-test detached-aware. `make test-fast`, 9 `check-*` gates, `cargo audit` green on GitHub.
+- Core checkout fast-forwarded to `510799be` (`core-v0.29.1`); sensei repointed to `sensei-hq/sensei.git`, branch off `64c9257a`.
 
-**Remains (not started):**
-- Ship it: `make release-core v=…`, then move sensei's core pin and release. The
-  installed daemon has the 3600 interval but not the skip yet.
-- Token refresh on every use (`live_session`): one `auth.refresh_tokens` row per call.
-- No-op upserts: `file_repository_workspace` `do update` lacks an `is distinct from`
-  guard; `register_repository` is called for every repo on every cycle.
-- Decide whether a local schedule edit may override a shipped default forever.
+**Remaining (Batch 1):**
+1. Merge core #6, then sensei #27 (waiting: sensei `windows` job).
+2. Release sensei patch: `make bump v=patch` → PR develop→main → `make release` (checklist: CI green, CHANGELOG, docs/website sync, shipped-artifact verify).
 
-**Next command:** `make release-core v=0.29.1` (when shipping).
+**Next command:** `gh pr checks 27 && gh pr merge 27` (and core #6), then `make bump v=patch`.
 
-**Open:** the archive checkout `~/Developer/sensei-hq/sensei` had `core.bare=true` and a
-stale working tree (develop moved by another worktree). Fixed by hand; cause unknown.
+**Open:** website PR #42; Batch 2 = install blockers (#2/#4/#6/#7/#8/#9/#11) each with own OpenSpec + depth review.
 
-**Known broken:** none.
+**Known broken:** nothing; unstaged leftovers `database/ dojo/ supabase/` in sensei worktree are untracked monorepo remnants (harmless post-fix; do not commit).
