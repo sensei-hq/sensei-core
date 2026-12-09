@@ -904,6 +904,16 @@ fn tail_digest(
     Ok(i64::from_be_bytes(head))
 }
 
+/// A fingerprint of what registration would send — the offer, the persona's
+/// memberships, and the day. Stub: one value for everything.
+fn offer_digest(
+    _offer: &[RepoInput<'_>],
+    _memberships: &[String],
+    _day: chrono::NaiveDate,
+) -> Result<i64, String> {
+    Ok(0)
+}
+
 /// Push the code graph of every tracked branch this persona has a checkout of
 /// (#225; graph-sync.md §5, §9). Returns the number of batches sent.
 ///
@@ -3436,6 +3446,123 @@ mod tests {
             offered.len()
         );
         assert_eq!(plans, 1, "and the plan must be fetched, not short-circuited past");
+    }
+
+    /// The registration row these tests leave behind for the shared test persona.
+    async fn forget_registration(pg: &PgStore) {
+        sqlx_core::query::query(
+            "DELETE FROM sensei.sync_state \
+              WHERE entity = 'dojo_sync_plan' AND direction = 'push' AND entity_key = 'ztest-slot'",
+        )
+        .execute(pg.pool())
+        .await
+        .unwrap();
+    }
+
+    fn times_offered(plane: &StubPlane, key: &str) -> usize {
+        plane.offered.lock().unwrap().iter().filter(|k| *k == key).count()
+    }
+
+    /// 2026-12-09: every cycle re-registered every cloned repository — ~160
+    /// `register_repository` calls an hour against a dōjō that already had them
+    /// all, each a Supabase log line. An offer the dōjō accepted today is not sent again.
+    #[tokio::test]
+    async fn an_offer_the_dojo_accepted_today_is_not_registered_again() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let plane = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let offered = times_offered(&plane, &key);
+        let plans = *plane.plan_calls.lock().unwrap();
+        forget_registration(&pg).await;
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_ok() && second.is_ok(), "{first:?} / {second:?}");
+        assert_eq!(offered, 1, "the unchanged offer is registered once, not every cycle");
+        assert_eq!(plans, 2, "the plan is still read every cycle — only registration is skipped");
+    }
+
+    #[tokio::test]
+    async fn a_newly_cloned_repository_is_registered_on_the_next_cycle() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let plane = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let uniq = uuid::Uuid::new_v4();
+        sensei_store::pg_store::test_support::seed_bare_repository(&pg, &pid, &uniq).await;
+        let new_key = format!("test/bare-{uniq}");
+        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let (old, new) = (times_offered(&plane, &key), times_offered(&plane, &new_key));
+        forget_registration(&pg).await;
+        sqlx_core::query::query("DELETE FROM sensei.repositories WHERE repo_key = $1")
+            .bind(&new_key)
+            .execute(pg.pool())
+            .await
+            .ok();
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_ok() && second.is_ok(), "{first:?} / {second:?}");
+        assert_eq!(new, 1, "the new clone must reach the dōjō");
+        assert_eq!(old, 2, "registration sends the whole offer, as it always has");
+    }
+
+    #[tokio::test]
+    async fn a_failed_registration_is_sent_again_on_the_next_cycle() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let failing =
+            StubPlane { register_err: Some("dōjō returned 502".into()), ..Default::default() };
+        let healthy = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &failing, &toggles(), &test_key()).await;
+        let second =
+            sync_persona(&pg, "ztest-slot", "tok", &healthy, &toggles(), &test_key()).await;
+        let retried = times_offered(&healthy, &key);
+        forget_registration(&pg).await;
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_err(), "the failure is reported");
+        assert!(second.is_ok(), "{second:?}");
+        assert_eq!(retried, 1, "a registration that failed is not remembered as sent");
+    }
+
+    /// The dōjō cannot say it lost a registration, so the offer is sent again
+    /// once a day however little changed; a membership joined since is sent at once.
+    #[test]
+    fn the_offer_fingerprint_moves_with_the_day_the_offer_and_the_memberships() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let offer = [RepoInput {
+            repo_key: "github.com/a/b",
+            remote_url: None,
+            name: "b",
+            workspace: None,
+        }];
+        let more = [
+            RepoInput { repo_key: "github.com/a/b", remote_url: None, name: "b", workspace: None },
+            RepoInput { repo_key: "github.com/a/c", remote_url: None, name: "c", workspace: None },
+        ];
+        let joined = ["m1:github.com/acme".to_string()];
+        let base = offer_digest(&offer, &[], day).unwrap();
+
+        assert_eq!(base, offer_digest(&offer, &[], day).unwrap(), "stable for the same inputs");
+        assert_ne!(base, offer_digest(&offer, &[], day.succ_opt().unwrap()).unwrap(), "the day");
+        assert_ne!(base, offer_digest(&more, &[], day).unwrap(), "the offer");
+        assert_ne!(base, offer_digest(&offer, &joined, day).unwrap(), "the memberships");
     }
 
     #[tokio::test]

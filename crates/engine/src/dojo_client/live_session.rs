@@ -87,9 +87,30 @@ fn refresh_failure(e: &str) -> AuthError {
 }
 
 /// A persona's session, refreshed and re-stored.
+#[derive(Debug, Clone)]
 pub struct LiveSession {
     pub tokens: session::TokenResponse,
     pub session: session::Session,
+}
+
+/// The last session a persona refreshed to, held in memory between calls.
+#[derive(Debug, Clone)]
+struct Held {
+    /// The refresh token that refresh rotated to — the one now in the Keychain.
+    refresh: String,
+    /// The dōjō that issued it.
+    registry: String,
+    live: LiveSession,
+}
+
+/// The held session, when it can stand in for a refresh. Stub: always refresh.
+fn reusable(
+    _held: Option<&Held>,
+    _stored_refresh: &str,
+    _registry: &str,
+    _now: i64,
+) -> Option<LiveSession> {
+    None
 }
 
 /// The stored credential, or why there is none. Only a miss is `SignedOut`:
@@ -306,6 +327,60 @@ mod tests {
                 "{transient} must LEAVE the session alone"
             );
         }
+    }
+
+    fn held(refresh: &str, registry: &str, expires_at: i64) -> Held {
+        let tokens = session::TokenResponse {
+            access_token: format!("at-{refresh}"),
+            refresh_token: refresh.to_string(),
+            expires_in: 3600,
+            provider_token: None,
+            user: None,
+        };
+        Held {
+            refresh: refresh.to_string(),
+            registry: registry.to_string(),
+            live: LiveSession { tokens, session: session::Session { expires_at } },
+        }
+    }
+
+    /// 2026-12-09: every dōjō call refreshed the session first — ~49 refreshes an
+    /// hour, five Supabase log lines and one dead `auth.refresh_tokens` row each.
+    /// An access token is good for an hour; a held one is used until near expiry.
+    #[test]
+    fn a_held_session_is_reused_while_its_token_is_the_stored_one_and_fresh() {
+        let h = held("rt-2", "https://dojo.example", 10_000);
+        let got = reusable(Some(&h), "rt-2", "https://dojo.example", 5_000);
+        assert_eq!(got.map(|s| s.tokens.access_token).as_deref(), Some("at-rt-2"));
+    }
+
+    #[test]
+    fn nothing_held_means_a_refresh() {
+        assert!(reusable(None, "rt-2", "https://dojo.example", 5_000).is_none());
+    }
+
+    /// Sign-out empties the Keychain and a new sign-in stores a different token:
+    /// either way the held session is no longer the stored one and must not be used.
+    #[test]
+    fn a_held_session_is_dropped_once_the_stored_refresh_token_changes() {
+        let h = held("rt-2", "https://dojo.example", 10_000);
+        assert!(reusable(Some(&h), "rt-new-sign-in", "https://dojo.example", 5_000).is_none());
+    }
+
+    /// The same early margin `Session::needs_refresh` reports: a token handed out
+    /// in its last minute could expire mid-request.
+    #[test]
+    fn a_held_session_is_not_reused_in_its_last_minute() {
+        let h = held("rt-2", "https://dojo.example", 10_000);
+        assert!(reusable(Some(&h), "rt-2", "https://dojo.example", 9_941).is_none());
+        assert!(reusable(Some(&h), "rt-2", "https://dojo.example", 9_939).is_some());
+    }
+
+    /// M1 holds for a held token as for a stored one: never presented to another dōjō.
+    #[test]
+    fn a_held_session_is_never_reused_for_another_dojo() {
+        let h = held("rt-2", "https://dojo.example", 10_000);
+        assert!(reusable(Some(&h), "rt-2", "http://127.0.0.1:5173", 5_000).is_none());
     }
 
     #[test]
