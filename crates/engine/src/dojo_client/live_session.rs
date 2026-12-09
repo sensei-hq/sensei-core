@@ -103,14 +103,29 @@ struct Held {
     live: LiveSession,
 }
 
-/// The held session, when it can stand in for a refresh. Stub: always refresh.
+/// Every persona's held session, by Keychain slot.
+///
+/// One lock for all of them, held across the Keychain read and the refresh: two
+/// callers racing on one refresh token would spend it twice, and the dōjō answers
+/// the second spend "already used" — a rejection, which clears the session.
+static HELD: std::sync::LazyLock<tokio::sync::Mutex<std::collections::HashMap<String, Held>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The held session, when it can stand in for a refresh: it is still the one
+/// the Keychain holds (a sign-out empties the slot, a new sign-in replaces it),
+/// it is for this dōjō (M1), and its access token is outside its last minute
+/// ([`session::Session::needs_refresh`]). Anything else refreshes.
 fn reusable(
-    _held: Option<&Held>,
-    _stored_refresh: &str,
-    _registry: &str,
-    _now: i64,
+    held: Option<&Held>,
+    stored_refresh: &str,
+    registry: &str,
+    now: i64,
 ) -> Option<LiveSession> {
-    None
+    let h = held?;
+    let current = h.refresh == stored_refresh
+        && crate::dojo_client::settings::same_registry(&h.registry, registry)
+        && !h.live.session.needs_refresh(now);
+    current.then(|| h.live.clone())
 }
 
 /// The stored credential, or why there is none. Only a miss is `SignedOut`:
@@ -124,13 +139,18 @@ fn stored_session<T>(read: Result<T, crate::gateway_keys::KeychainError>) -> Res
     })
 }
 
-/// Refresh one persona's stored session and hand back a usable one.
+/// One persona's usable session: the one it last refreshed to while that is still
+/// current ([`reusable`]), otherwise a refresh of the stored one.
 ///
 /// The single implementation of "get me a working credential for this persona".
 /// The auth status route renders it for a human and the dōjō sync cycle uses it unattended;
 /// before this existed only `status` had it, so the sync path would have grown a
 /// second copy that drifted — starting with the rotation below, which is easy to
 /// leave out and fails a whole session later.
+///
+/// Reuse is what keeps the dōjō's auth quiet: refreshing on every call cost ~49
+/// refreshes an hour, each five Supabase log lines and one dead
+/// `auth.refresh_tokens` row (2026-12-09), for tokens good for an hour.
 ///
 /// Four obligations, all of which have bitten:
 /// - **Rotate.** The dōjō issues a new refresh token on every use. Keeping the
@@ -143,6 +163,7 @@ fn stored_session<T>(read: Result<T, crate::gateway_keys::KeychainError>) -> Res
 ///   record — is refused before any refresh, with the stored session left
 ///   alone. A refusal is not a rejection.
 pub async fn live_session(persona: &str) -> Result<LiveSession, AuthError> {
+    let mut held = HELD.lock().await;
     let who = persona.to_string();
     let creds = match tokio::task::spawn_blocking(move || session::load_credentials(&who)).await {
         Ok(read) => stored_session(read)?,
@@ -168,6 +189,14 @@ pub async fn live_session(persona: &str) -> Result<LiveSession, AuthError> {
             }
         }
     }
+
+    if let Some(live) =
+        reusable(held.get(persona), &refresh, &current, chrono::Utc::now().timestamp())
+    {
+        return Ok(live);
+    }
+    // Spent from here on: whatever the refresh does, the held session is not current.
+    held.remove(persona);
 
     // The refusal above and this request agree on the dōjō by construction:
     // both use the value that was checked, not a second read.
@@ -224,7 +253,10 @@ pub async fn live_session(persona: &str) -> Result<LiveSession, AuthError> {
         Ok(Ok(())) => {}
     }
 
-    Ok(LiveSession { tokens, session: sess })
+    let live = LiveSession { tokens, session: sess };
+    let refresh = live.tokens.refresh_token.clone();
+    held.insert(persona.to_string(), Held { refresh, registry: current, live: live.clone() });
+    Ok(live)
 }
 
 /// A bearer token for `persona`, for callers that need only that.
