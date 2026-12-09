@@ -592,50 +592,7 @@ async fn plan_persona(
     // the call that fails FIRST when a dōjō is down.
     let mark = SyncMark { entity: PLAN_ENTITY, key: persona, direction: "pull", persona };
 
-    let registered = match plane.register_repositories(token, &inputs).await {
-        Ok(r) => r,
-        Err(e) => {
-            return Err(record_plane_failure(
-                pg,
-                std::slice::from_ref(&mark),
-                persona,
-                "registration",
-                e,
-            )
-            .await);
-        }
-    };
-    for m in &registered.mapped {
-        // Filing under the workspace failed though the registration stood (#299):
-        // said, so a workspace that never appears in the dōjō has a reason on record.
-        if let Some(e) = &m.workspace_error {
-            tracing::warn!(persona, repo = m.repo_key, error = %e,
-                           "dojo_sync: the dōjō could not file this repository under its workspace");
-        }
-        match uuid::Uuid::parse_str(&m.tenant_id) {
-            // Store what the dōjō said, never a guess: an unparseable tenant id
-            // is a bug on one side or the other, and writing a placeholder would
-            // bury it under a plausible-looking row.
-            Ok(id) => {
-                if let Err(e) = pg.set_repository_tenant(&m.repo_key, id).await {
-                    tracing::warn!(persona, repo = m.repo_key, error = %e,
-                                   "dojo_sync: could not store the tenant mapping");
-                }
-            }
-            Err(e) => tracing::warn!(persona, repo = m.repo_key, tenant_id = m.tenant_id,
-                                     error = %e, "dojo_sync: dōjō sent an unparseable tenant id"),
-        }
-    }
-    for u in &registered.unmapped {
-        // Each reason is a different problem with different advice (D6), so they
-        // are logged as themselves rather than counted.
-        tracing::info!(
-            persona,
-            repo = u.repo_key,
-            reason = u.reason,
-            "dojo_sync: repository not mapped to a tenant"
-        );
-    }
+    let registered = register_offer(pg, persona, token, plane, &inputs, &mark).await?;
 
     let plan = match plane.sync_plan(token).await {
         Ok(p) => p,
@@ -790,6 +747,118 @@ async fn plan_persona(
     Ok(Some(Planned { plan, mapped: registered.mapped.len(), unmapped: registered.unmapped.len() }))
 }
 
+/// Each persona's last registration answer, by the fingerprint of the offer it
+/// answered ([`offer_digest`]).
+///
+/// The answer itself is kept, not just the fingerprint: the cycle reads it again
+/// for the repository verdicts. In memory, so a restart costs one registration.
+static ACCEPTED_OFFERS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, (i64, user_plane::RegisterResult)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The persona's memberships as the offer fingerprint names them: joining or
+/// leaving a tenant changes what registration can map, so it is sent again.
+async fn persona_memberships(pg: &PgStore, slot: &str) -> Result<Vec<String>, String> {
+    Ok(pg
+        .list_dojo_memberships()
+        .await?
+        .into_iter()
+        .filter(|m| m.persona.as_ref().and_then(|p| p.session_slot.as_deref()) == Some(slot))
+        .map(|m| format!("{}:{}", m.id, m.tenant_key))
+        .collect())
+}
+
+/// Register the offer and store the tenant each repository mapped to — unless the
+/// dōjō already answered this exact offer today, when that answer stands.
+///
+/// Re-registering ~160 unchanged repositories every cycle was ~160 dōjō RPCs and
+/// Supabase log lines an hour (2026-12-09). An answer is kept only when it landed
+/// whole: a workspace filing or a tenant mapping that failed is tried next cycle.
+async fn register_offer(
+    pg: &PgStore,
+    persona: &str,
+    token: &str,
+    plane: &dyn UserPlane,
+    inputs: &[RepoInput<'_>],
+    mark: &SyncMark<'_>,
+) -> Result<user_plane::RegisterResult, String> {
+    let offer = match persona_memberships(pg, persona).await {
+        Ok(joined) => Some(offer_digest(inputs, &joined, chrono::Utc::now().date_naive())?),
+        // Without the memberships the fingerprint would be wrong, so register.
+        Err(e) => {
+            tracing::warn!(persona, error = %e, "dojo_sync: memberships unreadable; registering anyway");
+            None
+        }
+    };
+    if let Some(offer) = offer {
+        let accepted = ACCEPTED_OFFERS.lock().map_err(|e| e.to_string())?;
+        if let Some((seen, answer)) = accepted.get(persona)
+            && *seen == offer
+        {
+            tracing::debug!(persona, "dojo_sync: offer unchanged today; registration skipped");
+            return Ok(answer.clone());
+        }
+    }
+
+    let registered = match plane.register_repositories(token, inputs).await {
+        Ok(r) => r,
+        Err(e) => {
+            return Err(record_plane_failure(
+                pg,
+                std::slice::from_ref(mark),
+                persona,
+                "registration",
+                e,
+            )
+            .await);
+        }
+    };
+    let mut whole = true;
+    for m in &registered.mapped {
+        // Filing under the workspace failed though the registration stood (#299):
+        // said, so a workspace that never appears in the dōjō has a reason on record.
+        if let Some(e) = &m.workspace_error {
+            whole = false;
+            tracing::warn!(persona, repo = m.repo_key, error = %e,
+                           "dojo_sync: the dōjō could not file this repository under its workspace");
+        }
+        match uuid::Uuid::parse_str(&m.tenant_id) {
+            // Store what the dōjō said, never a guess: an unparseable tenant id
+            // is a bug on one side or the other, and writing a placeholder would
+            // bury it under a plausible-looking row.
+            Ok(id) => {
+                if let Err(e) = pg.set_repository_tenant(&m.repo_key, id).await {
+                    whole = false;
+                    tracing::warn!(persona, repo = m.repo_key, error = %e,
+                                   "dojo_sync: could not store the tenant mapping");
+                }
+            }
+            Err(e) => {
+                whole = false;
+                tracing::warn!(persona, repo = m.repo_key, tenant_id = m.tenant_id,
+                               error = %e, "dojo_sync: dōjō sent an unparseable tenant id")
+            }
+        }
+    }
+    for u in &registered.unmapped {
+        // Each reason is a different problem with different advice (D6), so they
+        // are logged as themselves rather than counted.
+        tracing::info!(
+            persona,
+            repo = u.repo_key,
+            reason = u.reason,
+            "dojo_sync: repository not mapped to a tenant"
+        );
+    }
+    if let (Some(offer), true) = (offer, whole) {
+        ACCEPTED_OFFERS
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(persona.to_string(), (offer, registered.clone()));
+    }
+    Ok(registered)
+}
+
 /// What one persona's pass decided before anything was pushed.
 struct Planned {
     plan: user_plane::SyncPlan,
@@ -895,9 +964,14 @@ fn tail_digest(
     slices: &[serde_json::Value],
     manifest: &std::collections::BTreeMap<String, String>,
 ) -> Result<i64, String> {
+    digest_of("graph tail", &(commit, slices, manifest))
+}
+
+/// What a sync recorded as `remote_version` to know it already sent `value`: the
+/// first 8 bytes of the SHA-256 of its JSON.
+fn digest_of<T: serde::Serialize>(what: &str, value: &T) -> Result<i64, String> {
     use sha2::{Digest, Sha256};
-    let bytes = serde_json::to_vec(&(commit, slices, manifest))
-        .map_err(|e| format!("graph tail digest: {e}"))?;
+    let bytes = serde_json::to_vec(value).map_err(|e| format!("{what} digest: {e}"))?;
     let sum = Sha256::digest(&bytes);
     let mut head = [0u8; 8];
     head.copy_from_slice(&sum[..8]);
@@ -905,13 +979,21 @@ fn tail_digest(
 }
 
 /// A fingerprint of what registration would send — the offer, the persona's
-/// memberships, and the day. Stub: one value for everything.
+/// memberships, and the day — recorded once the dōjō accepts it.
+///
+/// Order-free: the offer arrives newest-modified first, and a row touched by a
+/// scan would otherwise read as a new offer. The day is in it because the dōjō
+/// cannot say it lost a registration, so the offer goes again once a day anyway.
 fn offer_digest(
-    _offer: &[RepoInput<'_>],
-    _memberships: &[String],
-    _day: chrono::NaiveDate,
+    offer: &[RepoInput<'_>],
+    memberships: &[String],
+    day: chrono::NaiveDate,
 ) -> Result<i64, String> {
-    Ok(0)
+    let mut offer: Vec<&RepoInput<'_>> = offer.iter().collect();
+    offer.sort_by_key(|r| r.repo_key);
+    let mut memberships: Vec<&String> = memberships.iter().collect();
+    memberships.sort();
+    digest_of("registration offer", &(offer, memberships, day.to_string()))
 }
 
 /// Push the code graph of every tracked branch this persona has a checkout of
@@ -3448,15 +3530,10 @@ mod tests {
         assert_eq!(plans, 1, "and the plan must be fetched, not short-circuited past");
     }
 
-    /// The registration row these tests leave behind for the shared test persona.
-    async fn forget_registration(pg: &PgStore) {
-        sqlx_core::query::query(
-            "DELETE FROM sensei.sync_state \
-              WHERE entity = 'dojo_sync_plan' AND direction = 'push' AND entity_key = 'ztest-slot'",
-        )
-        .execute(pg.pool())
-        .await
-        .unwrap();
+    /// Forget the shared test persona's accepted offer — as a new day or a
+    /// restart does — so one test's registration cannot stand in for another's.
+    async fn forget_registration(_pg: &PgStore) {
+        super::ACCEPTED_OFFERS.lock().unwrap().remove("ztest-slot");
     }
 
     fn times_offered(plane: &StubPlane, key: &str) -> usize {
@@ -3875,8 +3952,10 @@ mod tests {
     async fn a_repository_that_later_maps_flips_from_skipped_to_synced() {
         // The verdict row is overwritten, never appended: connecting the forge
         // org turns yesterday's `skipped` into today's `synced`, clearing the
-        // stale reason with it.
+        // stale reason with it. A day apart: an offer the dōjō answered today
+        // is not sent again until the next (`register_offer`).
         let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
         let (pid, key, _m) = seed(&pg).await;
         let tid = uuid::Uuid::new_v4().to_string();
         let before = StubPlane {
@@ -3898,6 +3977,7 @@ mod tests {
 
         let first = sync_persona(&pg, "ztest-slot", "tok", &before, &toggles(), &test_key()).await;
         let was = repository_state(&pg, &key).await;
+        forget_registration(&pg).await; // the next day
         let second = sync_persona(&pg, "ztest-slot", "tok", &after, &toggles(), &test_key()).await;
         let now = repository_state(&pg, &key).await;
         sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
