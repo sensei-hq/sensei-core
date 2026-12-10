@@ -1,5 +1,17 @@
 # Checkpoint (current)
 
+**Slice:** skill-capability design committed (docs only, no code yet).
+
+**Done:** sensei-core `b98d5a9a` — `docs/spec/skill-capability/` (facets F01–F17, evidence-quoted scoring + coverage badges, gap→guidance, B1–B6 build plan, sync requirements, scope audit, 12-week pilot runbook). sensei app `2b9d99594` — `docs/design/skill-capability-surfacing.md`. Pre-commit fast tests green in both repos. Band mapping experiment stays outside both repos (restructure folder, doc 05).
+
+**Remaining:** B1 facet-pass writer (`session_facets`/`session_facet_tags` have no writer yet), B2 facet judgements, B3 deterministic signals, B4 derived profile + sync, B5 gap assistance, B6 pilot ops. App surfacing after core B4 export exists.
+
+**Next command:** `cd ~/Developer/sensei-hq/sensei-core && cargo test -p senseid --lib` (baseline green), then red test for the B1 facet writer per `docs/spec/skill-capability/04-build-plan.md`.
+
+**Open:** pilot facet/friction vocabulary freeze; transcript retention window value for pilot subjects. Band D settled D1 Principal Architect / D2 Technology Leader (org-wide) — Track 2 only, never Sensei.
+
+**Known broken:** nothing verified broken. Known gap: facet tables unwritten (B1 addresses).
+
 **Slice:** Batch 1 SHIPPED — v0.29.1 tagged + installed (`sensei --version` = 0.29.1).
 
 **Done (merged + released):**
