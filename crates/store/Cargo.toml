@@ -1,6 +1,6 @@
 [package]
 name = "sensei-store"
-version = "0.29.3"
+version = "0.29.4"
 edition = "2024"
 description = "The sensei store: every query the daemon and its workers run. Names nothing of the daemon above it."
 
