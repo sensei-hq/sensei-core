@@ -37,7 +37,8 @@ pub struct DojoClient {
 /// docs/spec/dojo/access-matrix.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TenantCredential {
-    /// The persona's session — minted fresh per call from its Keychain slot.
+    /// The persona's session from its Keychain slot — the live one, reused
+    /// while current ([`crate::dojo_client::live_session::live_session`]).
     Session { slot: String },
     /// Bound to a persona that is signed out. Presents nothing.
     SignedOut { persona_id: uuid::Uuid },
@@ -84,7 +85,7 @@ impl TenantCredential {
         }
     }
 
-    /// The Bearer for one call: the persona's freshly refreshed access token. A
+    /// The Bearer for one call: the persona's live access token. A
     /// membership with no live session — signed out, or claimed by no persona —
     /// is [`DojoClientError::SignedOut`]; a dōjō that cannot be reached to
     /// refresh the session is a retryable network fault.

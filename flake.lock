@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "dbd": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1794848499,
+        "narHash": "sha256-Mvyzaapjl4/o0AhdxW7TKQL7hMphTk0qyIaxjme8H7s=",
+        "owner": "sensei-hq",
+        "repo": "dbd",
+        "rev": "6391dbc40aec68396e32831a4247a944b3d4980b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sensei-hq",
+        "repo": "dbd",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1780145889,
@@ -34,6 +54,7 @@
     },
     "root": {
       "inputs": {
+        "dbd": "dbd",
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable"
       }

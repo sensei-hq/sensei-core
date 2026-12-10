@@ -1,30 +1,24 @@
-# CHECKPOINT — 2026-12-04: S9 cut — verified end to end, awaiting GitHub approval
+# Checkpoint (current)
 
-**Goal (user):** working sensei-core, sensei and dōjō with relay gone; push; THEN relay
-separately. Relay folder (`~/Developer/sensei-hq/relay`) only HOLDS moved code; its `docs/`
-is the user's — untouched.
+**Slice:** Batch 1 SHIPPED — v0.29.1 tagged + installed (`sensei --version` = 0.29.1).
 
-**User rulings today:** core public, FSL-1.1-ALv2 (licensor "Sensei HQ"); keep history from
-the original start date, employer-domain emails removed; Pavan's commits → his GitHub
-noreply (id 204984704); private `sensei-hq/sensei-core` renamed to `sensei-monorepo` (the
-archive); `.env.dev` dropped (untracked); `feature/windows-distribution` merged (done,
-b17460d1c; Windows README section carried into the sensei template).
+**Done (merged + released):**
+- sensei PR #27 (`fix-core-dir-detection`): test rule keying on `database/design.yaml`; `make test-fast`, clippy, fmt, `bun run check` green.
+- core PR #6 (`add-hosted-ci`): first hosted Rust CI (lint + `test-fast`, now green on GitHub); `dbd_pins` inventory; `serde_json 1.0.157`; `rg`; detached-aware lane test.
+- PR #28 → main → `make release` v0.29.1 (tag, dmg, installed). Closed 4 issues: sensei #12/#13/#2, core #3.
 
-**Done (lane step8-indexer, committed, NOT pushed):** templates + workflows; Cargo.lock
-settled from monorepo pins; public core (https pin, no deploy key, Rust cache);
-`scripts/split/history.py` (ownership = export's `belongs()`, mailmap, redact file,
-private-names denylist outside digests); live leaks scrubbed (employer name ×4 files,
-Pavan's home path in the flake).
+**Remaining (Batch 2 — install blockers):** #7 host login check, #8 remedy text, #9 doctor 503 message, #4 wizard Next, #11 Linux workspace window, #6 `[patch]` lockfile guard. Plan: 2 OpenSpecs (core foundation helper + sensei wiring), depth review each, red→green, PRs, patch release.
 
-**Verified** (`scratchpad/verify-all.sh 10`): histories core 3,473 / sensei 4,226 / dōjō 765
-commits from 2026-03-06; cut tree == export byte for byte; hook audit clean ×3; history
-scan: no private names / foreign identities; gitleaks: fixtures only; tests core 4,537/0,
-sensei 985/0 (locked).
+**Next command:** inspect bootstrap/foundation health code, then `openspec new change` (one per repo).
 
-**Next (ASK first):** rename sensei-core → sensei-monorepo; `git remote set-url` the
-monorepo FIRST; create sensei-core (private), push hist + cut, tag core-v0.28.2; export
-sensei against the published tag, cut, force-push to sensei-hq/sensei, delete its stray
-branch; create private sensei-hq/dojo, push → user reviews → flip public (ASK) → CI.
+**Open:** website PR #42; branch protection on core main (lint+test required); Batch 3 = relay/prod-e2e.
 
-**Open:** core has no hosted workflow yet; tags not carried; Pavan should check the
-flake's dbd input (now github:sensei-hq/dbd).
+**Known broken:** nothing verified. Untracked remnants stashed (`monorepo remnants for bump`) + `dojo/` moved to `/tmp/sensei-dojo-remnant`.
+
+## Parallel slice — dōjō log ingestion (core PR #8, sensei PR #30)
+**Done:** session reuse (844aaae9; was a refresh per dōjō call), D5 register only a changed
+offer (6e0869b4), rules pull 300 s → 3600 s (sensei 284b03bf). Daemon signed out of cloud
+dōjō (logs → 0); 60k revoked auth.refresh_tokens deleted.
+**Remains:** merge #8 → `make release-core` → sensei pin bump + #30 → release → install.
+**Note:** engine suite needs `SENSEI_FRONT_ENDS` (e.g. `../sensei-shell/app`);
+`a_live_edit_reaches_the_queue…` is timing-flaky under the full serial run.

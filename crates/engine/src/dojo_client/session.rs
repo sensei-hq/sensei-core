@@ -112,10 +112,8 @@ pub struct TokenResponse {
 /// When the current access token runs out.
 ///
 /// Only the expiry, not the token: the daemon's durable credential is the
-/// REFRESH token in the Keychain, and every caller mints a fresh access token
-/// from it. A caller that needs the token takes it from the [`TokenResponse`] it
-/// just received, which is the only place it is guaranteed current — holding a
-/// copy here would invite using a stale one.
+/// REFRESH token in the Keychain. `live_session` holds the last session it
+/// refreshed to in memory and reuses it until [`Session::needs_refresh`].
 #[derive(Debug, Clone)]
 pub struct Session {
     /// When the access token stops being usable, as an epoch second.
@@ -123,17 +121,10 @@ pub struct Session {
 }
 
 impl Session {
-    /// Whether the access token would be due for refresh — REPORTED, not acted on.
-    ///
-    /// The 60-second early margin below guards nothing today, because no access
-    /// token is ever held across calls: `live_session` performs a full network
-    /// refresh on every single use, so the token a caller holds is always seconds
-    /// old. The only non-test consumer is the `needsRefresh` field in
-    /// `GET /api/auth/status`; nothing branches on it.
-    ///
-    /// Kept because the field is honest as a report and the margin is the right
-    /// rule if a caller ever does cache a token — but the doc used to describe it
-    /// as the thing preventing mid-request expiry, which it is not.
+    /// Whether the access token is due for refresh: inside its last minute, so a
+    /// token handed out now could expire mid-request. `live_session` refreshes
+    /// rather than reuse a held session past this point, and
+    /// `GET /api/auth/status` reports it as `needsRefresh`.
     pub fn needs_refresh(&self, now_epoch_secs: i64) -> bool {
         now_epoch_secs >= self.expires_at - 60
     }

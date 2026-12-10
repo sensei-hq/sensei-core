@@ -226,7 +226,10 @@ pub async fn sync_installs_with(
             configured_now: s.configured && just_configured.contains(&s.id),
         })
         .collect();
-    let unknown = pg.upsert_assistant_installs(&rows, env!("CARGO_PKG_VERSION")).await?;
+    // The product's version (sensei's), not this crate's: the core is released
+    // on its own since the split.
+    let version = sensei_foundation::product::version()?;
+    let unknown = pg.upsert_assistant_installs(&rows, version).await?;
     for id in unknown {
         tracing::warn!(registry_id = %id, "assistants: detected a tool with no catalogue row; not stored");
     }

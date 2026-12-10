@@ -10,9 +10,10 @@ use std::path::Path;
 /// `[workspace.dependencies]`, and the dōjō schema's CI installs the CLI.
 const PINNED_IN: [&str; 2] = ["Cargo.toml", ".github/workflows/dojo-db.yml"];
 
-/// The shell's CI (sensei's `rust.yml` provisions its test database with the CLI),
-/// read while it shares this checkout. In the core alone it is another
-/// repository's file.
+/// Files at the shell's CI path (sensei's `rust.yml` provisions its test database
+/// with the CLI), read while it shares this checkout. In the core alone that
+/// path is the core's own hosted CI, which installs no `dbd` — only files that
+/// name a `dbd` checkout are held to the pin below.
 const SHELL_PINS: [&str; 1] = [".github/workflows/rust.yml"];
 
 /// Every `tag` given for a `sensei-hq/dbd` git source in `text`.
@@ -32,10 +33,24 @@ fn dbd_tags(text: &str) -> Vec<String> {
 fn every_dbd_pin_names_one_version() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut pins = Vec::new();
-    let shell = SHELL_PINS.into_iter().filter(|file| root.join(file).exists());
-    for file in PINNED_IN.into_iter().chain(shell) {
+    for file in PINNED_IN {
         let text =
             std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let tags = dbd_tags(&text);
+        assert!(!tags.is_empty(), "{file} pins no dbd version — the list above is stale");
+        pins.extend(tags.into_iter().map(|tag| (file, tag)));
+    }
+    for file in SHELL_PINS {
+        let path = root.join(file);
+        if !path.exists() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
+        // A file at the shell's CI path that never names a `dbd` checkout pins
+        // nothing and is not held to the agreement (the core's own hosted CI).
+        if !text.contains("sensei-hq/dbd") {
+            continue;
+        }
         let tags = dbd_tags(&text);
         assert!(!tags.is_empty(), "{file} pins no dbd version — the list above is stale");
         pins.extend(tags.into_iter().map(|tag| (file, tag)));

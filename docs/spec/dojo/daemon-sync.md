@@ -64,7 +64,7 @@ Plan: [`roadmap/09-dojo-expansion.md`](../../roadmap/09-dojo-expansion.md) (Wave
 | D2 | **`sensei.repositories.dojo_id` → renamed `tenant_id`, holds `dojo.tenants.id`** | A uuid fits the column and its documented meaning. `projects.dojo_id` holds a MEMBERSHIP id, so keeping the name would give one name two meanings. Requires `tenant_id` in the API responses (§5). |
 | D3 | ~~Per-repo governance pull is IN scope~~ **DEFERRED — see §9.** Not built; the cycle is token → gate 1 → register → plan → push. | §V.4 claims the daemon "pulls governance for allowed only". No per-repo pull exists — `resolved_pack_rules` is tenant/namespace-scoped. Building it makes the claim true rather than leaving it silently unimplemented. |
 | D4 | ~~New `dojo_sync_scheduler`, config-driven interval~~ **SUPERSEDED by `docs/spec/daemon/schedules.md` step 5.** No such module and no `dojo.sync_interval_secs` key exist: the cadence is a `sensei.schedules` row. | Matches `metrics_scheduler` (3600s, `metrics.interval_secs`). Daily would leave hourly-computed metrics unshared for up to a day. Key: `dojo.sync_interval_secs`. |
-| D5 | ~~register only when the shared set changed~~ **NOT IMPLEMENTED.** The cycle POSTs the full shared set every tick. The write is idempotent so it is correct, but at a 60s cadence it re-registers up to 500 repositories a minute — the wasted work D5 existed to prevent. | The plan must never be cached (§V.4) — that is the whole design. Repository identity rarely moves, so re-registering every tick is wasted work. |
+| D5 | Register only when the offer changed — **built 2026-12-09** (`register_offer`). The offer's fingerprint (repo keys, remotes, names, workspaces, order-free; the persona's memberships; the UTC day) is kept in memory with the dōjō's answer, and an unchanged offer reuses that answer instead of POSTing. Sent again on a new clone, a joined or left tenant, a new day, a restart, or a failed or partial answer. Measured before: ~160 `register_repository` RPCs an hour, each a Supabase log line. | The plan must never be cached (§V.4) — that is the whole design. Repository identity rarely moves, so re-registering every tick is wasted work. Cost: a repository that becomes mappable on the dōjō side (a forge org connected) maps within a day, not a cycle. |
 | D6 | **Gate on `repo_key ∈ allowed`; no denial-reason handling yet** | Phase-1 `denied` is provably always empty: `all_my_repositories` hardcodes `sync_enabled = true`, `denied_reason = null`. Decoding a non-empty array must not crash, but building reason UX now would be speculative. |
 | D7 | **A failed plan fetch is log-and-skip, recorded in `sensei.sync_state`** | Needs a new `sensei.sync_entity` value (§6) — none of the five existing values names a whole-cycle fetch. Without it there is no schema-legal `(entity, key)` to record against, and the failure would be invisible. |
 | D8 | **Sharing is configured explicitly; within that step, public repos default ON and private repos default OFF (subscription-gated)** | See §2a. Resolves "why is nothing shared" (claim C3) without making sign-in start sharing. |
@@ -241,7 +241,7 @@ for each slot in (select session_slot from sensei.personas
         not by gate 1 — otherwise an org mandate is unreachable, and an empty
         shared set returns before the dōjō is asked at all (B1).
         Gate 1 still governs the PUSH for user-authority repos.
-    if shared changed since last register:       D5
+    if the offer changed since today's answer:   D5
         POST /v1/you/repositories
         store tenant_id per repo                 D2
         log unmapped[]                           D6
@@ -1121,8 +1121,6 @@ and saying so here is the point:**
   last line is struck until it does. D3 existed to stop the parent's §V.4 claim
   being "silently unimplemented" — leaving D3 asserted made it unimplemented in
   two documents instead of one.
-- **D5's register-only-when-changed guard.** Needs a `sync_state` row over a hash
-  of the shared set.
 - **D8's public/private default.** The forge-visibility DATA EXISTS:
   `dojo.repositories.visibility` (`private | public`, text+CHECK) has been there
   since phase 1. What is missing is smaller and specific: **nothing populates it.**

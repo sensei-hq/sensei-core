@@ -14,7 +14,7 @@ use std::process::Command;
 
 fn server_url() -> String {
     std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
-        format!("postgresql://localhost:{}/sensei_test", sensei_foundation::POSTGRES_PORT)
+        format!("postgresql://localhost:{}/sensei_test", sensei_foundation::DEFAULT_POSTGRES_PORT)
     })
 }
 

@@ -84,9 +84,19 @@ expect_out "fallback --dbname outside git" \
     in_dir "$empty" "$script_abs" --dbname
 
 # In this repo: shape only (the exact lane depends on the checkout).
+# On a branch the lane derives (sensei_test_<lane>); on a detached HEAD
+# (CI pull-request checkouts) the documented fallback is the shared
+# sensei_test, so both shapes pass — the derivation itself is pinned
+# exactly by the fixture cases above.
+here_branch="$(git branch --show-current 2>/dev/null || true)"
 here_out="$("$script_abs" 2>/dev/null)"; here_code=$?
 if [ "$here_code" -ne 0 ]; then
     fail "in-repo run (exit $here_code, want 0)"
+elif [ -z "$here_branch" ]; then
+    case "$here_out" in
+        postgresql://localhost:5432/sensei_test) pass "in-repo run shape detached ($here_out)" ;;
+        *) fail "in-repo run shape detached (got: $here_out)" ;;
+    esac
 else
     case "$here_out" in
         postgresql://localhost:5432/sensei_test_*) pass "in-repo run shape ($here_out)" ;;

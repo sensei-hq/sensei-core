@@ -137,7 +137,7 @@ and file what is still true as an issue.
   from `sensei.config.schema_deployed_version`, so with `SENSEI_DDL_DIR` set (the
   process-compose daemon) a new column on the same version is skipped and every
   query naming it fails (hit 2026-10-22: F11's `sessions.claude_time` → 500 on the
-  Tickets screen until a manual `dbd reconcile`). `process-compose.yaml` says the
+  Tickets screen until a manual `dbd reconcile`). sensei's `process-compose.yaml` says the
   opposite. Deploy whenever `SENSEI_DDL_DIR` is set, or key the stamp on the DDL's
   content hash.
 

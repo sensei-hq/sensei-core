@@ -592,50 +592,7 @@ async fn plan_persona(
     // the call that fails FIRST when a dōjō is down.
     let mark = SyncMark { entity: PLAN_ENTITY, key: persona, direction: "pull", persona };
 
-    let registered = match plane.register_repositories(token, &inputs).await {
-        Ok(r) => r,
-        Err(e) => {
-            return Err(record_plane_failure(
-                pg,
-                std::slice::from_ref(&mark),
-                persona,
-                "registration",
-                e,
-            )
-            .await);
-        }
-    };
-    for m in &registered.mapped {
-        // Filing under the workspace failed though the registration stood (#299):
-        // said, so a workspace that never appears in the dōjō has a reason on record.
-        if let Some(e) = &m.workspace_error {
-            tracing::warn!(persona, repo = m.repo_key, error = %e,
-                           "dojo_sync: the dōjō could not file this repository under its workspace");
-        }
-        match uuid::Uuid::parse_str(&m.tenant_id) {
-            // Store what the dōjō said, never a guess: an unparseable tenant id
-            // is a bug on one side or the other, and writing a placeholder would
-            // bury it under a plausible-looking row.
-            Ok(id) => {
-                if let Err(e) = pg.set_repository_tenant(&m.repo_key, id).await {
-                    tracing::warn!(persona, repo = m.repo_key, error = %e,
-                                   "dojo_sync: could not store the tenant mapping");
-                }
-            }
-            Err(e) => tracing::warn!(persona, repo = m.repo_key, tenant_id = m.tenant_id,
-                                     error = %e, "dojo_sync: dōjō sent an unparseable tenant id"),
-        }
-    }
-    for u in &registered.unmapped {
-        // Each reason is a different problem with different advice (D6), so they
-        // are logged as themselves rather than counted.
-        tracing::info!(
-            persona,
-            repo = u.repo_key,
-            reason = u.reason,
-            "dojo_sync: repository not mapped to a tenant"
-        );
-    }
+    let registered = register_offer(pg, persona, token, plane, &inputs, &mark).await?;
 
     let plan = match plane.sync_plan(token).await {
         Ok(p) => p,
@@ -790,6 +747,112 @@ async fn plan_persona(
     Ok(Some(Planned { plan, mapped: registered.mapped.len(), unmapped: registered.unmapped.len() }))
 }
 
+/// Each persona's last registration answer, by the fingerprint of the offer it
+/// answered ([`offer_digest`]).
+///
+/// The answer itself is kept, not just the fingerprint: the cycle reads it again
+/// for the repository verdicts. In memory, so a restart costs one registration.
+static ACCEPTED_OFFERS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, (i64, user_plane::RegisterResult)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The persona's memberships as the offer fingerprint names them: joining or
+/// leaving a tenant changes what registration can map, so it is sent again.
+async fn persona_memberships(pg: &PgStore, slot: &str) -> Result<Vec<String>, String> {
+    Ok(pg
+        .list_dojo_memberships()
+        .await?
+        .into_iter()
+        .filter(|m| m.persona.as_ref().and_then(|p| p.session_slot.as_deref()) == Some(slot))
+        .map(|m| format!("{}:{}", m.id, m.tenant_key))
+        .collect())
+}
+
+/// Register the offer and store the tenant each repository mapped to — unless the
+/// dōjō already answered this exact offer today, when that answer stands.
+///
+/// Re-registering ~160 unchanged repositories every cycle was ~160 dōjō RPCs and
+/// Supabase log lines an hour (2026-12-09). An answer is kept only when it landed
+/// whole: a workspace filing or a tenant mapping that failed is tried next cycle.
+async fn register_offer(
+    pg: &PgStore,
+    persona: &str,
+    token: &str,
+    plane: &dyn UserPlane,
+    inputs: &[RepoInput<'_>],
+    mark: &SyncMark<'_>,
+) -> Result<user_plane::RegisterResult, String> {
+    let joined = persona_memberships(pg, persona).await?;
+    let offer = offer_digest(inputs, &joined, chrono::Utc::now().date_naive())?;
+    {
+        let accepted = ACCEPTED_OFFERS.lock().map_err(|e| e.to_string())?;
+        if let Some((seen, answer)) = accepted.get(persona)
+            && *seen == offer
+        {
+            tracing::debug!(persona, "dojo_sync: offer unchanged today; registration skipped");
+            return Ok(answer.clone());
+        }
+    }
+
+    let registered = match plane.register_repositories(token, inputs).await {
+        Ok(r) => r,
+        Err(e) => {
+            return Err(record_plane_failure(
+                pg,
+                std::slice::from_ref(mark),
+                persona,
+                "registration",
+                e,
+            )
+            .await);
+        }
+    };
+    let mut whole = true;
+    for m in &registered.mapped {
+        // Filing under the workspace failed though the registration stood (#299):
+        // said, so a workspace that never appears in the dōjō has a reason on record.
+        if let Some(e) = &m.workspace_error {
+            whole = false;
+            tracing::warn!(persona, repo = m.repo_key, error = %e,
+                           "dojo_sync: the dōjō could not file this repository under its workspace");
+        }
+        match uuid::Uuid::parse_str(&m.tenant_id) {
+            // Store what the dōjō said, never a guess: an unparseable tenant id
+            // is a bug on one side or the other, and writing a placeholder would
+            // bury it under a plausible-looking row.
+            Ok(id) => {
+                if let Err(e) = pg.set_repository_tenant(&m.repo_key, id).await {
+                    whole = false;
+                    tracing::warn!(persona, repo = m.repo_key, error = %e,
+                                   "dojo_sync: could not store the tenant mapping");
+                }
+            }
+            Err(e) => {
+                whole = false;
+                tracing::warn!(persona, repo = m.repo_key, tenant_id = m.tenant_id,
+                               error = %e, "dojo_sync: dōjō sent an unparseable tenant id")
+            }
+        }
+    }
+    for u in &registered.unmapped {
+        // Each reason is a different problem with different advice (D6), so they
+        // are logged as themselves rather than counted.
+        tracing::info!(
+            persona,
+            repo = u.repo_key,
+            reason = u.reason,
+            "dojo_sync: repository not mapped to a tenant"
+        );
+    }
+    if whole {
+        ACCEPTED_OFFERS
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(persona.to_string(), (offer, registered.clone()));
+    }
+    Ok(registered)
+}
+
 /// What one persona's pass decided before anything was pushed.
 struct Planned {
     plan: user_plane::SyncPlan,
@@ -874,12 +937,57 @@ const GRAPH_SLICE_CHUNK: usize = 200;
 
 /// What became of one checkout.
 enum CheckoutPush {
-    /// Batches sent; files whose single slice was over the cap, if any.
+    /// Batches sent (0 when the dōjō already held all of it); files whose single
+    /// slice was over the cap, if any; the digest of the tail it now holds.
     Sent {
         batches: usize,
         oversize: Vec<String>,
+        tail: i64,
     },
     Skipped(&'static str),
+}
+
+/// A stable digest of a checkout's last batch — the commit, the unplaced slice
+/// and the manifest — recorded as the mark's `remote_version` once it lands.
+///
+/// The dōjō REPLACES the unplaced nodes on every such batch, so resending an
+/// unchanged one is pure write load (graph-sync.md §5). SHA-256 rather than
+/// `std::hash`, whose output is not promised to survive a toolchain upgrade.
+fn tail_digest(
+    commit: &user_plane::GraphCommit,
+    slices: &[serde_json::Value],
+    manifest: &std::collections::BTreeMap<String, String>,
+) -> Result<i64, String> {
+    digest_of("graph tail", &(commit, slices, manifest))
+}
+
+/// What a sync recorded as `remote_version` to know it already sent `value`: the
+/// first 8 bytes of the SHA-256 of its JSON.
+fn digest_of<T: serde::Serialize>(what: &str, value: &T) -> Result<i64, String> {
+    use sha2::{Digest, Sha256};
+    let bytes = serde_json::to_vec(value).map_err(|e| format!("{what} digest: {e}"))?;
+    let sum = Sha256::digest(&bytes);
+    let mut head = [0u8; 8];
+    head.copy_from_slice(&sum[..8]);
+    Ok(i64::from_be_bytes(head))
+}
+
+/// A fingerprint of what registration would send — the offer, the persona's
+/// memberships, and the day — recorded once the dōjō accepts it.
+///
+/// Order-free: the offer arrives newest-modified first, and a row touched by a
+/// scan would otherwise read as a new offer. The day is in it because the dōjō
+/// cannot say it lost a registration, so the offer goes again once a day anyway.
+fn offer_digest(
+    offer: &[RepoInput<'_>],
+    memberships: &[String],
+    day: chrono::NaiveDate,
+) -> Result<i64, String> {
+    let mut offer: Vec<&RepoInput<'_>> = offer.iter().collect();
+    offer.sort_by_key(|r| r.repo_key);
+    let mut memberships: Vec<&String> = memberships.iter().collect();
+    memberships.sort();
+    digest_of("registration offer", &(offer, memberships, day.to_string()))
 }
 
 /// Push the code graph of every tracked branch this persona has a checkout of
@@ -914,12 +1022,13 @@ async fn push_graphs(
             if pushed_branches.contains(&branch) {
                 continue;
             }
-            match push_checkout(pg, token, plane, &repo.repo_key, &branch, &checkout).await {
-                Ok(CheckoutPush::Sent { batches, oversize }) => {
+            let filed = pg.sync_remote_version(&mark).await?;
+            match push_checkout(pg, token, plane, &repo.repo_key, &branch, &checkout, filed).await {
+                Ok(CheckoutPush::Sent { batches, oversize, tail }) => {
                     sent += batches;
                     pushed_branches.insert(branch.clone());
                     match graph_outcome(&oversize) {
-                        GraphOutcome::Synced => pg.mark_synced(&mark, None).await?,
+                        GraphOutcome::Synced => pg.mark_synced(&mark, Some(tail)).await?,
                         GraphOutcome::Partial(missing) => {
                             tracing::warn!(persona, repo = %repo.repo_key, branch, %missing, "dojo_sync: graph incomplete");
                             pg.mark_sync_partial(&mark, &missing).await?;
@@ -939,6 +1048,10 @@ async fn push_graphs(
 
 /// One checkout's push: committed changes in batches, then the unplaced slice
 /// and the manifest. See `graph_push` for what is held back and why.
+///
+/// `filed` is the tail digest the dōjō last accepted for this branch. The tail
+/// is skipped only when no file batch went this cycle AND it is unchanged: a
+/// dōjō that lost its graph reads every file as changed, so it is refilled.
 async fn push_checkout(
     pg: &PgStore,
     token: &str,
@@ -946,6 +1059,7 @@ async fn push_checkout(
     repo_key: &str,
     branch: &str,
     checkout: &sensei_store::pg_store::GraphCheckout,
+    filed: Option<i64>,
 ) -> Result<CheckoutPush, String> {
     use crate::tasks::graph_push::{HEAD_FORMAT, batch, parse_head, parse_porcelain_z, plan_push};
     let dir = std::path::Path::new(&checkout.abs_path);
@@ -995,6 +1109,10 @@ async fn push_checkout(
     let mut last = batch(vec![("(unplaced)".to_string(), unplaced)], GRAPH_BATCH_BYTES);
     oversize.append(&mut last.oversize);
     let slices = last.batches.pop().unwrap_or_default();
+    let tail = tail_digest(&commit, &slices, &plan.manifest)?;
+    if batches == 0 && filed == Some(tail) {
+        return Ok(CheckoutPush::Sent { batches: 0, oversize, tail });
+    }
     let push = user_plane::GraphPush {
         repo_key,
         commit: &commit,
@@ -1002,7 +1120,7 @@ async fn push_checkout(
         manifest: Some(&plan.manifest),
     };
     plane.push_graph(token, &push).await?;
-    Ok(CheckoutPush::Sent { batches: batches + 1, oversize })
+    Ok(CheckoutPush::Sent { batches: batches + 1, oversize, tail })
 }
 
 /// One persona's whole pass on its own — every repository it may sync is its
@@ -3406,6 +3524,118 @@ mod tests {
         assert_eq!(plans, 1, "and the plan must be fetched, not short-circuited past");
     }
 
+    /// Forget the shared test persona's accepted offer — as a new day or a
+    /// restart does — so one test's registration cannot stand in for another's.
+    async fn forget_registration(_pg: &PgStore) {
+        super::ACCEPTED_OFFERS.lock().unwrap().remove("ztest-slot");
+    }
+
+    fn times_offered(plane: &StubPlane, key: &str) -> usize {
+        plane.offered.lock().unwrap().iter().filter(|k| *k == key).count()
+    }
+
+    /// 2026-12-09: every cycle re-registered every cloned repository — ~160
+    /// `register_repository` calls an hour against a dōjō that already had them
+    /// all, each a Supabase log line. An offer the dōjō accepted today is not sent again.
+    #[tokio::test]
+    async fn an_offer_the_dojo_accepted_today_is_not_registered_again() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let plane = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let offered = times_offered(&plane, &key);
+        let plans = *plane.plan_calls.lock().unwrap();
+        forget_registration(&pg).await;
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_ok() && second.is_ok(), "{first:?} / {second:?}");
+        assert_eq!(offered, 1, "the unchanged offer is registered once, not every cycle");
+        assert_eq!(plans, 2, "the plan is still read every cycle — only registration is skipped");
+    }
+
+    #[tokio::test]
+    async fn a_newly_cloned_repository_is_registered_on_the_next_cycle() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let plane = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let uniq = uuid::Uuid::new_v4();
+        sensei_store::pg_store::test_support::seed_bare_repository(&pg, &pid, &uniq).await;
+        let new_key = format!("test/bare-{uniq}");
+        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let (old, new) = (times_offered(&plane, &key), times_offered(&plane, &new_key));
+        forget_registration(&pg).await;
+        sqlx_core::query::query("DELETE FROM sensei.repositories WHERE repo_key = $1")
+            .bind(&new_key)
+            .execute(pg.pool())
+            .await
+            .ok();
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_ok() && second.is_ok(), "{first:?} / {second:?}");
+        assert_eq!(new, 1, "the new clone must reach the dōjō");
+        assert_eq!(old, 2, "registration sends the whole offer, as it always has");
+    }
+
+    #[tokio::test]
+    async fn a_failed_registration_is_sent_again_on_the_next_cycle() {
+        let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
+        let (pid, key, _m) = seed(&pg).await;
+        let failing =
+            StubPlane { register_err: Some("dōjō returned 502".into()), ..Default::default() };
+        let healthy = StubPlane {
+            plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
+            ..Default::default()
+        };
+
+        let first = sync_persona(&pg, "ztest-slot", "tok", &failing, &toggles(), &test_key()).await;
+        let second =
+            sync_persona(&pg, "ztest-slot", "tok", &healthy, &toggles(), &test_key()).await;
+        let retried = times_offered(&healthy, &key);
+        forget_registration(&pg).await;
+        sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
+
+        assert!(first.is_err(), "the failure is reported");
+        assert!(second.is_ok(), "{second:?}");
+        assert_eq!(retried, 1, "a registration that failed is not remembered as sent");
+    }
+
+    /// The dōjō cannot say it lost a registration, so the offer is sent again
+    /// once a day however little changed; a membership joined since is sent at once.
+    #[test]
+    fn the_offer_fingerprint_moves_with_the_day_the_offer_and_the_memberships() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let offer = [RepoInput {
+            repo_key: "github.com/a/b",
+            remote_url: None,
+            name: "b",
+            workspace: None,
+        }];
+        let more = [
+            RepoInput { repo_key: "github.com/a/b", remote_url: None, name: "b", workspace: None },
+            RepoInput { repo_key: "github.com/a/c", remote_url: None, name: "c", workspace: None },
+        ];
+        let joined = ["m1:github.com/acme".to_string()];
+        let base = offer_digest(&offer, &[], day).unwrap();
+
+        assert_eq!(base, offer_digest(&offer, &[], day).unwrap(), "stable for the same inputs");
+        assert_ne!(base, offer_digest(&offer, &[], day.succ_opt().unwrap()).unwrap(), "the day");
+        assert_ne!(base, offer_digest(&more, &[], day).unwrap(), "the offer");
+        assert_ne!(base, offer_digest(&offer, &joined, day).unwrap(), "the memberships");
+    }
+
     #[tokio::test]
     async fn an_unparseable_tenant_id_is_skipped_without_failing_the_cycle() {
         // The dōjō sending a non-uuid tenant id is a bug on one side or the other.
@@ -3716,8 +3946,10 @@ mod tests {
     async fn a_repository_that_later_maps_flips_from_skipped_to_synced() {
         // The verdict row is overwritten, never appended: connecting the forge
         // org turns yesterday's `skipped` into today's `synced`, clearing the
-        // stale reason with it.
+        // stale reason with it. A day apart: an offer the dōjō answered today
+        // is not sent again until the next (`register_offer`).
         let pg = PgStore::connect_test().await.unwrap();
+        forget_registration(&pg).await;
         let (pid, key, _m) = seed(&pg).await;
         let tid = uuid::Uuid::new_v4().to_string();
         let before = StubPlane {
@@ -3739,6 +3971,7 @@ mod tests {
 
         let first = sync_persona(&pg, "ztest-slot", "tok", &before, &toggles(), &test_key()).await;
         let was = repository_state(&pg, &key).await;
+        forget_registration(&pg).await; // the next day
         let second = sync_persona(&pg, "ztest-slot", "tok", &after, &toggles(), &test_key()).await;
         let now = repository_state(&pg, &key).await;
         sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
@@ -4694,6 +4927,96 @@ mod tests {
                 state(&pg, &format!("{}@main", c.repo_key)).await.map(|s| s.0),
                 Some("synced".into())
             );
+            drop_checkout(&pg, c).await;
+        }
+
+        /// The dōjō already holds every committed file at its hash.
+        fn remote_in_step(c: &Checkout) -> StubPlane {
+            let mut plane = StubPlane::default();
+            plane.graph_remote.insert(
+                (c.repo_key.clone(), "main".into()),
+                HashMap::from([
+                    ("src/a.ts".to_string(), "ha".to_string()),
+                    ("src/b.ts".to_string(), "hb-committed".to_string()),
+                ]),
+            );
+            plane
+        }
+
+        /// The last batch (unplaced slice + manifest) went on EVERY cycle, and the
+        /// dōjō replaces the unplaced nodes wholesale: 6,582 rows deleted and
+        /// re-inserted per minute on sensei-hq for months, with nothing changed —
+        /// the cloud project's disk-IO budget ran out on it.
+        #[tokio::test]
+        async fn a_checkout_with_nothing_new_sends_nothing_on_the_next_cycle() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+            assert_eq!(
+                plane.graph_pushes.lock().unwrap().len(),
+                1,
+                "the first cycle files the tail"
+            );
+
+            let batches = push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+            assert_eq!(batches, 0);
+            assert_eq!(
+                plane.graph_pushes.lock().unwrap().len(),
+                1,
+                "the second cycle has nothing the dōjō does not already hold"
+            );
+            assert_eq!(
+                state(&pg, &format!("{}@main", c.repo_key)).await.map(|s| s.0),
+                Some("synced".into()),
+                "skipping an unchanged tail is still in sync"
+            );
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn a_changed_unplaced_slice_is_sent_on_the_next_cycle() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            sqlx_core::query::query(
+                "insert into sensei.nodes(folder_id, file_id, kind, name, fqn) values($1, null, 'function', 'u.z', 'u.z')",
+            )
+            .bind(c.folder)
+            .execute(pg.pool())
+            .await
+            .unwrap();
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            let seen = plane.graph_pushes.lock().unwrap().clone();
+            assert_eq!(seen.len(), 2, "the new unplaced node goes: {seen:?}");
+            assert!(seen[1].paths.contains(&None) && seen[1].manifest.is_some());
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn a_new_commit_sends_the_tail_at_the_new_head() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "main").await;
+            let plane = remote_in_step(&c);
+            let plan = plan_tracking(&c.repo_key, &["main"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            // A commit that touches no indexed file still moves the branch head.
+            std::fs::write(c.dir.path().join("README.md"), "x").unwrap();
+            git(c.dir.path(), &["add", "README.md"]);
+            git(c.dir.path(), &["commit", "-q", "-m", "c2"]);
+            let head = git(c.dir.path(), &["rev-parse", "HEAD"]);
+            push_graphs(&pg, "p", "tok", &plane, &plan).await.unwrap();
+
+            let seen = plane.graph_pushes.lock().unwrap().clone();
+            assert_eq!(seen.len(), 2, "the head moved, so the dōjō hears of it: {seen:?}");
+            assert_eq!(seen[1].sha, head);
             drop_checkout(&pg, c).await;
         }
 

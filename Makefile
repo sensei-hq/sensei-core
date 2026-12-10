@@ -5,18 +5,18 @@
 ## Consumers (sensei, the dōjō) pin it by tag: `core-vX.Y.Z`. `make release-core`
 ## cuts one. `make ci` runs what CI runs.
 ##
-## Checkouts of sensei and the dōjō beside this one (SENSEI=../sensei, DOJO=../dojo)
+## Checkouts of sensei and the dōjō beside this one (SENSEI=../sensei, DOJO=../sensei-dojo)
 ## are read by the checks that compare the core with them: the indexer's front-end
 ## corpus and the Jira metric labels.
 
 .PHONY: build test test-fast test-crates test-crates-fast test-template test-affected \
         test-db test-db-if-reachable test-db-apply db-backup-essential \
-        ci ci-placement-floor ci-dojo-db release-core setup-hooks update clean clean-cache \
+        ci ci-placement-floor release-core setup-hooks update clean clean-cache \
         check-relay-ratchet check-sql-in-layer check-no-fabrication check-doc-links \
         check-ddl-grants check-ddl-comments check-tracker-docs check-jira-fields-script check-leak-guard
 
 SENSEI ?= ../sensei
-DOJO ?= ../dojo
+DOJO ?= ../sensei-dojo
 
 # The indexer's front-end corpus (real SvelteKit apps): sensei's app and the dōjō,
 # from the checkouts beside this one. Its tests fail, naming this, without them.
@@ -143,15 +143,6 @@ ci:  ## fmt, clippy, every gate and test, the SQL plan check
 ci-placement-floor:
 	cd crates/indexer/ts-driver && bun install --frozen-lockfile
 	cargo test -p sensei-indexer --lib placement_never_falls_below_the_floor -- --ignored --nocapture
-
-# The dōjō schema deployed the production way to the LOCAL Supabase, then its
-# access-rule tests. Production deploys run from the dōjō repository.
-DOJO_LOCAL_URL ?= postgresql://postgres:postgres@127.0.0.1:54322/postgres
-ci-dojo-db:
-	@supabase status >/dev/null 2>&1 || supabase start
-	cd database && DATABASE_URL="$(DOJO_LOCAL_URL)" ../scripts/deploy-dojo-db.sh
-	./database/tests/run.sh dojo
-	./database/tests/self-test-apply.sh
 
 # ── Release ───────────────────────────────────────────────────────────────────
 # make release-core v=X.Y.Z — on a clean develop: stamps the crates' version,

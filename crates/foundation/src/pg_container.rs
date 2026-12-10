@@ -1,7 +1,10 @@
 //! The `sensei-pg` Postgres container on Windows (#505, design D3).
 //!
 //! On Windows, Postgres is the `pgvector/pgvector:pg17` image in a container
-//! named `sensei-pg`, published on 5432 with a named data volume. The
+//! named `sensei-pg`, with a named data volume, published on `127.0.0.1` at
+//! sensei's Postgres port ([`crate::config::postgres_port`]: 55432 unless
+//! `PGPORT` says otherwise, sensei-hq/sensei#2); inside it Postgres keeps
+//! [`CONTAINER_PORT`]. The
 //! Postgres command-line tools the database setup uses (`psql`, `createdb`,
 //! `pg_isready`) run inside it with `docker exec`, so the host needs none of
 //! them; [`pg_tool`] is the one place that decides. The daemon connects to the
@@ -51,14 +54,63 @@ fn exec_args(tool: &str, user: &str) -> Vec<String> {
 
 /// `docker run` for a new container. The credentials are named, not valued:
 /// `-e NAME` takes the value from the environment `docker` runs with.
-pub fn run_args() -> Vec<String> {
+pub fn run_args(port: u16) -> Vec<String> {
     let mut args: Vec<String> =
         ["run", "-d", "--name", CONTAINER, "--restart", "unless-stopped"].map(String::from).into();
-    args.extend(["-p".into(), format!("{port}:{port}", port = crate::config::POSTGRES_PORT)]);
+    // Loopback only: the database is the daemon's, not the network's.
+    args.extend(["-p".into(), format!("127.0.0.1:{port}:{CONTAINER_PORT}")]);
     args.extend(["-v".into(), format!("{VOLUME}:/var/lib/postgresql/data")]);
     args.extend(["-e", "POSTGRES_USER", "-e", "POSTGRES_PASSWORD"].map(String::from));
     args.push(IMAGE.into());
     args
+}
+
+/// The port Postgres listens on inside the container, whatever the host port.
+pub const CONTAINER_PORT: u16 = 5432;
+
+/// `port` for the container's Postgres port: one `host:port` line per binding.
+pub fn port_args() -> Vec<String> {
+    vec!["port".into(), CONTAINER.into(), format!("{CONTAINER_PORT}/tcp")]
+}
+
+/// Whether `port`'s output is exactly one binding, on `127.0.0.1:<port>`. A
+/// container created before sensei-hq/sensei#2 is published on `0.0.0.0:5432`
+/// (and `[::]:5432`), and an engine cannot change a container's ports.
+pub fn published_as(stdout: &str, port: u16) -> bool {
+    let bindings: Vec<&str> = stdout.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    bindings == [format!("127.0.0.1:{port}").as_str()]
+}
+
+/// Removes the container; its data volume stays.
+pub fn rm_args() -> Vec<String> {
+    ["rm", "-f", CONTAINER].map(String::from).into()
+}
+
+/// Whether an engine's error says the host port is taken by another program,
+/// in Docker's, Podman's or Windows' words ("ports are not available" also
+/// covers a port inside a range Windows reserves).
+pub fn bind_conflict(stderr: &str) -> bool {
+    let s = stderr.to_ascii_lowercase();
+    [
+        "port is already allocated",
+        "address already in use",
+        "only one usage of each socket address",
+        "ports are not available",
+    ]
+    .iter()
+    .any(|words| s.contains(words))
+}
+
+/// `db_url` as a client tool reaches it: unchanged on the host; on Windows,
+/// where the tools run in the container, through the container's own socket.
+pub fn tool_url(db_url: &str) -> String {
+    if cfg!(windows) { in_container_url(db_url) } else { db_url.to_string() }
+}
+
+fn in_container_url(db_url: &str) -> String {
+    let rest = db_url.split_once("://").map_or(db_url, |(_, rest)| rest);
+    let database = rest.find('/').map_or("", |i| &rest[i + 1..]);
+    format!("postgresql:///{database}")
 }
 
 /// `restart` rather than `stop` + `start`: one call, and Podman sets up the
@@ -169,8 +221,8 @@ fn first_decisive(
 
 /// Postgres reachable where the daemon looks for it.
 pub fn reachable_from_host() -> Result<(), String> {
-    use crate::config::{POSTGRES_HOST, POSTGRES_PORT};
-    reachable(POSTGRES_HOST, POSTGRES_PORT, Duration::from_secs(3))
+    let port = crate::config::postgres_port()?;
+    reachable(crate::config::POSTGRES_HOST, port, Duration::from_secs(3))
 }
 
 /// One `docker` invocation's result.
@@ -434,9 +486,9 @@ mod tests {
     }
 
     #[test]
-    fn run_publishes_5432_with_a_named_volume_and_names_the_credentials() {
+    fn run_publishes_the_port_on_loopback_only_with_a_named_volume_and_names_the_credentials() {
         assert_eq!(
-            run_args(),
+            run_args(55432),
             [
                 "run",
                 "-d",
@@ -445,7 +497,7 @@ mod tests {
                 "--restart",
                 "unless-stopped",
                 "-p",
-                "5432:5432",
+                "127.0.0.1:55432:5432",
                 "-v",
                 "sensei-pgdata:/var/lib/postgresql/data",
                 "-e",
@@ -455,7 +507,59 @@ mod tests {
                 "docker.io/pgvector/pgvector:pg17"
             ]
         );
-        assert!(!run_args().iter().any(|a| a.contains('=')), "no value on the command line");
+        assert!(!run_args(55432).iter().any(|a| a.contains('=')), "no value on the command line");
+    }
+
+    #[test]
+    fn port_asks_for_the_containers_postgres_port() {
+        assert_eq!(port_args(), ["port", "sensei-pg", "5432/tcp"]);
+    }
+
+    #[test]
+    fn published_as_wants_exactly_loopback_on_the_port() {
+        assert!(published_as("127.0.0.1:55432", 55432));
+        assert!(published_as("127.0.0.1:55432\n", 55432));
+        assert!(!published_as("0.0.0.0:5432\n[::]:5432", 55432), "the old 5432 on every address");
+        assert!(!published_as("0.0.0.0:55432", 55432), "the LAN can reach it");
+        assert!(!published_as("127.0.0.1:55432\n0.0.0.0:55432", 55432), "also on the LAN");
+        assert!(!published_as("127.0.0.1:5432", 55432), "another port");
+        assert!(!published_as("", 55432), "not published");
+    }
+
+    #[test]
+    fn rm_removes_the_container_and_keeps_its_volume() {
+        assert_eq!(rm_args(), ["rm", "-f", "sensei-pg"]);
+    }
+
+    #[test]
+    fn a_taken_port_is_recognised_in_each_engines_words() {
+        for stderr in [
+            "Bind for 127.0.0.1:55432 failed: port is already allocated",
+            "listen tcp 127.0.0.1:55432: bind: address already in use",
+            "ports are not available: exposing port TCP 127.0.0.1:55432 -> 0.0.0.0:0: listen tcp 127.0.0.1:55432: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.",
+            "ports are not available: exposing port TCP 127.0.0.1:55432: bind: An attempt was made to access a socket in a way forbidden by its access permissions.",
+        ] {
+            assert!(bind_conflict(stderr), "{stderr}");
+        }
+        assert!(!bind_conflict("Unable to find image locally"));
+    }
+
+    #[test]
+    fn in_the_container_a_tool_reaches_the_database_through_its_socket() {
+        assert_eq!(in_container_url("postgresql://127.0.0.1:55432/sensei"), "postgresql:///sensei");
+        assert_eq!(in_container_url("postgres://127.0.0.1/sensei_e2e"), "postgresql:///sensei_e2e");
+        assert_eq!(
+            in_container_url("postgresql://127.0.0.1:55432/sensei?sslmode=disable"),
+            "postgresql:///sensei?sslmode=disable"
+        );
+    }
+
+    #[test]
+    fn on_the_host_a_tool_takes_the_url_as_it_is() {
+        let url = "postgresql://localhost:5432/sensei";
+        if !cfg!(windows) {
+            assert_eq!(tool_url(url), url);
+        }
     }
 
     #[test]

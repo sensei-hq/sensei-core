@@ -3,7 +3,7 @@
 
 The crates a diff touches, every workspace crate that depends on one of them,
 and the guards that read the whole tree (they can move on any Rust change):
-the indexer's two dangling-reference ratchets and senseid's architecture
+the indexer's two dangling-reference ratchets and the engine's architecture
 guards. A `sensei-model` change, or `--full`, runs the whole workspace.
 
     scripts/test-affected.py [BASE]      # BASE defaults to origin/develop
@@ -28,7 +28,6 @@ GUARDS = [
     ("sensei-indexer", ["the_references_that_name_no_declaration_are_a_measured_and_split_set",
                         "no_reference_names_a_declaration_that_differs_only_in_its_reach"]),
     ("sensei-engine", ["architecture::"]),
-    ("senseid", ["shell_tests::"]),
 ]
 EVERYTHING = {"sensei-model"}
 
@@ -95,8 +94,6 @@ def affected(files: list[str], dirs: dict[str, pathlib.Path], dependents: dict[s
 
 def test_cmd(pkg: str, db: set[str], filters: list[str] | None = None) -> list[str]:
     cmd = ["cargo", "test", "-p", pkg]
-    if pkg == "senseid":
-        cmd += ["--bin", "senseid"]
     extra = list(filters or [])
     if pkg in db:
         extra.append("--test-threads=1")
