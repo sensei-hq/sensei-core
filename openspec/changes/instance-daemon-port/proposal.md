@@ -7,7 +7,7 @@
 ## What Changes
 
 - `SenseiConfig::from_env()` derives `daemon_port` from the instance: no instance → 7744 (unchanged prod behavior); a named instance → a deterministic per-instance port from the small reserved block above 7744, so an instance daemon can bind alongside the prod daemon on the same machine.
-- The derivation is a pure, unit-tested function (`daemon_port_for_instance`) with the one instance the harness uses pinned (`e2e` → 7745; the cold setup reuses the same name, inspect sets none), and unknown names mapped deterministically (FNV-1a, hand-rolled) into a reserved block above 7744.
+- The derivation is a pure, unit-tested function (`daemon_port_for_instance`) with the one instance the harness uses pinned (`e2e` → 7746; the cold setup reuses the same name, inspect sets none), and unknown names mapped deterministically (FNV-1a, hand-rolled) into a reserved block above 7744.
 - The stale doc sentence ("only one instance can run at a time") is corrected to state what isolation now covers (DB, data dir, port).
 
 ## Capabilities

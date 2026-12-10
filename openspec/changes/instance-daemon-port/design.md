@@ -14,7 +14,7 @@ Self { daemon_port: DAEMON_PORT, db_name, dir_suffix }
 pub fn daemon_port_for_instance(name: Option<&str>) -> u16 {
     match name {
         None | Some("") => DAEMON_PORT,            // 7744 (empty = no instance, belt over from_env's filter)
-        Some("e2e") => 7745,
+        Some("e2e") => 7746,   // 7745 is relayd's (`~/.relay/config.toml`) — verified collision, not a guess
         Some(other) => 18000 + (fnv1a_64(other.as_bytes()) % 900) as u16,   // 18000..18899
     }
 }
@@ -44,7 +44,7 @@ One line. The doc header's "port is NOT affected" sentence is replaced with the 
 
 ## Tests (red first)
 
-Unit tests in `config.rs` (same module as the existing `config_instance_override_and_defaults`): None → 7744; e2e → 7745; unknown name → deterministic, within 18000..18899, and never 7744; two runs of the same name agree. Env-mutating assertions join the existing COMBINED test (`config_instance_override_and_defaults` mutates env inline; `sensei-foundation` has no `serial_test` dependency and no `#[serial]` idiom, so separate env-mutating tests would race it — all new env reads go in the combined test).
+Unit tests in `config.rs` (same module as the existing `config_instance_override_and_defaults`): None → 7744; e2e → 7746; unknown name → deterministic, within 18000..18899, and never 7744; two runs of the same name agree. Env-mutating assertions join the existing COMBINED test (`config_instance_override_and_defaults` mutates env inline; `sensei-foundation` has no `serial_test` dependency and no `#[serial]` idiom, so separate env-mutating tests would race it — all new env reads go in the combined test).
 
 ## Non-goals
 

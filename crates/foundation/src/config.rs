@@ -198,12 +198,12 @@ pub const DB_POOL_MAX_LIFETIME_SECS: u64 = 300;
 /// alongside the prod daemon on the same machine. Used by e2e tests to
 /// avoid clobbering the user's real `sensei` DB and port; set
 /// `SENSEI_INSTANCE=e2e` and the daemon talks to a throw-away `sensei_e2e`
-/// DB in `~/.sensei-e2e/` on 7745.
+/// DB in `~/.sensei-e2e/` on 7746.
 /// The real install's data directory, under the home directory.
 const DEFAULT_DIR_SUFFIX: &str = ".sensei";
 
 /// The daemon port for an instance name. No instance (or empty) is the
-/// production port (7744); `e2e` is pinned at 7745 (the TS harness
+/// production port (7744); `e2e` is pinned at 7746 (the TS harness
 /// hardcodes the same number); any other name hashes deterministically
 /// into 18000..18899. Byte-exact matching: `"E2E"` is an unknown name.
 /// Unknown-name port collisions are a known non-goal — only one named
@@ -211,7 +211,7 @@ const DEFAULT_DIR_SUFFIX: &str = ".sensei";
 pub fn daemon_port_for_instance(name: Option<&str>) -> u16 {
     match name {
         None | Some("") => DAEMON_PORT,
-        Some("e2e") => 7745,
+        Some("e2e") => 7746,
         Some(other) => 18000 + (fnv1a_64(other.as_bytes()) % 900) as u16,
     }
 }
@@ -649,8 +649,8 @@ mod tests {
         );
         assert_eq!(cfg.db_name, "sensei_e2e", "db_url() names db_name");
         // The port IS instance-scoped (core #2's sibling gap): the e2e
-        // daemon binds 7745 so it coexists with the prod daemon.
-        assert_eq!(cfg.daemon_port, 7745);
+        // daemon binds 7746 so it coexists with the prod daemon.
+        assert_eq!(cfg.daemon_port, 7746);
         // Nor are the engines: like rustup's components they belong to the
         // machine, so an instance reads the real install's.
         assert_eq!(engines_dir(), home_dir().join(".sensei").join("engines"));
@@ -674,13 +674,13 @@ mod tests {
         assert_eq!(daemon_port_for_instance(None), 7744);
         assert_eq!(daemon_port_for_instance(Some("")), 7744);
         // The e2e instance is pinned (the TS harness hardcodes the same number).
-        assert_eq!(daemon_port_for_instance(Some("e2e")), 7745);
+        assert_eq!(daemon_port_for_instance(Some("e2e")), 7746);
         // Unknown names: deterministic, reserved block, never prod.
         let a = daemon_port_for_instance(Some("whatever"));
         assert!((18000..=18899).contains(&a) && a != 7744, "got {a}");
         assert_eq!(daemon_port_for_instance(Some("whatever")), a, "same name, same port");
         // Byte-exact: "E2E" is an unknown name, not the pinned one.
-        assert_ne!(daemon_port_for_instance(Some("E2E")), 7745);
+        assert_ne!(daemon_port_for_instance(Some("E2E")), 7746);
     }
 
     #[test]
