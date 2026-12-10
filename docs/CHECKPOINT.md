@@ -14,3 +14,11 @@
 **Open:** website PR #42; branch protection on core main (lint+test required); Batch 3 = relay/prod-e2e.
 
 **Known broken:** nothing verified. Untracked remnants stashed (`monorepo remnants for bump`) + `dojo/` moved to `/tmp/sensei-dojo-remnant`.
+
+## Parallel slice — dōjō log ingestion (core PR #8, sensei PR #30)
+**Done:** session reuse (844aaae9; was a refresh per dōjō call), D5 register only a changed
+offer (6e0869b4), rules pull 300 s → 3600 s (sensei 284b03bf). Daemon signed out of cloud
+dōjō (logs → 0); 60k revoked auth.refresh_tokens deleted.
+**Remains:** merge #8 → `make release-core` → sensei pin bump + #30 → release → install.
+**Note:** engine suite needs `SENSEI_FRONT_ENDS` (e.g. `../sensei-shell/app`);
+`a_live_edit_reaches_the_queue…` is timing-flaky under the full serial run.
