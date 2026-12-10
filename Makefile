@@ -177,8 +177,15 @@ update:
 	cargo update
 	$(MAKE) test
 
+# target/ may be a symlink to a separate build volume. Plain `cargo clean` deletes
+# the link, leaving the folder it names full and sending the next build back to the
+# main disk, so clean that folder instead, then put it back empty (cargo removes it,
+# and a build through a dangling link fails). A linked folder cargo never built
+# into has no CACHEDIR.TAG: nothing to clean, and cargo refuses it.
 clean:
-	cargo clean
+	@d=$$(readlink target 2>/dev/null); \
+	 if [ -n "$$d" ] && [ ! -f "$$d/CACHEDIR.TAG" ]; then :; \
+	 else cargo clean $${d:+--target-dir "$$d"} && { [ -z "$$d" ] || mkdir -p "$$d"; }; fi
 	@if [ -d database/backup ]; then find database/backup -name 'backup-*.dump' -mtime +7 -delete -print; fi
 
 clean-cache:
