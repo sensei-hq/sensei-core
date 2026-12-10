@@ -11,6 +11,7 @@ pub mod credentials;
 pub mod database;
 pub mod engines;
 pub mod host;
+pub mod host_login;
 pub mod pg_container;
 pub mod process_util;
 pub mod product;
