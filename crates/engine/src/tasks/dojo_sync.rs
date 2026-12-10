@@ -782,15 +782,9 @@ async fn register_offer(
     inputs: &[RepoInput<'_>],
     mark: &SyncMark<'_>,
 ) -> Result<user_plane::RegisterResult, String> {
-    let offer = match persona_memberships(pg, persona).await {
-        Ok(joined) => Some(offer_digest(inputs, &joined, chrono::Utc::now().date_naive())?),
-        // Without the memberships the fingerprint would be wrong, so register.
-        Err(e) => {
-            tracing::warn!(persona, error = %e, "dojo_sync: memberships unreadable; registering anyway");
-            None
-        }
-    };
-    if let Some(offer) = offer {
+    let joined = persona_memberships(pg, persona).await?;
+    let offer = offer_digest(inputs, &joined, chrono::Utc::now().date_naive())?;
+    {
         let accepted = ACCEPTED_OFFERS.lock().map_err(|e| e.to_string())?;
         if let Some((seen, answer)) = accepted.get(persona)
             && *seen == offer
@@ -850,7 +844,7 @@ async fn register_offer(
             "dojo_sync: repository not mapped to a tenant"
         );
     }
-    if let (Some(offer), true) = (offer, whole) {
+    if whole {
         ACCEPTED_OFFERS
             .lock()
             .map_err(|e| e.to_string())?
