@@ -192,13 +192,40 @@ pub const DB_POOL_MAX_LIFETIME_SECS: u64 = 300;
 /// Default: production install — port 7744, DB `sensei`, dir `~/.sensei/`.
 ///
 /// Set `SENSEI_INSTANCE=<name>` at runtime to derive an isolated DB + data
-/// directory (DB becomes `sensei_<name>`, dir becomes `~/.sensei-<name>/`).
-/// The daemon port is NOT affected — only one instance can run at a time
-/// per machine. Used by e2e tests to avoid clobbering the user's real
-/// `sensei` DB; set `SENSEI_INSTANCE=e2e` and the daemon talks to a
-/// throw-away `sensei_e2e` DB in `~/.sensei-e2e/`.
+/// directory + daemon port (DB becomes `sensei_<name>`, dir becomes
+/// `~/.sensei-<name>/`, port becomes the name's derived port — see
+/// [`daemon_port_for_instance`]). That is what lets an instance daemon run
+/// alongside the prod daemon on the same machine. Used by e2e tests to
+/// avoid clobbering the user's real `sensei` DB and port; set
+/// `SENSEI_INSTANCE=e2e` and the daemon talks to a throw-away `sensei_e2e`
+/// DB in `~/.sensei-e2e/` on 7745.
 /// The real install's data directory, under the home directory.
 const DEFAULT_DIR_SUFFIX: &str = ".sensei";
+
+/// The daemon port for an instance name. No instance (or empty) is the
+/// production port (7744); `e2e` is pinned at 7745 (the TS harness
+/// hardcodes the same number); any other name hashes deterministically
+/// into 18000..18899. Byte-exact matching: `"E2E"` is an unknown name.
+/// Unknown-name port collisions are a known non-goal — only one named
+/// instance runs at a time.
+pub fn daemon_port_for_instance(name: Option<&str>) -> u16 {
+    match name {
+        None | Some("") => DAEMON_PORT,
+        Some("e2e") => 7745,
+        Some(other) => 18000 + (fnv1a_64(other.as_bytes()) % 900) as u16,
+    }
+}
+
+/// FNV-1a, 64-bit, hand-rolled (no `fnv` dependency in this crate):
+/// offset basis 14695981039346656037, prime 1099511628211, wrapping.
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 14695981039346656037;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(1099511628211);
+    }
+    h
+}
 
 #[derive(Debug, Clone)]
 pub struct SenseiConfig {
@@ -214,7 +241,7 @@ impl SenseiConfig {
             Some(name) => (format!("sensei_{name}"), format!(".sensei-{name}")),
             None => ("sensei".to_string(), DEFAULT_DIR_SUFFIX.to_string()),
         };
-        Self { daemon_port: DAEMON_PORT, db_name, dir_suffix }
+        Self { daemon_port: daemon_port_for_instance(instance.as_deref()), db_name, dir_suffix }
     }
 
     /// This install's database URL ([`database_url`]). An error when `PGPORT`
@@ -621,8 +648,9 @@ mod tests {
              must be able to ask"
         );
         assert_eq!(cfg.db_name, "sensei_e2e", "db_url() names db_name");
-        // Port is NOT instance-scoped — only one instance runs at a time.
-        assert_eq!(cfg.daemon_port, 7744);
+        // The port IS instance-scoped (core #2's sibling gap): the e2e
+        // daemon binds 7745 so it coexists with the prod daemon.
+        assert_eq!(cfg.daemon_port, 7745);
         // Nor are the engines: like rustup's components they belong to the
         // machine, so an instance reads the real install's.
         assert_eq!(engines_dir(), home_dir().join(".sensei").join("engines"));
@@ -638,6 +666,21 @@ mod tests {
         unsafe {
             std::env::remove_var("SENSEI_INSTANCE");
         }
+    }
+
+    #[test]
+    fn daemon_port_for_instance_derives_per_instance_ports() {
+        // No instance (or empty) is prod.
+        assert_eq!(daemon_port_for_instance(None), 7744);
+        assert_eq!(daemon_port_for_instance(Some("")), 7744);
+        // The e2e instance is pinned (the TS harness hardcodes the same number).
+        assert_eq!(daemon_port_for_instance(Some("e2e")), 7745);
+        // Unknown names: deterministic, reserved block, never prod.
+        let a = daemon_port_for_instance(Some("whatever"));
+        assert!((18000..=18899).contains(&a) && a != 7744, "got {a}");
+        assert_eq!(daemon_port_for_instance(Some("whatever")), a, "same name, same port");
+        // Byte-exact: "E2E" is an unknown name, not the pinned one.
+        assert_ne!(daemon_port_for_instance(Some("E2E")), 7745);
     }
 
     #[test]
