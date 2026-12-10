@@ -12,9 +12,23 @@ use std::process::Command;
 include!("src/schema_select.rs");
 
 fn git(root: &Path, args: &[&str]) -> Vec<u8> {
-    let out = Command::new("git").arg("-C").arg(root).args(args).output().unwrap_or_else(|e| {
-        panic!("sensei-bootstrap build needs git to list the schema files: {e}")
-    });
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        // A consumer building the core inside a git hook inherits GIT_DIR /
+        // GIT_INDEX_FILE / … for the consumer's worktree, and `-C` loses to
+        // them: the build would read the consumer's repository instead of
+        // this checkout (core #2). Strip them so `-C` decides.
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_OBJECT_DIRECTORY")
+        .env_remove("GIT_COMMON_DIR")
+        .output()
+        .unwrap_or_else(|e| {
+            panic!("sensei-bootstrap build needs git to list the schema files: {e}")
+        });
     if !out.status.success() {
         panic!(
             "`git {}` failed — the schema is embedded from the git index, so the build must run in a git checkout: {}",
