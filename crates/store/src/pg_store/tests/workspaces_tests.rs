@@ -1525,14 +1525,8 @@ async fn membership_fixtures(
     s: &PgStore,
     tag: &str,
 ) -> (uuid::Uuid, uuid::Uuid, uuid::Uuid, uuid::Uuid) {
-    let a = s
-        .create_workspace(&format!("memb-{tag}-a"), None, None)
-        .await
-        .unwrap();
-    let b = s
-        .create_workspace(&format!("memb-{tag}-b"), None, None)
-        .await
-        .unwrap();
+    let a = s.create_workspace(&format!("memb-{tag}-a"), None, None).await.unwrap();
+    let b = s.create_workspace(&format!("memb-{tag}-b"), None, None).await.unwrap();
     let (folder, repo) = create_test_repo_folder(
         s,
         &format!("memb{tag}"),
@@ -1557,28 +1551,19 @@ async fn scan_reconcile_flip_leaves_only_the_new_workspace() {
     let tag = uuid::Uuid::new_v4().simple().to_string();
     let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
 
-    let removed = s
-        .reconcile_scan_membership_for_repository(&repo, &a)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &a).await.unwrap();
     assert!(removed.is_empty(), "first scan removes nothing: {removed:?}");
     assert_eq!(memberships_of(&s, &repo).await, vec![(a, "scan".to_string())]);
 
     // The flip A → B: A is taken away, B remains, and the caller is told.
-    let removed = s
-        .reconcile_scan_membership_for_repository(&repo, &b)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
     assert_eq!(removed, vec![a], "flip reports the workspace it removed the repo from");
     assert_eq!(memberships_of(&s, &repo).await, vec![(b, "scan".to_string())]);
     assert_eq!(s.workspace_membership_count(&a).await.unwrap(), 0);
     assert_eq!(s.workspace_membership_count(&b).await.unwrap(), 1);
 
     // The folder form (repo_scan path) reconciles identically.
-    let removed = s
-        .reconcile_scan_membership_for_folder(&folder, &a)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_folder(&folder, &a).await.unwrap();
     assert_eq!(removed, vec![b]);
     assert_eq!(memberships_of(&s, &repo).await, vec![(a, "scan".to_string())]);
 
@@ -1592,10 +1577,7 @@ async fn manual_membership_survives_scan_flip() {
     let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
 
     s.link_workspace_repository(&a, &repo).await.unwrap(); // manual
-    let removed = s
-        .reconcile_scan_membership_for_repository(&repo, &b)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
     assert!(removed.is_empty(), "a manual membership is never reconciled away");
 
     let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];
@@ -1611,15 +1593,10 @@ async fn manual_link_upgrades_scan_row_so_it_survives_flip() {
     let tag = uuid::Uuid::new_v4().simple().to_string();
     let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
 
-    s.reconcile_scan_membership_for_repository(&repo, &a)
-        .await
-        .unwrap(); // scan row
+    s.reconcile_scan_membership_for_repository(&repo, &a).await.unwrap(); // scan row
     s.link_workspace_repository(&a, &repo).await.unwrap(); // manual upgrade
 
-    let removed = s
-        .reconcile_scan_membership_for_repository(&repo, &b)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
     assert!(removed.is_empty(), "the upgraded row must not flip away: {removed:?}");
 
     let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];
@@ -1640,10 +1617,7 @@ async fn scan_link_never_downgrades_manual_row() {
         .await
         .unwrap(); // must NOT downgrade
 
-    let removed = s
-        .reconcile_scan_membership_for_repository(&repo, &b)
-        .await
-        .unwrap();
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
     assert!(removed.is_empty(), "downgraded-to-scan row would have flipped: {removed:?}");
 
     let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];

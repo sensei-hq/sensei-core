@@ -194,6 +194,31 @@ pub async fn scan_and_write_structure(
     summary
 }
 
+/// #14: a scan reconcile that took a repository out of a workspace may have
+/// emptied it. The scan never deletes workspace rows — the discovery reaper
+/// (`prune_empty_workspaces`, scan_root) owns deletion on its grace — but an
+/// emptied workspace is REPORTED so it does not linger unnoticed: a promoted
+/// workspace (renamed, or carrying sessions/memories) is never reaped and
+/// needs a human. A count failure is recorded like any other scan error.
+pub(crate) async fn report_emptied_workspace(
+    pg: &PgStore,
+    workspace_id: &uuid::Uuid,
+    repository_id: &uuid::Uuid,
+    errors: &mut Vec<String>,
+) {
+    match pg.workspace_membership_count(workspace_id).await {
+        Ok(0) => tracing::warn!(
+            workspace_id = %workspace_id,
+            repository_id = %repository_id,
+            "scan removed the last scan-derived membership; workspace left empty \
+             (discovery workspaces are reaped by prune_empty_workspaces; \
+             promoted ones need a human)"
+        ),
+        Ok(_) => {}
+        Err(e) => errors.push(format!("workspace_membership_count: {e}")),
+    }
+}
+
 async fn write_one_repo(
     pg: &PgStore,
     root: &std::path::Path,
@@ -272,10 +297,25 @@ async fn write_one_repo(
     // there, and a repository scanned after it resolved to NO workspace: the inner
     // join found nothing and the repo's rows vanished from every migrated view,
     // as an empty result indistinguishable from a genuinely empty one.
-    if let (Some(rid), Some(pid)) = (out.repository_id, workspace_id)
-        && let Err(e) = pg.link_workspace_repository(&pid, &rid).await
-    {
-        out.errors.push(format!("link_workspace_repository: {e}"));
+    //
+    // #14: the write is a RECONCILE, not a bare link. The row lands with
+    // `source = 'scan'` and this repository's other scan-derived rows are
+    // removed in the same transaction — so when the README's `workspace:`
+    // declaration flips A → B, the rescan takes the repo out of A instead
+    // of leaving it in both. Manual rows (hand assignments) are untouched.
+    // (`set_folder_workspace` above is no longer quite caller-less —
+    // `repo_scan`'s reconcile used it for its role prop; that path now
+    // writes props + reconcile separately, leaving the manual link to the
+    // senseid user path and tests.)
+    if let (Some(rid), Some(pid)) = (out.repository_id, workspace_id) {
+        match pg.reconcile_scan_membership_for_repository(&rid, &pid).await {
+            Ok(removed) => {
+                for ws in removed {
+                    report_emptied_workspace(pg, &ws, &rid, &mut out.errors).await;
+                }
+            }
+            Err(e) => out.errors.push(format!("reconcile_scan_membership: {e}")),
+        }
     }
 
     // ── Stage 2 ──────────────────────────────────────────────────────────
@@ -1823,28 +1863,17 @@ mod corpus {
         let (ws_a, ws_b) = (format!("flipa{tag}"), format!("flipb{tag}"));
         let repo = tmp.path().join(&folder);
         std::fs::create_dir_all(repo.join(".git")).unwrap();
-        std::fs::write(
-            repo.join("README.md"),
-            format!("---\nworkspace: {ws_a}\n---\n# f\n"),
-        )
-        .unwrap();
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: {ws_a}\n---\n# f\n"))
+            .unwrap();
 
         let root_id = resolve_watch_root(&pg, tmp.path()).await;
-        let first =
-            scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
-        let written = first
-            .repos
-            .iter()
-            .find(|r| r.repository_id.is_some())
-            .expect("repo written");
+        let first = scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+        let written = first.repos.iter().find(|r| r.repository_id.is_some()).expect("repo written");
         let repository_id = written.repository_id.expect("repository row");
 
         // The flip: same repo, new declaration, rescan.
-        std::fs::write(
-            repo.join("README.md"),
-            format!("---\nworkspace: {ws_b}\n---\n# f\n"),
-        )
-        .unwrap();
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: {ws_b}\n---\n# f\n"))
+            .unwrap();
         let _second =
             scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
 
