@@ -562,6 +562,7 @@ pub mod delivery;
 mod dojo;
 mod extensions;
 pub mod folders;
+pub use folders::WorkspaceMembershipSource;
 mod git_history;
 mod governance;
 mod graph;
