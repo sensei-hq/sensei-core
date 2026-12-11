@@ -1806,6 +1806,73 @@ mod corpus {
         assert_eq!(minted, 0, "no workspace named after the folder");
     }
 
+    /// #14: rescanning after the README's `workspace:` flips A → B must take
+    /// the repository OUT of A (its membership there was scan-derived),
+    /// leaving only B — while the A workspace ROW itself persists (the scan
+    /// reports emptied workspaces; it never deletes them — the discovery
+    /// reaper owns deletion, on its grace).
+    ///
+    /// Mutation that must break this test: drop the
+    /// `reconcile_scan_membership_for_repository` call from `write_one_repo`.
+    #[tokio::test]
+    async fn a_rescan_after_workspace_flip_leaves_only_the_new_workspace() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let tag = uuid::Uuid::new_v4().simple().to_string();
+        let folder = format!("flip{tag}");
+        let (ws_a, ws_b) = (format!("flipa{tag}"), format!("flipb{tag}"));
+        let repo = tmp.path().join(&folder);
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(
+            repo.join("README.md"),
+            format!("---\nworkspace: {ws_a}\n---\n# f\n"),
+        )
+        .unwrap();
+
+        let root_id = resolve_watch_root(&pg, tmp.path()).await;
+        let first =
+            scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+        let written = first
+            .repos
+            .iter()
+            .find(|r| r.repository_id.is_some())
+            .expect("repo written");
+        let repository_id = written.repository_id.expect("repository row");
+
+        // The flip: same repo, new declaration, rescan.
+        std::fs::write(
+            repo.join("README.md"),
+            format!("---\nworkspace: {ws_b}\n---\n# f\n"),
+        )
+        .unwrap();
+        let _second =
+            scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+
+        let linked: Vec<String> = sqlx_core::query_scalar::query_scalar(
+            "SELECT p.name FROM sensei.repositories_in_workspaces pr
+               JOIN sensei.workspaces p ON p.id = pr.workspace_id
+              WHERE pr.repository_id = $1 ORDER BY p.name",
+        )
+        .bind(repository_id)
+        .fetch_all(pg.pool())
+        .await
+        .expect("read junction");
+        assert_eq!(
+            linked,
+            vec![ws_b.clone()],
+            "after the flip the repo is only in B — the scan-derived A membership must be gone"
+        );
+
+        let a_rows: i64 = sqlx_core::query_scalar::query_scalar(
+            "SELECT count(*) FROM sensei.workspaces WHERE name = $1",
+        )
+        .bind(&ws_a)
+        .fetch_one(pg.pool())
+        .await
+        .expect("count A");
+        assert_eq!(a_rows, 1, "the scan never deletes the emptied workspace row");
+    }
+
     /// cargo test -p senseid --lib tasks::code_index::pipeline::corpus -- --ignored --nocapture
     /// ```
     ///
