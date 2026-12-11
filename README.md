@@ -1,3 +1,10 @@
+---
+organization: Sensei HQ
+workspace: Sensei
+role: library
+tagline: The core of Sensei — model, indexer, transcript, store, engine, foundation, schema
+---
+
 # sensei-core
 
 The core of [Sensei](https://github.com/sensei-hq/sensei): the model, the
