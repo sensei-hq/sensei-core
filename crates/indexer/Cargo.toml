@@ -1,6 +1,6 @@
 [package]
 name = "sensei-indexer"
-version = "0.29.6"
+version = "0.29.7"
 edition = "2024"
 description = "The sensei indexer: reads a checkout and returns its code graph as facts. Never touches the store."
 
