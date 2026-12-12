@@ -594,6 +594,7 @@ mod orm_reads;
 mod pruner;
 mod schema_store;
 pub use call_sites::{CallSiteColumns, StoredCallSite};
+pub use library::LibraryLookupError;
 pub use logs::Abandonments;
 pub use neighbourhood::NeighbourNode;
 pub use pruner::PruneReport;
