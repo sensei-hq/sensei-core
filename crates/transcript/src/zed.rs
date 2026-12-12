@@ -28,8 +28,11 @@ use super::{
 };
 use std::io::Read;
 use std::path::PathBuf;
-/// Skip a thread whose decompressed JSON exceeds this (pathological).
-const MAX_THREAD_BYTES: usize = 16 * 1024 * 1024;
+/// Decompression-bomb guard on one thread's JSON stream (#281). NOT a
+/// thread-size policy: real threads exceed the old 16MiB reject by
+/// multiples and parse from the zstd stream instead; this bound only
+/// stops a corrupt/hostile BLOB from expanding without limit.
+const STREAM_CAP_BYTES: u64 = 256 * 1024 * 1024;
 
 /// A normalized message — the common shape both schema versions collapse to.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,6 +65,17 @@ impl ZedAdapter {
         )
         .map_err(|e| tracing::debug!(error = %e, db = %self.db_path.display(), "zed: open threads.db failed"))
         .ok()
+    }
+
+    /// The raw compressed BLOB for one thread — the shared first step of
+    /// the streamed parse and the whole-string load.
+    fn load_blob(&self, key: &str) -> Option<Vec<u8>> {
+        let conn = self.open()?;
+        let blob = conn
+            .query_row("SELECT data FROM threads WHERE id = ?1", [key], |r| r.get(0))
+            .map_err(|e| tracing::debug!(error = %e, thread = key, "zed: load data failed"))
+            .ok()?;
+        Some(blob)
     }
 }
 
@@ -115,48 +129,82 @@ impl TranscriptAdapter for ZedAdapter {
     }
 
     fn load_content(&self, key: &str) -> Option<String> {
-        let conn = self.open()?;
-        let blob: Vec<u8> = conn
-            .query_row("SELECT data FROM threads WHERE id = ?1", [key], |r| r.get(0))
-            .map_err(|e| tracing::debug!(error = %e, thread = key, "zed: load data failed"))
+        let blob = self.load_blob(key)?;
+        let mut decoder = ruzstd::decoding::StreamingDecoder::new(blob.as_slice())
+            .map_err(|e| tracing::warn!(error = %e, "zed: zstd init failed"))
             .ok()?;
-        let json = decompress_zstd(&blob)?;
-        if json.len() > MAX_THREAD_BYTES {
+        // One byte past the cap, so an over-cap stream is NAMED oversized
+        // rather than silently truncated (#281).
+        let mut out = Vec::new();
+        decoder
+            .by_ref()
+            .take(STREAM_CAP_BYTES + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| tracing::warn!(error = %e, "zed: zstd decompress failed"))
+            .ok()?;
+        if out.len() as u64 > STREAM_CAP_BYTES {
             tracing::warn!(
                 thread = key,
-                size_mb = json.len() / 1_048_576,
-                "zed: skipping oversized thread"
+                cap_mb = STREAM_CAP_BYTES / 1_048_576,
+                "zed: skipping thread past the stream cap"
             );
             return None;
         }
-        Some(json)
+        String::from_utf8(out).map_err(|_| tracing::warn!("zed: thread JSON not valid UTF-8")).ok()
     }
 
     fn parse(&self, content: &str) -> ParsedTranscript {
-        let session = parse_zed_session(content);
-        ParsedTranscript {
-            turns: parse_zed_thread(content),
-            cwds: session.as_ref().map(|s| s.cwds.clone()).unwrap_or_default(),
-            events: session.map(|s| s.events).unwrap_or_default(),
-            model: extract_model(content),
-            tokens: extract_tokens(content),
-            messages: Vec::new(),
+        match serde_json::from_str::<serde_json::Value>(content) {
+            Ok(v) => parse_zed_value(&v),
+            // The parsers' old graceful failure mode: every part empty/None,
+            // never a fabricated transcript.
+            Err(_) => ParsedTranscript {
+                turns: Vec::new(),
+                cwds: Vec::new(),
+                events: Vec::new(),
+                model: None,
+                tokens: None,
+                messages: Vec::new(),
+            },
         }
+    }
+
+    /// Stream the thread straight from the zstd decoder into one JSON
+    /// value (#281) — no whole-thread String, no size reject below the
+    /// bomb guard. `load_content` remains for the raw-backup path.
+    fn parse_file(&self, key: &str) -> Option<ParsedTranscript> {
+        let blob = self.load_blob(key)?;
+        let decoder = ruzstd::decoding::StreamingDecoder::new(blob.as_slice())
+            .map_err(|e| tracing::warn!(error = %e, "zed: zstd init failed"))
+            .ok()?;
+        let Some(v) = thread_value_from_stream(decoder, STREAM_CAP_BYTES) else {
+            tracing::warn!(thread = key, "zed: thread JSON unparseable or past the stream cap");
+            return None;
+        };
+        Some(parse_zed_value(&v))
     }
 }
 
-/// zstd-decompress a thread BLOB to its JSON text. `None` on a malformed stream
-/// or non-UTF-8 output (logged, skipped — never panics on bad data).
-fn decompress_zstd(blob: &[u8]) -> Option<String> {
-    let mut decoder = ruzstd::decoding::StreamingDecoder::new(blob)
-        .map_err(|e| tracing::warn!(error = %e, "zed: zstd init failed"))
-        .ok()?;
-    let mut out = Vec::new();
-    decoder
-        .read_to_end(&mut out)
-        .map_err(|e| tracing::warn!(error = %e, "zed: zstd decompress failed"))
-        .ok()?;
-    String::from_utf8(out).map_err(|_| tracing::warn!("zed: thread JSON not valid UTF-8")).ok()
+/// Compose the normalized transcript from an already-parsed thread JSON
+/// value — the one shape both entry points (streamed `parse_file`,
+/// string `parse`) converge on.
+fn parse_zed_value(v: &serde_json::Value) -> ParsedTranscript {
+    let session = parse_zed_session(v);
+    ParsedTranscript {
+        turns: parse_zed_thread(v),
+        cwds: session.as_ref().map(|s| s.cwds.clone()).unwrap_or_default(),
+        events: session.map(|s| s.events).unwrap_or_default(),
+        model: extract_model(v),
+        tokens: extract_tokens(v),
+        messages: Vec::new(),
+    }
+}
+
+/// Parse one thread's JSON value from a decompressed stream, reading at
+/// most `cap` bytes (#281). A stream past the cap truncates mid-value
+/// and fails the parse — `None`, never a panic, never an unbounded read.
+fn thread_value_from_stream<R: Read>(r: R, cap: u64) -> Option<serde_json::Value> {
+    serde_json::from_reader(r.take(cap)).ok()
 }
 
 /// Total `(tokens_in, tokens_out)` for a Zed thread. Zed records usage per model
@@ -166,8 +214,7 @@ fn decompress_zstd(blob: &[u8]) -> Option<String> {
 /// grain as the Claude adapter (which sums per-message usage). Prefers the
 /// `cumulative_token_usage` summary when Zed has populated it. `None` when no usage
 /// is recorded (honest-empty — never a fabricated 0). Pure.
-pub fn extract_tokens(content: &str) -> Option<SessionTokens> {
-    let v: serde_json::Value = serde_json::from_str(content).ok()?;
+pub fn extract_tokens(v: &serde_json::Value) -> Option<SessionTokens> {
     // A TokenUsage object, kept SPLIT. Zed's cache keys are populated on only a
     // minority of threads (7 of 60 sampled), so they stay Option: absent means the
     // thread did not report caching, NOT that nothing was cached.
@@ -213,8 +260,7 @@ pub fn extract_tokens(content: &str) -> Option<SessionTokens> {
 }
 
 /// `{provider, model}` of the thread, or `None` if absent.
-pub fn extract_model(content: &str) -> Option<(String, String)> {
-    let v: serde_json::Value = serde_json::from_str(content).ok()?;
+pub fn extract_model(v: &serde_json::Value) -> Option<(String, String)> {
     let m = v.get("model")?;
     let provider = m.get("provider").and_then(|p| p.as_str())?.to_string();
     let model = m.get("model").and_then(|p| p.as_str())?.to_string();
@@ -281,18 +327,15 @@ fn thread_attrs(v: &serde_json::Value) -> serde_json::Value {
 /// metric layer despite being ingested. A turn's stamp is an interpolation, not a
 /// reading; it places a turn in the right day and order, which is what day-grain
 /// metrics need.
-pub fn parse_zed_thread(content: &str) -> Vec<TranscriptTurn> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(content) else {
-        return Vec::new();
-    };
-    let msgs = normalize_messages(&v);
+pub fn parse_zed_thread(v: &serde_json::Value) -> Vec<TranscriptTurn> {
+    let msgs = normalize_messages(v);
     // None when the thread records no start: a turn then keeps a NULL stamp rather
     // than being dated to the epoch, which would file real work under 1970.
-    let span = thread_span_ms(&v);
+    let span = thread_span_ms(v);
     // Thread-level, so every turn of the thread carries the same values — these
     // describe the THREAD, not the turn, and Zed records nothing finer.
-    let facts = thread_facts(&v);
-    let attrs = thread_attrs(&v);
+    let facts = thread_facts(v);
+    let attrs = thread_attrs(v);
     let prompt_total =
         msgs.iter().filter(|m| m.is_user && !m.text.trim().is_empty()).count() as i64;
     let mut turns: Vec<TranscriptTurn> = Vec::new();
@@ -349,10 +392,9 @@ pub fn parse_zed_thread(content: &str) -> Vec<TranscriptTurn> {
 /// `Stop`. cwds come from the worktree snapshot. Since Zed records no
 /// per-message timestamps, events are spread evenly across
 /// `[snapshot.timestamp, updated_at]` — monotonic order + correct duration. Pure.
-pub fn parse_zed_session(content: &str) -> Option<SynthSession> {
-    let v: serde_json::Value = serde_json::from_str(content).ok()?;
-    let cwds = worktree_paths(&v);
-    let msgs = normalize_messages(&v);
+pub fn parse_zed_session(v: &serde_json::Value) -> Option<SynthSession> {
+    let cwds = worktree_paths(v);
+    let msgs = normalize_messages(v);
 
     // Build the (untimed) event sequence first, then stamp it.
     enum Ev {
@@ -375,7 +417,7 @@ pub fn parse_zed_session(content: &str) -> Option<SynthSession> {
         return None;
     }
 
-    let span = thread_span_ms(&v).unwrap_or((0, 0));
+    let span = thread_span_ms(v).unwrap_or((0, 0));
     let n = seq.len() as i64;
     let ts_at = |i: i64| -> i64 { spread_ms(span, i, n) };
 
@@ -591,6 +633,11 @@ fn parse_iso_ms(s: &str) -> Option<i64> {
 mod tests {
     use super::*;
 
+    /// Fixture JSON as the value the parsers now consume.
+    fn val(s: &str) -> serde_json::Value {
+        serde_json::from_str(s).expect("fixture parses")
+    }
+
     // v0.3.0 (tagged) thread: User(Text+Mention) → Agent(Text+ToolUse) → User → Agent.
     const V3: &str = r#"{
       "version": "0.3.0",
@@ -625,7 +672,7 @@ mod tests {
 
     #[test]
     fn thread_attributes_are_promoted_and_the_raw_shape_is_kept() {
-        let turns = parse_zed_thread(V3);
+        let turns = parse_zed_thread(&val(V3));
         let f = &turns[0].facts;
         // completion_mode is Zed's effort analogue; V3 carries none, so honest-null.
         assert_eq!(f.effort, None);
@@ -648,7 +695,7 @@ mod tests {
           "initial_project_snapshot": {"timestamp": "2026-05-15T10:00:00.000Z"},
           "messages": [{"User": {"content": [{"Text": "go"}]}}]
         }"#;
-        let turns = parse_zed_thread(limited);
+        let turns = parse_zed_thread(&val(limited));
         assert_eq!(turns[0].facts.stop_reason.as_deref(), Some("tool_use_limit"));
         assert_eq!(turns[0].facts.effort.as_deref(), Some("burn"));
     }
@@ -657,7 +704,7 @@ mod tests {
     fn zed_leaves_branch_and_subagent_unset_rather_than_inventing_them() {
         // The SQLite columns exist but are empty (0 of 226 rows), so claiming a
         // value would be fabrication. Honest-null is the correct answer.
-        let f = &parse_zed_thread(V3)[0].facts;
+        let f = &parse_zed_thread(&val(V3))[0].facts;
         assert_eq!(f.git_branch, None);
         assert_eq!(f.is_sidechain, None);
     }
@@ -668,7 +715,7 @@ mod tests {
         // 1,986 captured turns were invisible to day-keyed metrics. Zed has no
         // PER-MESSAGE timestamp, but the THREAD records its span, which is enough
         // to place a turn in the right day.
-        let turns = parse_zed_thread(V3);
+        let turns = parse_zed_thread(&val(V3));
         assert_eq!(turns.len(), 2);
         let first = turns[0].started_at.expect("first turn is stamped");
         let second = turns[1].started_at.expect("second turn is stamped");
@@ -685,7 +732,7 @@ mod tests {
     fn a_single_turn_sits_at_the_window_start_not_the_end() {
         // With one prompt there is no interval to spread over; anchoring to the
         // start keeps it inside the session rather than at its close.
-        let turns = parse_zed_thread(V2);
+        let turns = parse_zed_thread(&val(V2));
         assert_eq!(turns.len(), 1);
         assert_eq!(turns[0].started_at.unwrap().to_rfc3339(), "2026-03-01T12:00:00+00:00");
     }
@@ -699,7 +746,7 @@ mod tests {
           "updated_at": "2026-05-15T10:30:00.000Z",
           "messages": [{"User": {"content": [{"Text": "hello"}]}}]
         }"#;
-        let turns = parse_zed_thread(no_ts);
+        let turns = parse_zed_thread(&val(no_ts));
         assert_eq!(turns.len(), 1);
         assert_eq!(turns[0].started_at, None);
     }
@@ -708,8 +755,8 @@ mod tests {
     fn turn_stamps_agree_with_the_synthesized_event_window() {
         // Both paths derive from the same span helpers, so a turn can never land
         // outside the events reconstructed from the same thread.
-        let turns = parse_zed_thread(V3);
-        let sess = parse_zed_session(V3).expect("session parses");
+        let turns = parse_zed_thread(&val(V3));
+        let sess = parse_zed_session(&val(V3)).expect("session parses");
         let first_ev = sess.events.iter().map(|e| e.ts).min().unwrap();
         let last_ev = sess.events.iter().map(|e| e.ts).max().unwrap();
         for t in &turns {
@@ -723,9 +770,9 @@ mod tests {
 
     #[test]
     fn extract_model_reads_provider_and_model() {
-        assert_eq!(extract_model(V3), Some(("copilot_chat".into(), "GPT-5".into())));
-        assert_eq!(extract_model(V2), Some(("ollama".into(), "gemma4:latest".into())));
-        assert_eq!(extract_model("{}"), None);
+        assert_eq!(extract_model(&val(V3)), Some(("copilot_chat".into(), "GPT-5".into())));
+        assert_eq!(extract_model(&val(V2)), Some(("ollama".into(), "gemma4:latest".into())));
+        assert_eq!(extract_model(&val("{}")), None);
     }
 
     #[test]
@@ -735,24 +782,24 @@ mod tests {
             "r1":{"input_tokens":12427,"output_tokens":406},
             "r2":{"input_tokens":13448,"output_tokens":1}
         }}"#;
-        let pr = extract_tokens(per_req).expect("usage parsed");
+        let pr = extract_tokens(&val(per_req)).expect("usage parsed");
         assert_eq!(pr.total_input(), 25875, "summed across requests");
         assert_eq!(pr.output, 407);
         // Populated cumulative summary wins over the request map, and folds cache into input.
         let cumulative = r#"{"cumulative_token_usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":50},
                              "request_token_usage":{"r1":{"input_tokens":1,"output_tokens":1}}}"#;
-        let cu = extract_tokens(cumulative).expect("usage parsed");
+        let cu = extract_tokens(&val(cumulative)).expect("usage parsed");
         assert_eq!(cu.input, 100, "cumulative preferred, and cache is NOT folded in");
         assert_eq!(cu.cache_read, Some(900));
         assert_eq!(cu.total_input(), 1000, "the folded meaning remains available");
         // No usage recorded ⇒ honest-None, never a fabricated (0,0).
-        assert_eq!(extract_tokens(r#"{"messages":[]}"#), None);
-        assert_eq!(extract_tokens("not json"), None);
+        assert_eq!(extract_tokens(&val(r#"{"messages":[]}"#)), None);
+        assert_eq!(extract_tokens(&serde_json::Value::Null), None);
     }
 
     #[test]
     fn parse_v3_tagged_pairs_turns_excluding_thinking_and_tooluse() {
-        let turns = parse_zed_thread(V3);
+        let turns = parse_zed_thread(&val(V3));
         assert_eq!(turns.len(), 2, "two user prompts ⇒ two turns");
         assert_eq!(turns[0].turn_index, 1);
         assert_eq!(turns[0].user_text.as_deref(), Some("fix the toc builder"));
@@ -763,7 +810,7 @@ mod tests {
 
     #[test]
     fn parse_v2_flat_pairs_turns() {
-        let turns = parse_zed_thread(V2);
+        let turns = parse_zed_thread(&val(V2));
         assert_eq!(turns.len(), 1);
         assert_eq!(turns[0].user_text.as_deref(), Some("check the front-matter toc"));
         assert_eq!(turns[0].assistant_text, "Checking.");
@@ -771,7 +818,7 @@ mod tests {
 
     #[test]
     fn parse_session_v3_reconstructs_events_and_cwd() {
-        let s = parse_zed_session(V3).unwrap();
+        let s = parse_zed_session(&val(V3)).unwrap();
         assert_eq!(s.cwds, vec!["/Users/dev/Developer/rokkit".to_string()]);
         let kinds: Vec<&str> = s.events.iter().map(|e| e.event_type.as_str()).collect();
         assert_eq!(kinds, vec!["UserPromptSubmit", "PostToolUse", "UserPromptSubmit", "Stop"]);
@@ -787,7 +834,7 @@ mod tests {
 
     #[test]
     fn parse_session_timestamps_span_snapshot_to_updated_at() {
-        let s = parse_zed_session(V3).unwrap();
+        let s = parse_zed_session(&val(V3)).unwrap();
         let start = parse_iso_ms("2026-05-15T10:00:00.000Z").unwrap();
         let end = parse_iso_ms("2026-05-15T10:30:00.000Z").unwrap();
         assert_eq!(s.events.first().unwrap().ts, start, "first event at snapshot start");
@@ -798,7 +845,7 @@ mod tests {
 
     #[test]
     fn parse_session_v2_uses_tool_input_path() {
-        let s = parse_zed_session(V2).unwrap();
+        let s = parse_zed_session(&val(V2)).unwrap();
         assert_eq!(s.cwds, vec!["/Users/dev/Developer/dbd".to_string()]);
         let tool = s.events.iter().find(|e| e.event_type == "PostToolUse").unwrap();
         assert_eq!(tool.tool_name.as_deref(), Some("find_path"));
@@ -807,14 +854,14 @@ mod tests {
 
     #[test]
     fn parse_session_none_without_events() {
-        assert!(parse_zed_session(r#"{"messages":[]}"#).is_none());
-        assert!(parse_zed_session("not json").is_none());
+        assert!(parse_zed_session(&val(r#"{"messages":[]}"#)).is_none());
+        assert!(parse_zed_session(&serde_json::Value::Null).is_none());
     }
 
     #[test]
     fn malformed_content_yields_no_turns() {
-        assert!(parse_zed_thread("not json").is_empty());
-        assert!(parse_zed_thread(r#"{"messages":"oops"}"#).is_empty());
+        assert!(parse_zed_thread(&serde_json::Value::Null).is_empty());
+        assert!(parse_zed_thread(&val(r#"{"messages":"oops"}"#)).is_empty());
     }
 
     /// A thread JSON past the old 16MiB reject: padding in one user
@@ -846,10 +893,7 @@ mod tests {
             .expect("oversized thread parses from the stream");
         let parsed = parse_zed_value(&v);
         assert_eq!(parsed.turns.len(), 1);
-        assert_eq!(
-            parsed.model,
-            Some(("copilot_chat".to_string(), "GPT-5".to_string()))
-        );
+        assert_eq!(parsed.model, Some(("copilot_chat".to_string(), "GPT-5".to_string())));
     }
 
     #[test]
@@ -860,11 +904,8 @@ mod tests {
             "truncated by the cap fails the parse, never panics"
         );
         assert!(
-            thread_value_from_stream(
-                std::io::Cursor::new(&b"not json"[..]),
-                STREAM_CAP_BYTES
-            )
-            .is_none()
+            thread_value_from_stream(std::io::Cursor::new(&b"not json"[..]), STREAM_CAP_BYTES)
+                .is_none()
         );
     }
 }
