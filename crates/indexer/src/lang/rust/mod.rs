@@ -1422,6 +1422,55 @@ pub fn free(w: &Widget) -> u32 { w.width }
         );
     }
 
+    /// `impl From<Thing> for String`: the self type is the standard library's,
+    /// brought in by the prelude rather than by any import this file wrote, so
+    /// the library guard above cannot see it — and an owner minted from it is
+    /// a type no declaration in this package mints (R4). The resolver's
+    /// ownership pin caught it over this repo (`LibraryLookupError`'s `From`
+    /// impl in the store). Members are still declared; they are owned by
+    /// nobody. A primitive self type is the same shape.
+    ///
+    /// The mutation that must break it: drop the builtin check in
+    /// `Walk::impl_block`.
+    #[test]
+    fn a_trait_impl_on_a_builtin_type_names_no_type_here() {
+        let facts = facts(
+            "m",
+            "pub struct Thing;\n\
+             pub trait Conv { fn conv(&self) -> Thing; }\n\
+             impl Conv for Thing {\n    fn conv(&self) -> Thing { Thing }\n}\n\
+             impl From<Thing> for String {\n    fn from(_: Thing) -> String { String::new() }\n}\n\
+             impl From<Thing> for i64 {\n    fn from(_: Thing) -> i64 { 0 }\n}\n",
+        );
+        let got = fqns(&facts);
+        for invented in ["rust·p·m·String·item", "rust·p·m·i64·item"] {
+            assert!(!got.contains(&invented), "a symbol minted for the builtin type: {got:?}");
+            let edges: Vec<String> = facts
+                .relations
+                .iter()
+                .filter(|r| {
+                    r.child.as_str() == invented
+                        || matches!(&r.parent, Resolution::Resolved { fqn, .. } if fqn.as_str() == invented)
+                })
+                .map(|r| format!("{:?} {} → {:?}", r.kind, r.child, r.parent))
+                .collect();
+            assert!(edges.is_empty(), "an edge names the builtin type as declared here: {edges:?}");
+        }
+        assert!(
+            got.iter().any(|f| f.ends_with("·from·item") && f.contains("·String·")),
+            "the block's method is still declared: {got:?}"
+        );
+        // ANTI-VACUITY: the local trait impl in the same fixture still owns.
+        assert!(
+            facts.relations.iter().any(|r| {
+                r.kind == RelationKind::Owns
+                    && matches!(&r.parent, Resolution::Resolved { fqn, .. } if fqn.as_str() == "rust·p·m·Thing·item")
+            }),
+            "the local type's impl stopped owning its members: {:?}",
+            facts.relations
+        );
+    }
+
     /// A derive the walk does not know mints NOTHING, rather than a guess.
     #[test]
     fn an_unknown_derive_declares_no_member() {
