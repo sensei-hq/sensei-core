@@ -296,6 +296,24 @@ const PRELUDE: &[(&str, &str, &str)] = &[
     ("compile_error", "std", "compile_error"),
 ];
 
+/// The primitive type names. Unlike [`PRELUDE`] these are not bindings the
+/// prelude re-exports from a module path — they are the language's own type
+/// names — but they arrive in scope the same way: with nothing written. An
+/// impl header naming one (`impl From<Thing> for i64`) is about the
+/// primitive, never about a declaration in this package.
+const PRIMITIVES: &[&str] = &[
+    "bool", "char", "str", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64",
+    "u128", "usize", "f16", "f32", "f64", "f128",
+];
+
+/// Whether `name` is a type Rust puts in scope for free: a prelude type or a
+/// primitive. The walk asks it of an impl header's self type, where such a
+/// name is the standard library's type and never a declaration here — no
+/// import wrote it down, so the import-based answers cannot see it.
+pub(super) fn is_builtin_type(name: &str) -> bool {
+    PRELUDE.iter().any(|(n, _, _)| *n == name) || PRIMITIVES.contains(&name)
+}
+
 /// Members every value has, from a blanket impl or a derive.
 ///
 /// A miss on one of these is not a gap anybody can close — no first-party
