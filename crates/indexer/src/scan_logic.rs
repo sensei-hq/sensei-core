@@ -1728,6 +1728,26 @@ mod tests {
         }
     }
 
+    /// **SIBLING ORDER IS BY PATH, EVERY RUN (#584).** The tree was built
+    /// from a `HashSet` sorted by depth only, so sibling creation order
+    /// varied per run. Many siblings make the sortedness assertion
+    /// deterministic: hash order essentially never coincides with path
+    /// order at this width.
+    #[test]
+    fn subfolder_tree_orders_siblings_by_path() {
+        let root = Path::new("/repo");
+        let mut dirs: Vec<PathBuf> =
+            (0..12).map(|i| PathBuf::from(format!("/repo/d{i:02}"))).collect();
+        dirs.push(PathBuf::from("/repo/src/z"));
+        dirs.push(PathBuf::from("/repo/src/a"));
+        dirs.push(PathBuf::from("/repo/src/m"));
+        let tree = subfolder_tree(root, &dirs);
+        let got: Vec<PathBuf> = tree.iter().map(|(d, _)| d.clone()).collect();
+        let mut want = got.clone();
+        want.sort_by_key(|d| (d.components().count(), d.clone()));
+        assert_eq!(got, want, "tree order is (depth, path): {got:?}");
+    }
+
     #[test]
     fn monorepo_detected() {
         let tmp = tempfile::tempdir().unwrap();

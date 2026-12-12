@@ -903,6 +903,155 @@ mod tests {
         }
     }
 
+    /// A scripted engine: `compile()` runs `script` (shell text with
+    /// `{output}` substituted) after logging the run to `counter`.
+    struct Scripted {
+        counter: std::path::PathBuf,
+        script: &'static str,
+        configs: &'static [&'static str],
+    }
+    impl CompilerEngine for Scripted {
+        fn manifest(&self) -> &'static str {
+            "Cargo.toml"
+        }
+        fn locate(&self, package_dir: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec!["-c".into(), format!("echo {package_dir}/Cargo.toml")],
+                cwd: package_dir.into(),
+            }
+        }
+        fn project_root(&self, located: &str) -> Option<String> {
+            located.trim().strip_suffix("/Cargo.toml").map(String::from)
+        }
+        fn locate_compiler(&self, root: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec!["-c".into(), "echo sh".into()],
+                cwd: root.into(),
+            }
+        }
+        fn sources(&self) -> &'static [&'static str] {
+            &["rs", "toml", "lock"]
+        }
+        fn configs(&self) -> &'static [&'static str] {
+            self.configs
+        }
+        fn compile(&self, _compiler: &str, root: &str, output: &str, _config: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec![
+                    "-c".into(),
+                    format!(
+                        "echo run >> '{c}'; {s}",
+                        c = self.counter.display(),
+                        s = self.script.replace("{output}", output)
+                    ),
+                ],
+                cwd: root.into(),
+            }
+        }
+        fn target(&self, _: &str, _: &CompilerIndex, _: &dyn Declarations) -> Result<Fqn, Reason> {
+            Err(Reason::SymbolUnnamed)
+        }
+    }
+
+    /// The temp files one root's compiles left in the shared folder.
+    fn compiler_temp_leftovers(root: &Path) -> Vec<String> {
+        let dir = std::env::temp_dir().join("sensei-compiler");
+        let prefix: String = root
+            .to_string_lossy()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                n.starts_with(&prefix).then_some(n)
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn scripted_root() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = canonical(dir.path());
+        std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        (dir, root)
+    }
+
+    /// **A COMPILE LEAVES NO TEMP FILES BEHIND (#592).** The `.scip` and
+    /// `.config.json` outputs under the shared temp folder are read back
+    /// into memory; keeping them grew that folder to gigabytes.
+    #[tokio::test]
+    async fn a_successful_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: ": > '{output}'",
+            configs: &["{}", "{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let got = compile_inner(engine, &root, "fingerprint592ok", &std::collections::BTreeMap::new()).await;
+        assert!(got.is_ok(), "compile failed: {:?}", got.err());
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    #[tokio::test]
+    async fn a_failed_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "echo x > '{output}'; exit 3",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let got = compile_inner(engine, &root, "fingerprint592fail", &std::collections::BTreeMap::new()).await;
+        assert!(got.is_err(), "compile unexpectedly ok");
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    #[tokio::test]
+    async fn a_garbage_index_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "printf 'not-a-scip-index' > '{output}'",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let _ = compile_inner(engine, &root, "fingerprint592garbage", &std::collections::BTreeMap::new()).await;
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    /// **ABANDONMENT IS AN EXIT TOO (#592).** When the executor's budget
+    /// fires it drops the compile future; cleanup must still happen.
+    #[tokio::test]
+    async fn an_abandoned_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "echo x > '{output}'; sleep 5",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let owned = root.clone();
+        let handle = tokio::spawn(async move {
+            compile_inner(engine, &owned, "fingerprint592drop", &std::collections::BTreeMap::new()).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        handle.abort();
+        let _ = handle.await;
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
     /// **A COMPILE IS KEYED BY WHAT IT COMPILES, NOT BY WHO ASKS.** Gates fire
     /// several times a scan; each used to wipe the sessions and compile again,
     /// concurrently. An unchanged project now reuses its compile; a changed one
