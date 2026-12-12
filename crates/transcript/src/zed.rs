@@ -816,4 +816,55 @@ mod tests {
         assert!(parse_zed_thread("not json").is_empty());
         assert!(parse_zed_thread(r#"{"messages":"oops"}"#).is_empty());
     }
+
+    /// A thread JSON past the old 16MiB reject: padding in one user
+    /// message, shaped exactly like a real long thread.
+    fn oversized_thread_json() -> String {
+        let pad = "x".repeat(17 * 1024 * 1024);
+        format!(
+            r#"{{
+      "version": "0.3.0",
+      "updated_at": "2026-05-15T10:30:00.000Z",
+      "model": {{"provider": "copilot_chat", "model": "GPT-5"}},
+      "initial_project_snapshot": {{
+        "timestamp": "2026-05-15T10:00:00.000Z",
+        "worktree_snapshots": [{{"worktree_path": "/tmp/big"}}]
+      }},
+      "messages": [
+        {{"User": {{"content": [{{"Text": "{pad}"}}]}}}},
+        {{"Agent": {{"content": [{{"Text": "done"}}]}}}}
+      ]
+    }}"#
+        )
+    }
+
+    #[test]
+    fn an_oversized_thread_parses_from_the_stream() {
+        let big = oversized_thread_json();
+        assert!(big.len() > 16 * 1024 * 1024, "fixture exceeds the old reject cap");
+        let v = thread_value_from_stream(std::io::Cursor::new(big.as_bytes()), STREAM_CAP_BYTES)
+            .expect("oversized thread parses from the stream");
+        let parsed = parse_zed_value(&v);
+        assert_eq!(parsed.turns.len(), 1);
+        assert_eq!(
+            parsed.model,
+            Some(("copilot_chat".to_string(), "GPT-5".to_string()))
+        );
+    }
+
+    #[test]
+    fn a_stream_past_the_cap_is_none_not_a_panic() {
+        let big = oversized_thread_json();
+        assert!(
+            thread_value_from_stream(std::io::Cursor::new(big.as_bytes()), 1024).is_none(),
+            "truncated by the cap fails the parse, never panics"
+        );
+        assert!(
+            thread_value_from_stream(
+                std::io::Cursor::new(&b"not json"[..]),
+                STREAM_CAP_BYTES
+            )
+            .is_none()
+        );
+    }
 }
