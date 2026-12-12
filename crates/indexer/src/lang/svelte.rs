@@ -278,6 +278,8 @@ mod tests {
 
     /// A component with no script is a component, not a failed read: its markup
     /// is still use sites, and `Ok` with no symbols is the honest answer.
+    /// The component declares ITSELF as a findable Function (#26) — a file
+    /// that declares no node has nothing an import can point at.
     #[test]
     fn a_component_with_no_script_declares_only_itself() {
         let facts = facts("<p>{title}</p>\n");
@@ -285,13 +287,34 @@ mod tests {
             facts.symbols.iter().map(|s| s.fqn.as_str()).collect::<Vec<&str>>(),
             vec!["typescript·pkg·lib·Comp·mod"],
             "a component with no script declares nothing OF ITS OWN — but it is still a \
-             module, and a file that declares no node has nothing an import can point at"
+             component, and a file that declares no node has nothing an import can point at"
         );
         assert_eq!(
             facts.symbols[0].kind,
-            sensei_model::model::code_graph::facts::SymbolKind::Module
+            sensei_model::model::code_graph::facts::SymbolKind::Function
+        );
+        assert_eq!(
+            facts.symbols[0].visibility,
+            sensei_model::model::code_graph::facts::Visibility::Public
         );
         assert_eq!(facts.language, Language::TypeScript);
+    }
+
+    /// With a script present the component symbol still leads, findable by
+    /// name and kind, and the script's own symbols follow (#26).
+    #[test]
+    fn a_component_with_a_script_leads_with_itself() {
+        let facts = facts("<script>\nfunction go() {}\n</script>\n<p>{go()}</p>\n");
+        assert_eq!(facts.symbols[0].name, "Comp");
+        assert_eq!(
+            facts.symbols[0].kind,
+            sensei_model::model::code_graph::facts::SymbolKind::Function
+        );
+        assert!(
+            facts.symbols.iter().any(|s| s.name == "go"),
+            "script symbols still declared: {:?}",
+            facts.symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>()
+        );
     }
 
     /// The style block is CSS. Reading it as script would produce a tree full
