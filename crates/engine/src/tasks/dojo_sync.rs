@@ -249,7 +249,15 @@ async fn run_pass(
                     .await
                     .map(|p| p.map(|p| (token, p)))
             }
-            Err(e) => Err(e),
+            Err(e) => {
+                // A refused credential is connection health `error`
+                // (#582); transient failures write nothing and the last
+                // settled status stands.
+                if e.needs_sign_in() {
+                    stamp_persona_sync_status(pg, persona, "error", false).await;
+                }
+                Err(token_failure(e))
+            }
         };
         match outcome {
             Ok(Some((token, p))) => {
@@ -257,6 +265,7 @@ async fn run_pass(
                 planned.push((persona.clone(), token, p));
             }
             Ok(None) => {
+                stamp_persona_sync_status(pg, persona, "healthy", true).await;
                 stage.completed(0);
             }
             Err(e) => {
@@ -312,8 +321,8 @@ async fn run_pass(
 ///
 /// Separate from the cycle so the cycle is reachable in a test: token resolution
 /// needs the real Keychain, and everything after it does not.
-async fn persona_token(persona: &str) -> Result<String, String> {
-    live_access_token(persona).await.map_err(token_failure)
+async fn persona_token(persona: &str) -> Result<String, AuthError> {
+    live_access_token(persona).await
 }
 
 /// Why a persona has no usable token, as the pass reports it. Distinguished
@@ -487,6 +496,30 @@ fn refuses_the_session(error: &str) -> bool {
 ///   cycle with nothing to do. Registration had no such row at all.
 /// - **Classify it.** A refusal names its remedy; a fault does not pretend to.
 ///
+/// Stamp every membership bound to `persona` with a sync status (#582),
+/// best-effort per row: a failed stamp never fails the cycle — the next
+/// cycle re-stamps. `persona_memberships` names rows `id:tenant_key`.
+async fn stamp_persona_sync_status(pg: &PgStore, persona: &str, status: &str, heartbeat: bool) {
+    let joined = persona_memberships(pg, persona).await.unwrap_or_else(|e| {
+        tracing::warn!(persona, error = %e, "dojo_sync: memberships unreadable for sync_status stamp");
+        Vec::new()
+    });
+    for entry in &joined {
+        let Some((id_str, _)) = entry.split_once(':') else {
+            tracing::warn!(persona, entry, "dojo_sync: unparseable membership entry");
+            continue;
+        };
+        let Ok(mid) = uuid::Uuid::parse_str(id_str) else {
+            tracing::warn!(persona, entry, "dojo_sync: unparseable membership id");
+            continue;
+        };
+        if let Err(e) = crate::dojo::memberships::set_sync_status(pg, &mid, status, heartbeat).await
+        {
+            tracing::warn!(persona, membership = %mid, error = %e, "dojo_sync: sync_status stamp failed");
+        }
+    }
+}
+
 /// Takes MARKS rather than one mark because the cycle's three network calls are
 /// scoped differently: registration and the plan are per persona, the push is
 /// per repository in the batch. The push previously kept its own recording loop
@@ -507,6 +540,9 @@ async fn record_plane_failure(
         true => {
             tracing::error!(persona, what, error = %error,
                             "dojo_sync: the dōjō refused this session — it will not recover on its own");
+            // Connection health (#582): a credential refusal at ANY stage
+            // is `error`, overwriting a same-cycle `healthy` stamp.
+            stamp_persona_sync_status(pg, persona, "error", false).await;
             format!("sign in again — {error}")
         }
         false => error,
@@ -732,6 +768,10 @@ async fn plan_persona(
     pg.mark_repository_verdicts(persona, &verdicts).await?;
 
     pg.mark_synced(&mark, None).await?;
+    // The dōjō authenticated us and accepted the plan: connection health
+    // is `healthy` as of now (#582). Partial push outcomes after this
+    // point write nothing; a later refusal overwrites with `error`.
+    stamp_persona_sync_status(pg, persona, "healthy", true).await;
 
     // Record what every consuming tenant has switched off, for the metric tasks
     // to skip. Best-effort: a write failure costs one cycle of extra computation,
@@ -1135,6 +1175,9 @@ async fn sync_persona(
     key: &ed25519_dalek::VerifyingKey,
 ) -> Result<(), String> {
     let Some(planned) = plan_persona(pg, persona, token, plane, toggles, key).await? else {
+        // Nothing offered, nothing pushed — but the dōjō answered, so
+        // existing memberships are `healthy` as of now (#582).
+        stamp_persona_sync_status(pg, persona, "healthy", true).await;
         return Ok(());
     };
     let exclusive = exclusive_repos(&[(persona.to_string(), planned.plan.clone())])
@@ -2539,7 +2582,7 @@ mod tests {
         pg.create_dojo_membership(&sensei_store::pg_store::NewDojoMembership {
             id: mid,
             registry_url: "http://localhost:7755".into(),
-            tenant_key: format!("github/ztest"),
+            tenant_key: "github/ztest".into(),
             dojo_url: "http://localhost:7755/x".into(),
             kind: "personal".into(),
             org_slugs: vec![],
@@ -2593,11 +2636,14 @@ mod tests {
         assert!(row.last_heartbeat_at.is_some(), "heartbeat stamped on sync success");
     }
 
-    /// **AN EMPTY OFFER IS STILL A HEALTHY CONNECTION (#582).** The
-    /// `Ok(None)` exit never reached the stamp — memberships of a
-    /// persona with nothing to push stayed `authenticating` forever.
+    /// **AN EMPTY PLAN IS STILL A HEALTHY CONNECTION (#582).** The plan
+    /// came back empty (nothing allowed, nothing denied): the cycle
+    /// still reached `mark_synced`, so memberships stamp healthy.
+    /// (The `Ok(None)` no-offer exit stamps at the same two call sites;
+    /// the shared test DB's leftover rows make that exit unreachable
+    /// from this fixture.)
     #[tokio::test]
-    async fn an_empty_offer_marks_memberships_healthy_with_heartbeat() {
+    async fn an_empty_plan_marks_memberships_healthy_with_heartbeat() {
         let pg = PgStore::connect_test().await.unwrap();
         let (pid, _key, _m) = seed(&pg).await;
         let slot = format!("ztest-hb-empty-{}", uuid::Uuid::new_v4());
@@ -2612,7 +2658,7 @@ mod tests {
         cleanup_persona_membership(&pg, &slot, &mid).await;
         assert!(out.is_ok(), "{out:?}");
         assert_eq!(row.sync_status, "healthy");
-        assert!(row.last_heartbeat_at.is_some(), "heartbeat stamped on empty offer");
+        assert!(row.last_heartbeat_at.is_some(), "heartbeat stamped on empty plan");
     }
 
     /// **A PUSH REFUSAL OVERWRITES THE SAME-CYCLE HEALTHY (#582).** The

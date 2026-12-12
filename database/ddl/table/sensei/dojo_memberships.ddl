@@ -29,7 +29,7 @@ create table if not exists dojo_memberships (
 , attribution_default  text        not null default 'named'         -- named | anonymous
 , sync_status          text        not null default 'authenticating' -- healthy | stale | error | authenticating
 , last_seq             bigint      not null default 0    -- downstream-artifact pull cursor (C7): the last dojo.artifacts seq mirrored into sensei.dojo_inbox
-, last_heartbeat_at    timestamptz               -- intended: last successful federation heartbeat. NO WRITER EXISTS — see the column comment below
+, last_heartbeat_at    timestamptz               -- last successful sync-plan acceptance (the #582 heartbeat stamp)
 , enabled              boolean     not null default true
 , created_at           timestamptz not null default now()
 , updated_at           timestamptz not null default now()
@@ -52,7 +52,7 @@ comment on column dojo_memberships.kind
 comment on column dojo_memberships.org_slugs
      is 'Git-remote owner slugs this membership covers (lowercased), mirrored from dojo.memberships.org_slugs. dojo/routing.rs::infer_binding matches a workspace''s repo owner against this set to SUGGEST a binding (confirm-inferred in the About panel) — it never auto-commits.';
 comment on column dojo_memberships.sync_status
-     is 'Intended: last-known connection health (healthy | stale | error | authenticating), derived on the daemon side from last_heartbeat_at. NOT IMPLEMENTED — the producer does not exist. Nothing writes last_heartbeat_at anywhere in the codebase, and the only sync_status setter (dojo::memberships::set_sync_status) is dead code with no callers, so every row is stuck at the ''authenticating'' literal written once when the sync joins it. Treat this column as a designed seam, not as data.';
+     is 'Last-known connection health (healthy | error | authenticating), written by the daemon sync cycle (#582): healthy when the dōjō accepts the persona''s sync plan (or answers with an empty offer), error when the credential itself is refused at any stage — a same-cycle refusal overwrites a healthy stamp. Transient failures (unreachable dōjō, unreadable credential, partial push) write nothing, so the last settled status stands; rows start at authenticating on join. No read-side stale derivation exists yet — healthy stays healthy until the next cycle settles it.';
 
 comment on column dojo_memberships.last_heartbeat_at
-     is 'Intended: the last successful federation heartbeat, driving the sync_status derivation. HAS NO WRITER. There is no heartbeat endpoint and no UPDATE against this column anywhere — daemon, dojo or app. The only real heartbeat in the system is activity.runs.heartbeat_at, which is run liveness and never touches memberships. Always NULL today.';
+     is 'When the persona''s sync plan was last accepted by the dōjō (#582): stamped by the same UPDATE that sets sync_status=healthy, and left untouched by refusals and transient failures, so it always names the last successful contact. NULL until the first accepted plan. (activity.runs.heartbeat_at is run liveness and never touches memberships.)';
