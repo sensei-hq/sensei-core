@@ -27,7 +27,9 @@
 use super::javascript;
 use super::{LanguageAdapter, ReadError, Source, TypeHomes};
 use crate::resolve::Grammar;
-use sensei_model::model::code_graph::facts::{FileFacts, Fqn, Language};
+use sensei_model::model::code_graph::facts::{
+    DeclaredType, FileFacts, Fqn, Language, Symbol, SymbolKind, Visibility,
+};
 use sensei_model::model::code_graph::fqn::FqnError;
 
 /// Svelte, as the registry sees it. It DELEGATES to TypeScript rather than
@@ -88,11 +90,24 @@ pub fn read(source: &Source<'_>, types: &TypeHomes) -> Result<FileFacts, ReadErr
         from.clone(),
         javascript::Markup::Svelte,
     )?;
-    // A component is a module like any other file. See `common::file_module`.
+    // The component declares ITSELF (#26): a findable Function named by the
+    // file, Public because a component is exported by being the file. The
+    // FQN keeps its mod suffix (Reach::Mod) — deliberate: resolution keys
+    // on FQN strings, and the kind flip is what search reads. Kind-only
+    // parity with `common::file_module` (no params, Unstated type).
     let its_own = from.clone();
     found.symbols.insert(
         0,
-        super::common::file_module(from, javascript::module_name_of(source.module), source.text),
+        Symbol {
+            fqn: from,
+            kind: SymbolKind::Function,
+            name: javascript::module_name_of(source.module).to_string(),
+            span: super::common::whole_file(source.text),
+            visibility: Visibility::Public,
+            docstring: None,
+            declared_type: DeclaredType::Unstated,
+            params: Vec::new(),
+        },
     );
     let entered = super::common::import_references(Language::TypeScript, &found.imports, &its_own);
     found.references.extend(entered);

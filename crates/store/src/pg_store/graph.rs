@@ -774,6 +774,8 @@ impl PgStore {
     /// Resolves ONLY when the file declares exactly one module: inline
     /// submodules make the file's identity ambiguous, and picking one would
     /// publish a guess — the same sole rule as `sole_definition_id_by_name`.
+    /// A `.svelte` file's identity is its component symbol (`Function` kind
+    /// at the `·mod` FQN, #26), matched by suffix alongside modules.
     pub async fn module_node_id_by_file(
         &self,
         folder_id: &uuid::Uuid,
@@ -783,7 +785,7 @@ impl PgStore {
             "SELECT n.id FROM sensei.nodes n
                JOIN sensei.node_paths np ON np.node_id = n.id
               WHERE n.folder_id = $1 AND np.file_path = $2
-                AND n.kind = 'module'::sensei.node_kind
+                AND (n.kind = 'module'::sensei.node_kind OR n.fqn LIKE '%·mod')
               LIMIT 2",
         )
         .bind(folder_id)
