@@ -22,6 +22,32 @@ use crate::lang::{self, Source, TypeHomes};
 /// How long one compile may take before it is abandoned. A bounded wait: a
 /// compiler that never returns must not hold every file task of its project.
 const COMPILE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// The time left before `deadline`, or the named-budget error once it has
+/// passed (#587: one deadline for the whole compile, so the inner runs
+/// can never outspend the task budget that owns them).
+fn budget_remaining(deadline: std::time::Instant) -> Result<std::time::Duration, String> {
+    deadline.checked_duration_since(std::time::Instant::now()).ok_or_else(|| {
+        format!(
+            "compile budget exhausted: the shared {}s budget passed before this step ran",
+            COMPILE_TIMEOUT.as_secs()
+        )
+    })
+}
+
+/// Removes one config's temp outputs on drop (#592) — including when the
+/// compile future is abandoned, which is exactly when they accumulated.
+struct TempCompileFiles {
+    config: std::path::PathBuf,
+    output: std::path::PathBuf,
+}
+
+impl Drop for TempCompileFiles {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.config);
+        let _ = std::fs::remove_file(&self.output);
+    }
+}
 /// At most this many compiler subprocesses at once, across every engine,
 /// repo, and scan: each is a whole compiler's memory and CPU, and an
 /// uncapped storm (five ts-drivers, load 31) starves the file workers.
@@ -165,8 +191,9 @@ impl CompilerSessions {
         engine: &'static dyn CompilerEngine,
         package_dir: &Path,
     ) -> Result<Arc<Project>, String> {
-        let root = self.locate_root(engine, package_dir).await?;
-        self.compile_root(engine, &root).await
+        let deadline = std::time::Instant::now() + COMPILE_TIMEOUT;
+        let root = self.locate_root(engine, package_dir, deadline).await?;
+        self.compile_root(engine, &root, deadline).await
     }
 
     /// Compile the projects `packages` belong to: every package located first,
@@ -178,11 +205,13 @@ impl CompilerSessions {
         &self,
         packages: Vec<(&'static dyn CompilerEngine, PathBuf)>,
     ) -> Vec<(PathBuf, Result<Arc<Project>, String>)> {
+        // One deadline for every locate and compile under this call (#587).
+        let deadline = std::time::Instant::now() + COMPILE_TIMEOUT;
         let mut out = Vec::new();
         let mut projects: std::collections::BTreeMap<Key, &'static dyn CompilerEngine> =
             std::collections::BTreeMap::new();
         for (engine, dir) in packages {
-            match self.locate_root(engine, &dir).await {
+            match self.locate_root(engine, &dir, deadline).await {
                 Ok(root) => {
                     projects.entry((engine.manifest(), (*root).clone())).or_insert(engine);
                 }
@@ -190,7 +219,7 @@ impl CompilerSessions {
             }
         }
         for ((_, root), engine) in projects {
-            let compiled = self.compile_root(engine, &root).await;
+            let compiled = self.compile_root(engine, &root, deadline).await;
             out.push((root, compiled));
         }
         out
@@ -202,10 +231,12 @@ impl CompilerSessions {
         &self,
         engine: &'static dyn CompilerEngine,
         package_dir: &Path,
+        deadline: std::time::Instant,
     ) -> Result<Arc<PathBuf>, String> {
         // Asked afresh each time: a package can move into another workspace.
         let located = async {
-            let out = run(&engine.locate(&package_dir.to_string_lossy()), LOCATE_TIMEOUT).await?;
+            let timeout = LOCATE_TIMEOUT.min(budget_remaining(deadline)?);
+            let out = run(&engine.locate(&package_dir.to_string_lossy()), timeout).await?;
             engine
                 .project_root(&out)
                 .map(|r| Arc::new(canonical(Path::new(&r))))
@@ -224,6 +255,7 @@ impl CompilerSessions {
         &self,
         engine: &'static dyn CompilerEngine,
         root: &Path,
+        deadline: std::time::Instant,
     ) -> Result<Arc<Project>, String> {
         let before = source_files(root, engine.sources()).await?;
         let fingerprint = digest(&before);
@@ -232,7 +264,7 @@ impl CompilerSessions {
         let project = cell
             .get_or_init(|| async {
                 let _turn = turn.lock().await;
-                compile(engine, root, &fingerprint, &before).await
+                compile(engine, root, &fingerprint, &before, deadline).await
             })
             .await
             .clone()?;
@@ -426,6 +458,7 @@ async fn compile(
     root: &Path,
     fingerprint: &str,
     before: &BTreeMap<String, String>,
+    deadline: std::time::Instant,
 ) -> Result<Arc<Project>, String> {
     let key = (engine.manifest().to_string(), canonical(root), fingerprint.to_string());
     let cell = inflight()
@@ -436,7 +469,7 @@ async fn compile(
         .clone();
     let got = cell
         .get_or_init(|| async {
-            compile_inner(engine, root, fingerprint, before).await.map(Arc::new)
+            compile_inner(engine, root, fingerprint, before, deadline).await.map(Arc::new)
         })
         .await
         .clone()?;
@@ -459,6 +492,7 @@ async fn compile_inner(
     root: &Path,
     fingerprint: &str,
     before: &BTreeMap<String, String>,
+    deadline: std::time::Instant,
 ) -> Result<Project, String> {
     let _permit = permits().acquire().await.map_err(|_| "compile permits closed".to_string())?;
     let out_dir = std::env::temp_dir().join("sensei-compiler");
@@ -478,6 +512,7 @@ async fn compile_inner(
         &engine.locate_compiler(&root_str),
         engine.compiler_on_path(),
         path_var.as_deref(),
+        deadline,
     )
     .await?;
     let compiler = compiler.trim();
@@ -489,17 +524,20 @@ async fn compile_inner(
     let mut merged: Option<CompilerIndex> = None;
     for (n, text) in engine.configs().iter().enumerate() {
         let config = out_dir.join(format!("{name}.{n}.config.json"));
+        let output = out_dir.join(format!("{name}.{n}.scip"));
+        // Armed before the write so every exit — error, parse failure, or
+        // the future being dropped by the executor — removes both files.
+        let _temp_files = TempCompileFiles { config: config.clone(), output: output.clone() };
         tokio::fs::write(&config, text)
             .await
             .map_err(|e| format!("cannot write the compiler's configuration {config:?}: {e}"))?;
-        let output = out_dir.join(format!("{name}.{n}.scip"));
         let invocation = engine.compile(
             compiler,
             &root_str,
             &output.to_string_lossy(),
             &config.to_string_lossy(),
         );
-        run(&invocation, COMPILE_TIMEOUT).await?;
+        run(&invocation, COMPILE_TIMEOUT.min(budget_remaining(deadline)?)).await?;
         let bytes = tokio::fs::read(&output)
             .await
             .map_err(|e| format!("compiler wrote no index at {output:?}: {e}"))?;
@@ -560,8 +598,10 @@ async fn resolve_compiler(
     locate: &Invocation,
     on_path: Option<&str>,
     path_var: Option<&std::ffi::OsStr>,
+    deadline: std::time::Instant,
 ) -> Result<String, String> {
-    match run(locate, LOCATE_TIMEOUT).await {
+    let timeout = LOCATE_TIMEOUT.min(budget_remaining(deadline)?);
+    match run(locate, timeout).await {
         Ok(out) => Ok(out),
         Err(located) => on_path
             .and_then(|name| find_on_path(name, path_var))
@@ -716,7 +756,15 @@ mod tests {
         let dir = bin_dir("rust-analyzer");
         let path = std::env::join_paths([dir.path()]).unwrap();
         assert_eq!(
-            resolve_compiler(&echo, Some("rust-analyzer"), Some(&path)).await.unwrap().trim(),
+            resolve_compiler(
+                &echo,
+                Some("rust-analyzer"),
+                Some(&path),
+                std::time::Instant::now() + COMPILE_TIMEOUT
+            )
+            .await
+            .unwrap()
+            .trim(),
             "/opt/ra"
         );
     }
@@ -729,6 +777,7 @@ mod tests {
             &locate("definitely-not-rustup-xyz"),
             Some("rust-analyzer"),
             Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
         )
         .await;
         assert_eq!(got, Ok(dir.path().join("rust-analyzer").to_string_lossy().into_owned()));
@@ -738,11 +787,21 @@ mod tests {
     async fn with_no_fallback_the_locators_error_stands() {
         let dir = bin_dir("rust-analyzer");
         let path = std::env::join_paths([dir.path()]).unwrap();
-        let none = resolve_compiler(&locate("definitely-not-rustup-xyz"), None, Some(&path)).await;
+        let none = resolve_compiler(
+            &locate("definitely-not-rustup-xyz"),
+            None,
+            Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(none.as_ref().is_err_and(|e| e.contains("definitely-not-rustup-xyz")), "{none:?}");
-        let absent =
-            resolve_compiler(&locate("definitely-not-rustup-xyz"), Some("nope-xyz"), Some(&path))
-                .await;
+        let absent = resolve_compiler(
+            &locate("definitely-not-rustup-xyz"),
+            Some("nope-xyz"),
+            Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(
             absent.as_ref().is_err_and(|e| e.contains("definitely-not-rustup-xyz")),
             "{absent:?}"
@@ -996,7 +1055,14 @@ mod tests {
             configs: &["{}", "{}"],
         }));
         let before = compiler_temp_leftovers(&root);
-        let got = compile_inner(engine, &root, "fingerprint592ok", &std::collections::BTreeMap::new()).await;
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint592ok",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(got.is_ok(), "compile failed: {:?}", got.err());
         assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
     }
@@ -1011,7 +1077,14 @@ mod tests {
             configs: &["{}"],
         }));
         let before = compiler_temp_leftovers(&root);
-        let got = compile_inner(engine, &root, "fingerprint592fail", &std::collections::BTreeMap::new()).await;
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint592fail",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(got.is_err(), "compile unexpectedly ok");
         assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
     }
@@ -1026,7 +1099,14 @@ mod tests {
             configs: &["{}"],
         }));
         let before = compiler_temp_leftovers(&root);
-        let _ = compile_inner(engine, &root, "fingerprint592garbage", &std::collections::BTreeMap::new()).await;
+        let _ = compile_inner(
+            engine,
+            &root,
+            "fingerprint592garbage",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
     }
 
@@ -1044,7 +1124,14 @@ mod tests {
         let before = compiler_temp_leftovers(&root);
         let owned = root.clone();
         let handle = tokio::spawn(async move {
-            compile_inner(engine, &owned, "fingerprint592drop", &std::collections::BTreeMap::new()).await
+            compile_inner(
+                engine,
+                &owned,
+                "fingerprint592drop",
+                &std::collections::BTreeMap::new(),
+                std::time::Instant::now() + COMPILE_TIMEOUT,
+            )
+            .await
         });
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
         handle.abort();
@@ -1062,8 +1149,7 @@ mod tests {
         assert!(err.contains("budget"), "{err}");
         let left = budget_remaining(std::time::Instant::now() + COMPILE_TIMEOUT).unwrap();
         assert!(
-            left <= COMPILE_TIMEOUT
-                && left > COMPILE_TIMEOUT - std::time::Duration::from_secs(5),
+            left <= COMPILE_TIMEOUT && left > COMPILE_TIMEOUT - std::time::Duration::from_secs(5),
             "{left:?}"
         );
     }

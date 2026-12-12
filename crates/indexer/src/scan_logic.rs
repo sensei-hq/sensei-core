@@ -384,8 +384,9 @@ pub fn subfolder_tree(repo_path: &Path, file_dirs: &[PathBuf]) -> Vec<(PathBuf, 
         }
     }
     let mut sorted: Vec<PathBuf> = all.into_iter().collect();
-    // Shallowest first so a parent is always created before its children.
-    sorted.sort_by_key(|d| d.components().count());
+    // Shallowest first so a parent is always created before its children;
+    // siblings by path, so creation order is identical every run (#584).
+    sorted.sort_by_key(|d| (d.components().count(), d.clone()));
     sorted
         .into_iter()
         .map(|d| {
