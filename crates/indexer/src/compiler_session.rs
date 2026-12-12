@@ -1052,6 +1052,46 @@ mod tests {
         assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
     }
 
+    /// **ONE DEADLINE FOR THE WHOLE COMPILE (#587).** Three configs must
+    /// not each get a fresh 1800s while the owning task's budget is
+    /// 1800s total: the inner budget must be the shared remainder.
+    #[test]
+    fn an_expired_deadline_names_the_shared_budget() {
+        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let err = budget_remaining(past).unwrap_err();
+        assert!(err.contains("budget"), "{err}");
+        let left = budget_remaining(std::time::Instant::now() + COMPILE_TIMEOUT).unwrap();
+        assert!(
+            left <= COMPILE_TIMEOUT
+                && left > COMPILE_TIMEOUT - std::time::Duration::from_secs(5),
+            "{left:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_expired_deadline_spawns_no_compiler() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let counter = elsewhere.path().join("runs.txt");
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: counter.clone(),
+            script: ": > '{output}'",
+            configs: &["{}", "{}"],
+        }));
+        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint587",
+            &std::collections::BTreeMap::new(),
+            past,
+        )
+        .await;
+        let err = got.err().expect("expired deadline fails");
+        assert!(err.contains("budget"), "{err}");
+        assert!(!counter.exists(), "no compiler subprocess ran: {err}");
+    }
+
     /// **A COMPILE IS KEYED BY WHAT IT COMPILES, NOT BY WHO ASKS.** Gates fire
     /// several times a scan; each used to wipe the sessions and compile again,
     /// concurrently. An unchanged project now reuses its compile; a changed one
