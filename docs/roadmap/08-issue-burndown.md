@@ -335,7 +335,19 @@ The settings screen lists them as repositories.
 ## Wave 6 — indexer quality cluster
 
 #146, #152 (external/local classifier and the local `mod` import resolver) close together and feed
-#156 step 3. Then #147, #148, #174, #192, #229, #272, #246, #258.
+#156 step 3. #246 shipped (doc indexing slices); #258 is tracked as core #20.
+
+Disposition of the remaining six (core #22, 2026-12-12; method:
+git history in both repos, retriage indices, code today):
+
+| # | What it was | Verdict | Evidence |
+|---|---|---|---|
+| #147 | `extends`/`implements` resolution blocking structural pattern work (7,863 extends edges, none resolved; implements zero rows) | shipped | d35f6f2d: blockers re-measured cleared (71.6% / 59.2% resolved) and the abstractions view landed |
+| #148 | MCP `get_callers` missed unresolved-edge callers (filtered `target_name`, NULL on unresolved edges) | shipped | 40620c7b |
+| #174 | JS receiver typing — in-file routes, measurement, return-type residue | shipped; residue closed not-actionable | b39536fb (walk spec), 45e9e990 (measured over 998 files), a691c47d (residue decomposed, NOT actionable) |
+| #192 | Repo-scope post-scan resolver for inferred-schema references | still-true (primitive landed) | `Ref::schema_source` primitive (1f58b927c); store/routing/importer shipped as #251 steps 2–4; no resolver pass exists — tracked as core #29 |
+| #229 | Indexer mints ONE identity for two trait impls sharing a method name | superseded (S8 design) | walk.rs TraitImpl naming: flat by default, qualified only when an inherent method shadows; two-impls-one-node test pins it; trait facts ride TraitImpl edges |
+| #272 | No description survives anywhere | undescribable | Searches recorded: `git log --grep` for `#272` / `(#272)` / `272` in both repos plus docs grep — only incidental numbers (272 files, 3,272 tests) and this list |
 
 ## Wave 7 — metrics confidence chain
 
