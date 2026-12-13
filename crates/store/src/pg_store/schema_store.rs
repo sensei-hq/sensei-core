@@ -12,12 +12,21 @@ use sensei_model::model::code_graph::facts::{SchemaColumn, SchemaFact, SchemaInd
 /// folder, so there is nothing for `schema_refs.to_node_id` to point at.
 ///
 /// Returned rather than dropped: the line an ER diagram would draw is missing,
-/// and a caller that cannot see that has lost a fact without knowing it.
+/// and a caller that cannot see that has lost a fact without knowing it. The
+/// same reference is also recorded in `schema_pending_refs`, where the
+/// post-scan resolver can place it once its target has been described.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnplacedRef {
     pub from: String,
     pub from_column: String,
     pub to: String,
+}
+
+/// What one resolver pass did with a folder's pending schema references.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingRefResolution {
+    pub resolved: usize,
+    pub remaining: Vec<UnplacedRef>,
 }
 
 /// One object's detail as the store holds it. Labels raw, as `indexer.rs`'s
@@ -116,8 +125,13 @@ impl PgStore {
             .await
             .map_err(|e| format!("schema store: entity {at}: {e}"))?;
 
-            for table in ["schema_columns", "schema_indexes", "schema_refs"] {
-                let key = if table == "schema_refs" { "from_node_id" } else { "node_id" };
+            for table in ["schema_columns", "schema_indexes", "schema_refs", "schema_pending_refs"]
+            {
+                let key = if table == "schema_refs" || table == "schema_pending_refs" {
+                    "from_node_id"
+                } else {
+                    "node_id"
+                };
                 sqlx_core::query::query(&format!("DELETE FROM sensei.{table} WHERE {key} = $1"))
                     .bind(node)
                     .execute(&mut *tx)
@@ -191,6 +205,30 @@ impl PgStore {
                     format!("schema store: ref {}.{}: {e}", fact.fqn.as_str(), r.from_column)
                 })?;
                 if placed.is_none() {
+                    // Record the miss durably in the same transaction. Write
+                    // order alone may be why the target is absent; dropping
+                    // the only copy of the intended target would make that
+                    // order permanent.
+                    sqlx_core::query::query(
+                        "INSERT INTO sensei.schema_pending_refs
+                                (folder_id, from_node_id, from_column, to_fqn, to_column, on_delete)
+                         VALUES ($1, $2, $3, $4, $5, $6::sensei.fk_action)",
+                    )
+                    .bind(folder_id)
+                    .bind(node)
+                    .bind(&r.from_column)
+                    .bind(r.to.as_str())
+                    .bind(&r.to_column)
+                    .bind(r.on_delete.map(|a| a.as_label()))
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| {
+                        format!(
+                            "schema store: pending ref {}.{}: {e}",
+                            fact.fqn.as_str(),
+                            r.from_column
+                        )
+                    })?;
                     unplaced.push(UnplacedRef {
                         from: fact.fqn.as_str().to_string(),
                         from_column: r.from_column.clone(),
@@ -202,6 +240,120 @@ impl PgStore {
 
         tx.commit().await.map_err(|e| format!("schema store: commit: {e}"))?;
         Ok(unplaced)
+    }
+
+    /// Settle this folder's pending references against the schema objects now
+    /// in the store.
+    ///
+    /// A pending row is placed only when its exact target FQN belongs to a
+    /// `schema_entities` row in the same folder. Remaining rows stay pending;
+    /// this method does not infer a different target from a similar name.
+    pub async fn resolve_pending_refs(
+        &self,
+        folder_id: &uuid::Uuid,
+    ) -> Result<PendingRefResolution, String> {
+        let mut tx = self.pool.begin().await.map_err(|e| format!("schema store: begin: {e}"))?;
+
+        type Candidate = (i64, uuid::Uuid, String, uuid::Uuid, String, Option<String>);
+        let candidates: Vec<Candidate> = sqlx_core::query_as::query_as(
+            "SELECT p.id, p.from_node_id, p.from_column, target.id, p.to_column, p.on_delete::text
+               FROM sensei.schema_pending_refs p
+               JOIN sensei.nodes target
+                 ON target.folder_id = p.folder_id
+                AND target.fqn = p.to_fqn
+               JOIN sensei.schema_entities entity
+                 ON entity.node_id = target.id
+              WHERE p.folder_id = $1
+                AND NOT EXISTS (
+                    SELECT 1 FROM sensei.schema_refs placed
+                     WHERE placed.from_node_id = p.from_node_id
+                       AND placed.from_column = p.from_column
+                       AND placed.to_node_id = target.id
+                       AND placed.to_column = p.to_column
+                       AND placed.on_delete IS NOT DISTINCT FROM p.on_delete
+                )
+              ORDER BY p.id",
+        )
+        .bind(folder_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| format!("schema store: pending candidates: {e}"))?;
+
+        let mut seen = std::collections::HashSet::new();
+        let mut resolved = 0usize;
+        for (_, from_node_id, from_column, to_node_id, to_column, on_delete) in &candidates {
+            if !seen.insert((
+                *from_node_id,
+                from_column.clone(),
+                *to_node_id,
+                to_column.clone(),
+                on_delete.clone(),
+            )) {
+                continue;
+            }
+            sqlx_core::query::query(
+                "INSERT INTO sensei.schema_refs
+                        (from_node_id, from_column, to_node_id, to_column, on_delete)
+                 VALUES ($1, $2, $3, $4, $5::sensei.fk_action)",
+            )
+            .bind(from_node_id)
+            .bind(from_column)
+            .bind(to_node_id)
+            .bind(to_column)
+            .bind(on_delete)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("schema store: resolve pending ref: {e}"))?;
+            resolved += 1;
+        }
+
+        if !candidates.is_empty() {
+            // Delete by the placed relationship rather than by candidate IDs:
+            // exact duplicate pending rows settle together, and a pending row
+            // whose relationship was placed by a rewrite does not linger.
+            sqlx_core::query::query(
+                "DELETE FROM sensei.schema_pending_refs p
+                  WHERE p.folder_id = $1
+                    AND EXISTS (
+                        SELECT 1
+                          FROM sensei.nodes target
+                          JOIN sensei.schema_refs placed
+                            ON placed.to_node_id = target.id
+                         WHERE target.folder_id = p.folder_id
+                           AND target.fqn = p.to_fqn
+                           AND placed.from_node_id = p.from_node_id
+                           AND placed.from_column = p.from_column
+                           AND placed.to_column = p.to_column
+                           AND placed.on_delete IS NOT DISTINCT FROM p.on_delete
+                    )",
+            )
+            .bind(folder_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("schema store: clear resolved pending refs: {e}"))?;
+        }
+
+        type Remaining = (String, String, String);
+        let remaining: Vec<Remaining> = sqlx_core::query_as::query_as(
+            "SELECT from_node.fqn, p.from_column, p.to_fqn
+               FROM sensei.schema_pending_refs p
+               JOIN sensei.nodes from_node ON from_node.id = p.from_node_id
+              WHERE p.folder_id = $1
+              ORDER BY p.id",
+        )
+        .bind(folder_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| format!("schema store: remaining pending refs: {e}"))?;
+
+        tx.commit().await.map_err(|e| format!("schema store: commit: {e}"))?;
+        Ok(PendingRefResolution {
+            resolved,
+            remaining: remaining
+                .into_iter()
+                .map(|(from, from_column, to)| UnplacedRef { from, from_column, to })
+                .collect(),
+        })
     }
 
     /// Every object the store describes in `folder_id`. See [`Self::schema_detail_in`].

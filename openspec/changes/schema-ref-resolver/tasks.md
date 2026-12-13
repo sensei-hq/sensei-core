@@ -12,15 +12,15 @@ reported and dropped. Red = the fixture test below fails (no
 
 ## 2. Green
 
-- [ ] 2.1 DDL `schema_pending_refs` (+ design.yaml entry if the
+- [x] 2.1 DDL `schema_pending_refs` (+ design.yaml entry if the
   snapshot gate requires it).
-- [ ] 2.2 Store: pending insert on miss + clear-loop delete +
+- [x] 2.2 Store: pending insert on miss + clear-loop delete +
   `resolve_pending_refs`.
-- [ ] 2.3 Engine: resolver call at the terminal barrier (fail-open).
-- [ ] 2.4 Fixture test green; never-described target stays pending.
+- [x] 2.3 Engine: resolver call at the terminal barrier (fail-open).
+- [x] 2.4 Fixture test green; never-described target stays pending.
 
 ## 3. Gates, release
 
-- [ ] 3.1 Store + engine suites; `make test-fast`; clippy/fmt.
+- [x] 3.1 Store + engine suites; `make test-fast`; clippy/fmt.
 - [ ] 3.2 `make release-core v=patch`; close core #29 (sensei
   companion: `playwright-kernel-disposition`).
