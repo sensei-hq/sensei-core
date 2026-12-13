@@ -22,5 +22,5 @@ reported and dropped. Red = the fixture test below fails (no
 ## 3. Gates, release
 
 - [x] 3.1 Store + engine suites; `make test-fast`; clippy/fmt.
-- [ ] 3.2 `make release-core v=patch`; close core #29 (sensei
+- [x] 3.2 `make release-core v=patch`; close core #29 (sensei
   companion: `playwright-kernel-disposition`).
