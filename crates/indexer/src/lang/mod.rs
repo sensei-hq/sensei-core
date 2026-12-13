@@ -963,6 +963,9 @@ mod tests {
                  public class Widget { public int Wide() { return 1; } }\n\
                  public class Free { public int Go() { var w = new Widget(); return w.Wide(); } }\n"
             }
+            // Markdown declares structure, not types — a heading and a
+            // backticked name are the whole fixture.
+            "markdown" => "# Widget\n\nThe `wide` path. See [plans](docs/plans.md).\n",
             // The same component, in Vue's dialect: a MUSTACHE rather than a
             // single brace, which is the whole of what differs between the two.
             "vue" => {

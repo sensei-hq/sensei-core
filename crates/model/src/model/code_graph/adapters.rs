@@ -34,8 +34,7 @@ pub static VUE: Descriptor = Descriptor { name: "vue", extensions: &[".vue"] };
 /// `.mdx` shares the markdown adapter: an MDX file's prose is markdown with
 /// components the walk does not read, and its headings and mentions are the
 /// same facts.
-pub static MARKDOWN: Descriptor =
-    Descriptor { name: "markdown", extensions: &[".md", ".mdx"] };
+pub static MARKDOWN: Descriptor = Descriptor { name: "markdown", extensions: &[".md", ".mdx"] };
 
 /// Every adapter's descriptor, in the order `indexer::lang::all_adapters` lists
 /// the adapters.

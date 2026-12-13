@@ -320,7 +320,12 @@ impl SymbolKind {
         match self {
             // A receiver asks a TYPE for a member; a document's parts are
             // reached by nesting and by mention, never through a dot.
-            Self::Function | Self::Const | Self::Static | Self::Doc | Self::Section | Self::Rationale => false,
+            Self::Function
+            | Self::Const
+            | Self::Static
+            | Self::Doc
+            | Self::Section
+            | Self::Rationale => false,
             Self::Method
             | Self::Field
             | Self::Property

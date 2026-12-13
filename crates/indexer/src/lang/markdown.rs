@@ -28,11 +28,11 @@
 use super::{LanguageAdapter, ReadError, Source, TypeHomes};
 use crate::resolve::Grammar;
 use sensei_model::model::code_graph::facts::{
-    DeclaredType, Evidence, FileFacts, Fqn, Language, Reason, Reference, RefKind, Relation,
+    DeclaredType, Evidence, FileFacts, Fqn, Language, Reason, RefKind, Reference, Relation,
     RelationKind, Resolution, Rung, Span, Symbol, SymbolKind, Visibility,
 };
-use sensei_model::model::code_graph::fqn::{self, FqnError, Form, Reach, Segment};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use sensei_model::model::code_graph::fqn::{self, Form, FqnError, Reach, Segment};
+use std::collections::{BTreeSet, HashMap};
 
 /// Markdown, as the registry sees it.
 pub struct MarkdownAdapter;
@@ -51,18 +51,7 @@ impl LanguageAdapter for MarkdownAdapter {
     }
 
     fn read(&self, source: &Source<'_>, _types: &TypeHomes) -> Result<FileFacts, ReadError> {
-        Ok(FileFacts {
-            language: Language::Markdown,
-            package: source.package.to_string(),
-            module: source.module.to_string(),
-            path: source.path.to_string(),
-            symbols: Vec::new(),
-            references: Vec::new(),
-            relations: Vec::new(),
-            imports: Vec::new(),
-            schema: Vec::new(),
-            calls: Vec::new(),
-        })
+        read(source)
     }
 
     fn file_fqn(&self, package: &str, module: &str, path: &str) -> Result<Fqn, FqnError> {
@@ -154,6 +143,353 @@ fn segment_stem(segment: &str) -> &str {
     }
 }
 
+/// Parse one document once (R1) and return everything that parse saw.
+///
+/// The stack below is the v1 doc writes' nesting rule, restated: a heading
+/// closes every open heading at its level or deeper, its parent is the
+/// heading still open, and the Nth identical sibling path (N > 1) carries a
+/// ` #N` suffix that flows to its children — deterministic per document, so
+/// a re-index mints the same identities and reconciles instead of
+/// duplicating. The FQN slug carries the same disambiguation (`-2`), because
+/// two sections with one identity would be one node with whichever content
+/// wrote last.
+pub fn read(source: &Source<'_>) -> Result<FileFacts, ReadError> {
+    let doc_fqn =
+        file_fqn(source.package, source.module, source.path).map_err(ReadError::NoFileIdentity)?;
+    let mut symbols: Vec<Symbol> = vec![Symbol {
+        fqn: doc_fqn.clone(),
+        kind: SymbolKind::Doc,
+        name: module_name_of(source.module).to_string(),
+        span: super::common::whole_file(source.text),
+        // A document is not part of any importable surface; mechanical
+        // parity with the v1 doc writes, which filed it `is_exported = false`.
+        visibility: Visibility::Private,
+        docstring: None,
+        declared_type: DeclaredType::Unstated,
+        params: Vec::new(),
+    }];
+    let mut relations: Vec<Relation> = Vec::new();
+
+    // (level, name segment, slug segment, fqn) for the open ancestor chain.
+    let mut stack: Vec<(u8, String, String, Fqn)> = Vec::new();
+    let mut seen_paths: HashMap<String, u32> = HashMap::new();
+    for sec in crate::doc_indexer::extract_sections_pub(source.text) {
+        while stack.last().is_some_and(|(lvl, _, _, _)| *lvl >= sec.level) {
+            stack.pop();
+        }
+        let parent_fqn =
+            stack.last().map(|(_, _, _, f)| f.clone()).unwrap_or_else(|| doc_fqn.clone());
+        let base_path = stack
+            .iter()
+            .map(|(_, seg, _, _)| seg.as_str())
+            .chain(std::iter::once(sec.heading.as_str()))
+            .collect::<Vec<_>>()
+            .join(" > ");
+        let occ = {
+            let c = seen_paths.entry(base_path.clone()).or_insert(0);
+            *c += 1;
+            *c
+        };
+        let (name, segment) = if occ == 1 {
+            (base_path, sec.heading.clone())
+        } else {
+            (format!("{base_path} #{occ}"), format!("{} #{occ}", sec.heading))
+        };
+        let own_slug = slug(&segment);
+        // The heading's own slug is the NAME segment; its ancestors' slugs
+        // extend the module, so the identity reads like the nesting does.
+        let (module, name_seg) = if stack.is_empty() {
+            (source.module.to_string(), own_slug.clone())
+        } else {
+            let ancestors: Vec<&str> = stack.iter().map(|(_, _, slug, _)| slug.as_str()).collect();
+            (format!("{}/{}", source.module, ancestors.join("/")), own_slug.clone())
+        };
+        let fqn = fqn::define(&Form::Item {
+            lang: Language::Markdown,
+            package: source.package,
+            module: &module,
+            name: &name_seg,
+            reach: Reach::Item,
+        })
+        .map_err(ReadError::NoFileIdentity)?;
+        // The start column carries the heading LEVEL: a heading line has no
+        // meaningful column, and the writer stamps `props.level` from it
+        // (the v1 writes' `level` prop the tree reads). The content preview
+        // rides the docstring, which the writer stamps as `props.preview`.
+        let span = Span {
+            start_line: sec.line_start,
+            start_col: u32::from(sec.level),
+            end_line: sec.line_end,
+            end_col: 1,
+        };
+        symbols.push(Symbol {
+            fqn: fqn.clone(),
+            kind: SymbolKind::Section,
+            name,
+            span,
+            visibility: Visibility::Private,
+            docstring: sec.content_preview,
+            declared_type: DeclaredType::Unstated,
+            params: Vec::new(),
+        });
+        relations.push(Relation {
+            kind: RelationKind::Contains,
+            child: fqn.clone(),
+            parent: Resolution::Resolved { fqn: parent_fqn, via: Rung::DeclaredHere },
+            at: span,
+        });
+        stack.push((sec.level, segment, own_slug, fqn));
+    }
+
+    for rationale in crate::doc_indexer::extract_rationale_pub(source.text) {
+        let span =
+            Span { start_line: rationale.line, start_col: 1, end_line: rationale.line, end_col: 1 };
+        let fqn = fqn::define(&Form::Item {
+            lang: Language::Markdown,
+            package: source.package,
+            module: source.module,
+            name: &format!("rationale-{}-{}", rationale.line, slug(&rationale.text)),
+            reach: Reach::Item,
+        })
+        .map_err(ReadError::NoFileIdentity)?;
+        symbols.push(Symbol {
+            fqn: fqn.clone(),
+            kind: SymbolKind::Rationale,
+            name: rationale.text,
+            span,
+            visibility: Visibility::Private,
+            // The marker rides the docstring; the writer stamps it as
+            // `props.marker`.
+            docstring: Some(rationale.marker),
+            declared_type: DeclaredType::Unstated,
+            params: Vec::new(),
+        });
+        relations.push(Relation {
+            kind: RelationKind::Contains,
+            child: fqn,
+            parent: Resolution::Resolved { fqn: doc_fqn.clone(), via: Rung::DeclaredHere },
+            at: span,
+        });
+    }
+
+    let references = mentions(source, &doc_fqn);
+
+    Ok(FileFacts {
+        language: Language::Markdown,
+        package: source.package.to_string(),
+        module: source.module.to_string(),
+        path: source.path.to_string(),
+        symbols,
+        references,
+        relations,
+        imports: Vec::new(),
+        schema: Vec::new(),
+        calls: Vec::new(),
+    })
+}
+
+/// The last segment of a module path — the name a file's own symbol carries,
+/// as every other adapter's file symbol does.
+fn module_name_of(module: &str) -> &str {
+    match module.rsplit_once('/') {
+        Some((_, name)) => name,
+        None => module,
+    }
+}
+
+/// A heading segment reduced to an FQN-safe slug: lowercase alphanumerics
+/// and `-`/`_`, runs of anything else collapsed to one `-`, capped so a
+/// pathological heading cannot mint an unbounded identity. An all-punctuation
+/// heading slugs to `section` — distinct headings at distinct paths still
+/// mint distinct identities through their ancestors and occurrence suffixes.
+fn slug(text: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = true; // trims leading punctuation too
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch.to_ascii_lowercase());
+            last_dash = ch == '-';
+            if out.len() >= 48 {
+                break;
+            }
+        } else if !last_dash {
+            out.push('-');
+            last_dash = true;
+        }
+    }
+    let out = out.trim_end_matches('-').to_string();
+    if out.is_empty() { "section".to_string() } else { out }
+}
+
+/// Every mention the prose makes: backticked names, backticked paths and
+/// markdown link targets. One reference per distinct name (the v1 writes
+/// emitted one edge per mentioned name, however often repeated).
+fn mentions(source: &Source<'_>, doc_fqn: &Fqn) -> Vec<Reference> {
+    let mut out: Vec<Reference> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut push = |name: &str, at: Span, reach: Reach, out: &mut Vec<Reference>| {
+        if seen.insert(name.to_string()) {
+            out.push(Reference {
+                from: doc_fqn.clone(),
+                kind: RefKind::Mentions,
+                at,
+                target: Resolution::Unresolved {
+                    // Prose carries no import, so the ladder has nothing to
+                    // climb: the walk states the miss and the writer settles
+                    // it (sole definition / module node) at persist time.
+                    reason: Reason::NoImportInScope,
+                    evidence: Evidence {
+                        name: name.to_string(),
+                        node_kind: "mention".to_string(),
+                        reach,
+                        saw: Vec::new(),
+                    },
+                },
+            });
+        }
+    };
+
+    let line_starts = line_start_offsets(source.text);
+    let span_at = |offset: usize, len: usize| -> Span {
+        let line = line_starts.partition_point(|&s| s <= offset);
+        let start = line_starts[line - 1];
+        let col = source.text[start..offset].chars().count() as u32 + 1;
+        let end_col =
+            col + source.text[offset..(offset + len).min(source.text.len())].chars().count() as u32;
+        Span { start_line: line as u32, start_col: col, end_line: line as u32, end_col }
+    };
+
+    // Backtick segments: the odd ones are code spans — the extractor's rule,
+    // kept so the two readers cannot disagree about what prose names.
+    let mut offset = 0usize;
+    for (i, segment) in source.text.split('`').enumerate() {
+        let seg_offset = offset;
+        offset += segment.len() + 1;
+        if i % 2 == 0 {
+            continue;
+        }
+        let trimmed = segment.trim();
+        let lead = segment.len() - segment.trim_start().len();
+        let at = span_at(seg_offset + lead, trimmed.len());
+        if is_mention_name(trimmed) {
+            push(trimmed, at, Reach::Item, &mut out);
+        } else if is_path_candidate(trimmed) {
+            for name in target_candidates(trimmed, source.path) {
+                push(&name, at, Reach::Mod, &mut out);
+            }
+        }
+    }
+
+    // Markdown link targets: `[text](target)`.
+    for (line_no, line) in source.text.lines().enumerate() {
+        let mut rest = line;
+        let mut base = 0usize;
+        while let Some(start) = rest.find("](") {
+            let after = &rest[start + 2..];
+            let Some(end) = after.find(')') else { break };
+            let raw = &after[..end];
+            let at = Span {
+                start_line: (line_no + 1) as u32,
+                start_col: (base + start + 3) as u32,
+                end_line: (line_no + 1) as u32,
+                end_col: (base + start + 3 + raw.len()) as u32,
+            };
+            for name in target_candidates(raw, source.path) {
+                push(&name, at, Reach::Mod, &mut out);
+            }
+            base += start + 2 + end;
+            rest = &after[end..];
+        }
+    }
+
+    out
+}
+
+/// The extractor's mention predicate, verbatim: a leading digit is rejected
+/// because no identifier in any indexed language starts with one, which is
+/// what kept 4,342 live edges targeting things like `429` out of the graph.
+fn is_mention_name(trimmed: &str) -> bool {
+    !trimmed.contains('/')
+        && !trimmed.contains(' ')
+        && !trimmed.contains('.')
+        && trimmed.len() > 1
+        && trimmed.len() < 50
+        && !trimmed.starts_with(|c: char| c.is_ascii_digit())
+        && trimmed.chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// A backticked path candidate — the doc-links rule: a slash, no spaces,
+/// bounded length.
+fn is_path_candidate(trimmed: &str) -> bool {
+    trimmed.contains('/') && !trimmed.contains(' ') && trimmed.len() < 200
+}
+
+/// The repo-relative names a raw link target can mean, in the order the v1
+/// resolution tried them: an explicit `./`/`../` target is relative to the
+/// doc's directory only; a bare target is tried at the repo root and then
+/// beside the doc. External URLs stay named as written. Absolute targets and
+/// root escapes mean nothing and drop. Lexical only — existence is the
+/// writer's lookup.
+fn target_candidates(raw: &str, doc_path: &str) -> Vec<String> {
+    let target = match raw.split('#').next() {
+        Some(target) => target.trim(),
+        None => return Vec::new(),
+    };
+    if target.is_empty() || target.contains(' ') || target.len() >= 200 {
+        return Vec::new();
+    }
+    if target.starts_with("http://")
+        || target.starts_with("https://")
+        || target.starts_with("mailto:")
+        || target.starts_with("ftp://")
+    {
+        return vec![target.to_string()];
+    }
+    if target.starts_with('/') {
+        return Vec::new();
+    }
+    let doc_dir: Vec<&str> = match doc_path.rsplit_once('/') {
+        Some((dir, _)) => dir.split('/').filter(|s| !s.is_empty()).collect(),
+        None => Vec::new(),
+    };
+    let resolve = |base: &[&str], target: &str| -> Option<String> {
+        let mut segments: Vec<&str> = base.to_vec();
+        for seg in target.split('/') {
+            match seg {
+                "" | "." => {}
+                ".." => {
+                    segments.pop()?;
+                }
+                other => segments.push(other),
+            }
+        }
+        if segments.is_empty() { None } else { Some(segments.join("/")) }
+    };
+    if target.starts_with("./") || target.starts_with("../") || target == "." || target == ".." {
+        return resolve(&doc_dir, target).into_iter().collect();
+    }
+    let mut out = Vec::new();
+    if let Some(root) = resolve(&[], target) {
+        out.push(root);
+    }
+    if let Some(sibling) = resolve(&doc_dir, target)
+        && !out.contains(&sibling)
+    {
+        out.push(sibling);
+    }
+    out
+}
+
+fn line_start_offsets(text: &str) -> Vec<usize> {
+    let mut starts = vec![0usize];
+    for (i, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            starts.push(i + 1);
+        }
+    }
+    starts
+}
+
 /// Prose names no types; the segment is the trimmed text, and an empty one
 /// names nothing.
 fn type_segment(raw: &str) -> Result<String, FqnError> {
@@ -168,13 +504,14 @@ fn type_segment(raw: &str) -> Result<String, FqnError> {
 mod tests {
     use super::*;
     use sensei_model::model::code_graph::facts::Visibility;
+    use std::collections::BTreeMap;
 
     fn read_doc(module: &str, path: &str, text: &str) -> FileFacts {
         let source = Source { package: "docref", module, path, text };
         MarkdownAdapter.read(&source, &TypeHomes::unknown()).expect("the doc reads")
     }
 
-    fn symbols_of<'a>(facts: &'a FileFacts, kind: SymbolKind) -> Vec<&'a Symbol> {
+    fn symbols_of(facts: &FileFacts, kind: SymbolKind) -> Vec<&Symbol> {
         facts.symbols.iter().filter(|s| s.kind == kind).collect()
     }
 

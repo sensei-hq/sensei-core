@@ -771,7 +771,7 @@ mod tests {
         assert_eq!(c("yarn.lock"), EntryClass::Unsupported);
         assert_eq!(c("src/main.rs"), EntryClass::Source { language: Language::Rust });
         assert_eq!(c("web/a.ts"), EntryClass::Source { language: Language::TypeScript });
-        assert_eq!(c("README.md"), EntryClass::Unsupported);
+        assert_eq!(c("README.md"), EntryClass::Source { language: Language::Markdown });
         assert_eq!(c("logo.png"), EntryClass::Unsupported);
         assert_eq!(classify(Path::new("src"), EntryKind::Dir), EntryClass::Folder);
     }
@@ -900,8 +900,8 @@ mod tests {
         assert_eq!(names(&c.folders()), vec!["src", "web"]);
         assert_eq!(names(&c.manifests()), vec!["Cargo.toml"]);
         assert_eq!(names(&c.lockfiles()), vec!["Cargo.lock"]);
-        assert_eq!(names(&c.sources()), vec!["src/main.rs", "web/app.ts"]);
-        assert_eq!(names(&c.unsupported()), vec!["README.md"]);
+        assert_eq!(names(&c.sources()), vec!["README.md", "src/main.rs", "web/app.ts"]);
+        assert_eq!(names(&c.unsupported()), Vec::<&str>::new());
         assert!(c.is_complete());
     }
 
@@ -912,12 +912,12 @@ mod tests {
         // exactly which files to revisit. Dropping it leaves no record it was
         // ever seen.
         let t = tempfile::tempdir().unwrap();
-        write(t.path(), "notes.md", "");
+        write(t.path(), "notes.txt", "");
         write(t.path(), "data.parquet", "");
 
         let c = scan(t.path(), &[]).unwrap();
 
-        assert_eq!(names(&c.unsupported()), vec!["data.parquet", "notes.md"]);
+        assert_eq!(names(&c.unsupported()), vec!["data.parquet", "notes.txt"]);
         assert!(c.sources().is_empty());
         assert_eq!(c.entries.len(), 2, "every file is present, none silently dropped");
     }
@@ -951,8 +951,8 @@ mod tests {
         let c = scan(t.path(), &[]).unwrap().counts();
 
         assert_eq!(c.folders, 1, "src");
-        assert_eq!(c.supported, 2, "the parse-task count");
-        assert_eq!(c.unsupported, 1);
+        assert_eq!(c.supported, 3, "the parse-task count (the README is source now)");
+        assert_eq!(c.unsupported, 0);
         assert_eq!(c.manifests, 1);
         assert_eq!(c.lockfiles, 1);
         // Every file is examined, so `files` is the sum of the four file

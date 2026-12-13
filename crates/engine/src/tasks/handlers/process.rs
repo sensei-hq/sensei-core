@@ -3187,15 +3187,19 @@ mod tests {
             "the top-level H1 nests under the doc/file node"
         );
 
-        // level lives in props; identity carries a NULL line (line-independent).
+        // level lives in props; the heading line is carried, identity is the path.
         let (level, line_start_col): (Option<i32>, Option<i32>) = sqlx_core::query_as::query_as(
             "SELECT (props->>'level')::int, line_start FROM sensei.nodes
               WHERE folder_id=$1 AND kind='section'::sensei.node_kind AND name='Design > Auth > Refresh'")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
         assert_eq!(level, Some(3), "H3 level stamped in props");
         assert_eq!(
-            line_start_col, None,
-            "identity line_start is NULL (line-independent section identity)"
+            line_start_col,
+            Some(9),
+            "the section's line_start is its heading line (v2 identity is the FQN, \
+             line-independent by construction — the v1 NULL was the natural-key \
+             workaround and cannot survive the v2 round trip, which reads the \
+             span back from this column)"
         );
 
         // Capture Refresh's id, then re-index with the heading MOVED down (extra
@@ -3228,7 +3232,10 @@ mod tests {
             "a moved heading keeps its id (line-independent identity)"
         );
 
-        // Remove the Refresh heading → it is pruned (no stale section).
+        // Remove the Refresh heading → it is released. v2 demotes a released
+        // symbol to an unresolved stub (kind `unknown`, no file) rather than
+        // deleting the row — the one rule for every kind, so inbound edges
+        // survive averted; the v1 hard prune is gone with the natural key.
         std::fs::write(
             &file,
             "# Design\n\nIntro.\n\n## Auth\n\nAuth overview.\n\n## Storage\n\nStorage overview.\n",
@@ -3236,9 +3243,9 @@ mod tests {
         .unwrap();
         process_file(&ctx, &task).await.unwrap();
         let (refresh_gone,): (i64,) = sqlx_core::query_as::query_as(
-            "SELECT count(*) FROM sensei.nodes WHERE folder_id=$1 AND name='Design > Auth > Refresh'")
+            "SELECT count(*) FROM sensei.nodes WHERE folder_id=$1 AND name='Design > Auth > Refresh' AND resolved")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
-        assert_eq!(refresh_gone, 0, "a removed heading is pruned");
+        assert_eq!(refresh_gone, 0, "a removed heading leaves no resolved section");
 
         ctx.pg().remove_watch_root(&rid).await.ok();
     }

@@ -1053,9 +1053,10 @@ mod tests {
         );
         let b =
             write("src/b.rs", "use crate::a::Widget;\npub fn go(x: &Widget) -> u32 { x.wide() }\n");
-        // Claimed by no adapter, and a file with no manifest above it inside
-        // the repo — the two skip reasons, present on purpose.
-        let readme = write("README.md", "# demo\n");
+        // Claimed by no adapter — the unclaimed skip reason, present on
+        // purpose. (Markdown was this fixture until the adapter flip claimed
+        // it under the manifest above it.)
+        let readme = write("notes.txt", "# demo\n");
 
         let (loaded, first_party, skipped) =
             load_repo(root, &[a, b, readme.clone(), manifest], &[root.join("Cargo.toml")]);
@@ -1072,8 +1073,8 @@ mod tests {
             "the module rule is the language's, applied against the manifest's directory"
         );
         assert!(
-            skipped.iter().any(|(p, why)| p.ends_with("README.md") && *why == Skipped::Unclaimed),
-            "the markdown file is skipped as unclaimed: {skipped:?}"
+            skipped.iter().any(|(p, why)| p.ends_with("notes.txt") && *why == Skipped::Unclaimed),
+            "the unclaimed file is skipped as unclaimed: {skipped:?}"
         );
 
         let placed: Vec<Placed<'_>> = loaded.iter().map(Loaded::placed).collect();

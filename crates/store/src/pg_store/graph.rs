@@ -832,6 +832,19 @@ impl PgStore {
         Ok(if rows.len() == 1 { Some(rows[0].0) } else { None })
     }
 
+    /// The fqn a node id carries, for a writer that resolved a target by a
+    /// lookup and must now hand the merge machinery an identity rather than
+    /// an id — a doc mention settled onto a sole definition is the caller.
+    pub async fn fqn_by_node_id(&self, node_id: &uuid::Uuid) -> Result<Option<String>, String> {
+        let row: Option<(Option<String>,)> =
+            sqlx_core::query_as::query_as("SELECT fqn FROM sensei.nodes WHERE id = $1")
+                .bind(node_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|e| format!("fqn_by_node_id: {e}"))?;
+        Ok(row.and_then(|(fqn,)| fqn))
+    }
+
     /// Get-or-create a node by its fully-qualified name (SCIP/LSIF moniker model).
     /// A REFERENCE (`def = None`) creates — or returns — an unresolved STUB
     /// (`resolved=false`, NULL `file_id`). A DEFINITION (`def = Some`) creates or

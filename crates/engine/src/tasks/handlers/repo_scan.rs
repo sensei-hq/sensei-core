@@ -1646,13 +1646,17 @@ mod scan_tests {
         let task = Task::new(TaskKind::ProcessGitFolder, &repo.to_string_lossy(), "");
         let written = super::process_git_folder(&ctx, &task).await.unwrap();
 
-        // Both sources AND the unsupported README get a row; the manifest does not.
+        // Every source file gets a row; the manifest does not.
         assert_eq!(written, 3, "src/main.rs, src/lib.rs and README.md");
 
-        // The unparsed set is the SUPPORTED files only — README carries
-        // `unsupported_format`, so the gate will never fan out a task for it.
+        // The unparsed set is the SUPPORTED files only — and the README is
+        // one now (markdown flipped to the indexer in #17), so the gate fans
+        // out a task for it like any other source.
         let unparsed = ctx.pg().list_unparsed_files(&fid).await.unwrap();
-        assert_eq!(unparsed, vec!["src/lib.rs".to_string(), "src/main.rs".to_string()]);
+        assert_eq!(
+            unparsed,
+            vec!["README.md".to_string(), "src/lib.rs".to_string(), "src/main.rs".to_string()]
+        );
 
         // A workspace is attached — without it the folder is invisible to every
         // workspace surface, and nothing downstream repairs it.

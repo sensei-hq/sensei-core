@@ -44,9 +44,7 @@ pub fn process_file(
         // Documents — the `file_role` docs convention (#246). Markdown left
         // this arm with the adapter flip (#17): `.md`/`.mdx` are production
         // languages of `indexer::lang` and never reach the v1 router.
-        "rst" | "adoc" => {
-            Ok(doc::process(abs_path, &rel_path, &content, repo_id, repo_path))
-        }
+        "rst" | "adoc" => Ok(doc::process(abs_path, &rel_path, &content, repo_id, repo_path)),
 
         // Plain text docs (llms.txt, etc.)
         "txt" => Ok(doc::process(abs_path, &rel_path, &content, repo_id, repo_path)),
