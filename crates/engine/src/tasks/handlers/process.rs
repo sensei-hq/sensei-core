@@ -3378,6 +3378,129 @@ mod tests {
         ctx.pg().remove_watch_root(&rid).await.ok();
     }
 
+    /// #29: a schema reference written before its target is described cannot
+    /// be placed (no `schema_entities` row to point at) and was dropped. The
+    /// inferred (ORM) batch writes Orders → Customers first; the stated (dbd)
+    /// batch describing Customers lands later; the terminal barrier settles
+    /// the pending reference. A reference to a never-described table is
+    /// reported pending, never guessed into a row.
+    #[tokio::test]
+    async fn an_out_of_order_fk_resolves_at_the_terminal_barrier() {
+        use sensei_model::model::code_graph::facts::{
+            Naming, SchemaFact, SchemaKind, SchemaRef, SchemaSource,
+        };
+
+        let ctx = make_ctx().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("repo")).unwrap();
+        let (rid, fid, repo_path) = seed_indexing_repo(&ctx, root, "fk_resolver").await;
+
+        let identity = |name: &str| {
+            sensei_indexer::lang::sql::facts::object_identity("fk_resolver", "dbo", name)
+                .expect("fixture identity")
+        };
+        let fact = |name: &str, refs: Vec<SchemaRef>| SchemaFact {
+            fqn: identity(name),
+            kind: SchemaKind::Table,
+            db_schema: "dbo".into(),
+            source: SchemaSource::Prisma,
+            naming: Naming::Convention,
+            note: None,
+            note_md: None,
+            columns: Vec::new(),
+            indexes: Vec::new(),
+            refs,
+            enum_values: Vec::new(),
+        };
+        let fk = |column: &str, to: &str| SchemaRef {
+            from_column: column.into(),
+            to: identity(to),
+            to_column: "Id".into(),
+            on_delete: None,
+        };
+        let refs_of = |name: &str| {
+            let pool = ctx.pg().pool().clone();
+            let name = name.to_string();
+            async move {
+                let (n,): (i64,) = sqlx_core::query_as::query_as(
+                    "SELECT count(*) FROM sensei.schema_refs sr \
+                       JOIN sensei.nodes n ON n.id = sr.from_node_id \
+                      WHERE n.folder_id = $1 AND n.name = $2",
+                )
+                .bind(fid)
+                .bind(&name)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                n
+            }
+        };
+        let barrier = || {
+            let ctx = &ctx;
+            let repo_path = repo_path.clone();
+            async move {
+                let task = Task::new(TaskKind::DetectCommunities, &repo_path, "");
+                crate::tasks::handlers::community::detect_communities(ctx, &task).await.unwrap();
+            }
+        };
+
+        // The inferred batch lands first: Orders exists, Customers does not.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Prisma,
+            package: "fk_resolver".into(),
+        };
+        let written = crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Orders", vec![fk("CustomerId", "Customers")])],
+        )
+        .await
+        .unwrap();
+        assert_eq!(written.unplaced_refs.len(), 1, "unplaced at write time");
+        barrier().await;
+        assert_eq!(refs_of("Orders").await, 0, "nothing to point at yet");
+
+        // The stated batch describing Customers lands; the barrier settles it.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Dbd,
+            package: "fk_resolver".into(),
+        };
+        crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Customers", Vec::new())],
+        )
+        .await
+        .unwrap();
+        barrier().await;
+        assert_eq!(
+            refs_of("Orders").await,
+            1,
+            "the barrier settled the out-of-order FK against the repo-scope store"
+        );
+
+        // A reference to a never-described table stays unplaced.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Prisma,
+            package: "fk_resolver".into(),
+        };
+        crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Orphan", vec![fk("GhostId", "Missing")])],
+        )
+        .await
+        .unwrap();
+        barrier().await;
+        assert_eq!(refs_of("Orphan").await, 0, "never guessed into a row");
+
+        ctx.pg().remove_watch_root(&rid).await.ok();
+    }
+
     #[tokio::test]
     async fn process_file_persists_is_exported_from_visibility() {
         // The version-rescan sweep deletes every `files` row; this test's own
