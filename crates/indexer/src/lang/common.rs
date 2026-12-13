@@ -432,7 +432,11 @@ pub fn specifier_names_a_module(language: Language, binding: &Binding) -> bool {
             | Language::Kotlin
             | Language::Php
             | Language::C
-            | Language::Sql => false,
+            | Language::Sql
+            // Markdown joins SQL vacuously: prose has no import statement,
+            // and a file reference in prose is a mention, not a module
+            // entry. `false` is what says so.
+            | Language::Markdown => false,
         },
     }
 }

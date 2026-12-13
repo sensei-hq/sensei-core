@@ -41,8 +41,10 @@ pub fn process_file(
 
     // Route by file type
     match ext {
-        // Documents — the `file_role` docs convention (#246).
-        "md" | "mdx" | "rst" | "adoc" => {
+        // Documents — the `file_role` docs convention (#246). Markdown left
+        // this arm with the adapter flip (#17): `.md`/`.mdx` are production
+        // languages of `indexer::lang` and never reach the v1 router.
+        "rst" | "adoc" => {
             Ok(doc::process(abs_path, &rel_path, &content, repo_id, repo_path))
         }
 
@@ -89,20 +91,21 @@ mod tests {
     /// CR-stripped extraction buffer is shorter — the overshoot panicked the
     /// parser on CRLF files.
     ///
-    /// MARKDOWN, not Kotlin. The property is the ROUTER's, so it needs any
-    /// route that still exists, and code is no longer one of them: every code
-    /// extension is claimed by `indexer::lang`, so `process_file` sends those
-    /// files to the indexer and never reaches here. A `.kt` fixture would now
-    /// assert nothing about normalisation and everything about the fallback.
+    /// ASCIIDOC, not Kotlin or Markdown. The property is the ROUTER's, so it
+    /// needs a route that still exists, and neither code nor markdown is one
+    /// any more: every extension those claim is produced by `indexer::lang`,
+    /// so `process_file` sends those files to the indexer and never reaches
+    /// here. A `.kt`/`.md` fixture would now assert nothing about
+    /// normalisation and everything about the fallback.
     #[test]
     fn process_file_handles_crlf_without_panicking() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("crlf.md");
-        let mut src = String::from("# Title\r\n\r\n");
+        let path = dir.path().join("crlf.adoc");
+        let mut src = String::from("= Title\r\n\r\n");
         for i in 0..200 {
             src.push_str(&format!("Paragraph {i} with enough text to push the offsets out.\r\n"));
         }
-        src.push_str("## Section\r\n\r\nBody.\r\n");
+        src.push_str("== Section\r\n\r\nBody.\r\n");
         std::fs::write(&path, &src).unwrap();
 
         let result = process_file(&path.to_string_lossy(), dir.path().to_str().unwrap(), "repo");
@@ -114,11 +117,16 @@ mod tests {
             "expected the headings to become sections, got {:?}",
             parsed.sections.iter().map(|s| &s.heading).collect::<Vec<_>>()
         );
-        assert_eq!(parsed.title.as_deref(), Some("Title"));
+        assert!(
+            parsed.sections.iter().any(|s| s.heading.contains("Title")),
+            "the H1 title became a section, got {:?}",
+            parsed.sections.iter().map(|s| &s.heading).collect::<Vec<_>>()
+        );
     }
 
     /// #246: rst and adoc route to the doc processor (the `file_role` docs
-    /// convention: md | mdx | rst | adoc | txt), not the minimal fallback.
+    /// convention: rst | adoc | txt — markdown flipped to `indexer::lang`
+    /// in #17), not the minimal fallback.
     #[test]
     fn rst_and_adoc_route_to_the_doc_processor() {
         let dir = tempfile::tempdir().unwrap();

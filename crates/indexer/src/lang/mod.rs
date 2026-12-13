@@ -44,6 +44,7 @@ pub mod csharp;
 pub mod java;
 pub mod javascript;
 pub mod kotlin;
+pub mod markdown;
 pub mod php;
 pub mod python;
 pub mod rust;
@@ -461,6 +462,7 @@ pub fn all_adapters() -> &'static [&'static dyn LanguageAdapter] {
         &javascript::JavaScriptAdapter,
         &svelte::SvelteAdapter,
         &vue::VueAdapter,
+        &markdown::MarkdownAdapter,
     ]
 }
 
@@ -530,6 +532,12 @@ pub const PRODUCTION_LANGUAGES: &[Language] = &[
     //
     // Both are tracked, and the ratchet fails on a rise outside them.
     Language::Kotlin,
+    // MARKDOWN IS A CUTOVER, and `processors/router.rs`'s doc arm narrowed
+    // with it (md/mdx left the arm; rst/adoc/txt stay on the v1 doc
+    // processor). The adapter reuses `doc_indexer`'s extractors, so the
+    // sections and rationale markers it declares are the ones the v1 writes
+    // filed — the parity tests in `handlers/process.rs` are the gate.
+    Language::Markdown,
 ];
 
 /// What one language can do here — a pure projection of the registry.

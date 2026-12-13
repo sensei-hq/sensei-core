@@ -114,6 +114,10 @@ pub enum Language {
     /// scripts rather than declarations — so `CREATE` declares and `ALTER`
     /// refers.
     Sql,
+    /// Markdown. Prose declares sections, not types — a heading is a
+    /// declaration a reader can point at, and a backtick name in prose is a
+    /// use site the drift report reads.
+    Markdown,
 }
 
 impl Language {
@@ -130,6 +134,7 @@ impl Language {
             Language::Php,
             Language::C,
             Language::Sql,
+            Language::Markdown,
         ]
     }
 
@@ -146,6 +151,7 @@ impl Language {
             Self::Php => "php",
             Self::C => "c",
             Self::Sql => "sql",
+            Self::Markdown => "markdown",
         }
     }
 
@@ -163,6 +169,7 @@ impl Language {
             "php" => Some(Self::Php),
             "c" => Some(Self::C),
             "sql" => Some(Self::Sql),
+            "markdown" => Some(Self::Markdown),
             _ => None,
         }
     }
@@ -205,6 +212,17 @@ pub enum SymbolKind {
     /// An accessor pair that presents as a slot. Kept apart from
     /// [`SymbolKind::Field`] because one is storage and the other is code.
     Property,
+    /// A document file. The markdown adapter's file symbol — its sections
+    /// and rationale markers hang off it, and prose mentions resolve
+    /// against code symbols, never the other way round.
+    Doc,
+    /// A heading-delimited region of a document. Nested by heading depth;
+    /// the name is the joined heading path a reader sees in the outline.
+    Section,
+    /// A design-rationale marker (NOTE/WHY/HACK/TODO/IMPORTANT) in a
+    /// document. Kept apart from [`SymbolKind::Doc`] because one is the
+    /// document and the other is a remark inside it.
+    Rationale,
 }
 
 /// How a declaration is REACHED — which SHAPE of reference can name it.
@@ -300,7 +318,9 @@ impl SymbolKind {
     /// genuinely could have produced.
     pub fn can_be_reached_through_a_receiver(self) -> bool {
         match self {
-            Self::Function | Self::Const | Self::Static => false,
+            // A receiver asks a TYPE for a member; a document's parts are
+            // reached by nesting and by mention, never through a dot.
+            Self::Function | Self::Const | Self::Static | Self::Doc | Self::Section | Self::Rationale => false,
             Self::Method
             | Self::Field
             | Self::Property
@@ -409,6 +429,12 @@ pub enum RefKind {
     /// something a call could also name, and this one names the container they
     /// live in.
     Imports,
+    /// NAMES a symbol in prose. A backtick-quoted identifier in a document
+    /// is a use site the drift report reads — the name exists or it does
+    /// not — but it executes nothing, so it is never a `Calls` or `Reads`:
+    /// folding it into either would inflate measured call coverage with
+    /// documentation. Only the markdown adapter emits it.
+    Mentions,
 }
 
 /// Why a reference could not be resolved.
@@ -1332,6 +1358,9 @@ mod tests {
             SymbolKind::Macro,
             SymbolKind::Field,
             SymbolKind::Property,
+            SymbolKind::Doc,
+            SymbolKind::Section,
+            SymbolKind::Rationale,
         ]
     }
 
@@ -1357,6 +1386,7 @@ mod tests {
             RefKind::TypeUse,
             RefKind::MacroInvokes,
             RefKind::Imports,
+            RefKind::Mentions,
         ]
     }
 
@@ -1448,10 +1478,11 @@ mod tests {
                 | Language::Kotlin
                 | Language::Php
                 | Language::C
-                | Language::Sql => {}
+                | Language::Sql
+                | Language::Markdown => {}
             }
         }
-        assert_eq!(all_languages().len(), 9);
+        assert_eq!(all_languages().len(), 10);
 
         for k in all_symbol_kinds() {
             match k {
@@ -1469,10 +1500,13 @@ mod tests {
                 | SymbolKind::Module
                 | SymbolKind::Macro
                 | SymbolKind::Field
-                | SymbolKind::Property => {}
+                | SymbolKind::Property
+                | SymbolKind::Doc
+                | SymbolKind::Section
+                | SymbolKind::Rationale => {}
             }
         }
-        assert_eq!(all_symbol_kinds().len(), 15);
+        assert_eq!(all_symbol_kinds().len(), 18);
 
         for v in all_visibilities() {
             match v {
@@ -1576,10 +1610,11 @@ mod tests {
                 | RefKind::Constructs
                 | RefKind::TypeUse
                 | RefKind::MacroInvokes
-                | RefKind::Imports => {}
+                | RefKind::Imports
+                | RefKind::Mentions => {}
             }
         }
-        assert_eq!(all_ref_kinds().len(), 7);
+        assert_eq!(all_ref_kinds().len(), 8);
 
         for r in all_reasons() {
             match r {

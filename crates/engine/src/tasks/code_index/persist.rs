@@ -628,6 +628,11 @@ fn node_kind_label(kind: SymbolKind) -> &'static str {
         SymbolKind::Macro => "function",
         SymbolKind::Field => "field",
         SymbolKind::Property => "property",
+        // The enum already carries all three (the D3 doc writes used them),
+        // so filing the markdown adapter's kinds needs no widening.
+        SymbolKind::Doc => "doc",
+        SymbolKind::Section => "section",
+        SymbolKind::Rationale => "rationale",
     }
 }
 
@@ -651,6 +656,9 @@ fn symbol_kind_label(kind: SymbolKind) -> &'static str {
         SymbolKind::Macro => "macro",
         SymbolKind::Field => "field",
         SymbolKind::Property => "property",
+        SymbolKind::Doc => "doc",
+        SymbolKind::Section => "section",
+        SymbolKind::Rationale => "rationale",
     }
 }
 
@@ -678,6 +686,9 @@ fn node_kind_holds(label: &str) -> Option<&'static [SymbolKind]> {
         "module" => &[SymbolKind::Module],
         "field" => &[SymbolKind::Field],
         "property" => &[SymbolKind::Property],
+        "doc" => &[SymbolKind::Doc],
+        "section" => &[SymbolKind::Section],
+        "rationale" => &[SymbolKind::Rationale],
         _ => return None,
     })
 }
@@ -712,6 +723,9 @@ fn symbol_kind_from_label(label: &str) -> Option<SymbolKind> {
         "macro" => SymbolKind::Macro,
         "field" => SymbolKind::Field,
         "property" => SymbolKind::Property,
+        "doc" => SymbolKind::Doc,
+        "section" => SymbolKind::Section,
+        "rationale" => SymbolKind::Rationale,
         _ => return None,
     })
 }
@@ -883,6 +897,11 @@ fn reference_edge_kind(kind: RefKind) -> &'static str {
         // asks, and folding it in with reads and writes would make the answer
         // unrecoverable from the edge kind.
         RefKind::Imports => "imports",
+        // Prose naming a symbol is a `references` edge — the D3 doc writes'
+        // contract ("doc section references a symbol or file"). The exact
+        // kind rides the per-occurrence prop (`ref_kind_label`), so nothing
+        // is lost and `calls` keeps meaning calls alone.
+        RefKind::Mentions => "references",
     }
 }
 
@@ -992,6 +1011,7 @@ fn ref_kind_label(kind: RefKind) -> &'static str {
         RefKind::TypeUse => "type_use",
         RefKind::MacroInvokes => "macro_invokes",
         RefKind::Imports => "imports",
+        RefKind::Mentions => "mentions",
     }
 }
 
@@ -1004,6 +1024,7 @@ fn ref_kind_from_label(label: &str) -> Option<RefKind> {
         "type_use" => RefKind::TypeUse,
         "macro_invokes" => RefKind::MacroInvokes,
         "imports" => RefKind::Imports,
+        "mentions" => RefKind::Mentions,
         _ => return None,
     })
 }

@@ -545,7 +545,9 @@ fn placed_by_the_compiler(reference: &Reference) -> bool {
         | RefKind::Writes
         | RefKind::Constructs
         | RefKind::TypeUse => true,
-        RefKind::Imports => false,
+        // A mention is placed by the ladder's by-name rung, never by a
+        // compiler answer — there is no compiler for prose.
+        RefKind::Imports | RefKind::Mentions => false,
     }
 }
 
