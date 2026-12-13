@@ -25,6 +25,6 @@ tests that must survive the flip.
 
 ## 3. Gates, release
 
-- [ ] 3.1 Indexer + engine suites; `make test-fast`; clippy/fmt.
-- [ ] 3.2 `make release-core v=patch`; close core #17
+- [x] 3.1 Indexer + engine suites; `make test-fast`; clippy/fmt.
+- [x] 3.2 `make release-core v=patch`; close core #17
   (sensei companion: `dead-code-closeout`).
