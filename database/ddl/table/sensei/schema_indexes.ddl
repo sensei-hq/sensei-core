@@ -6,6 +6,7 @@ create table if not exists schema_indexes (
 , name         text
 , definition   text      not null
 , unique_index boolean   not null default false
+, predicate    text
 );
 
 create index if not exists schema_indexes_node_id_idx

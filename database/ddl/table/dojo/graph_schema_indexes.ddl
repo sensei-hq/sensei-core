@@ -10,6 +10,7 @@ create table if not exists graph_schema_indexes (
 , name          text        -- NULL for an unnamed index (an inline UNIQUE), as dbd reports it
 , definition    text
 , unique_index  boolean     not null default false
+, predicate     text
 );
 
 create index if not exists graph_schema_indexes_node on graph_schema_indexes(node_id);

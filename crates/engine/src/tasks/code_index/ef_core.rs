@@ -287,6 +287,8 @@ pub fn derive(input: &Input) -> Result<Derived, String> {
                     foreign_key: foreign.contains(&name.as_str()),
                     enum_typed: false,
                     default_expr: None,
+                    identity: None,
+                    generated: None,
                     note: None,
                 }
             })
@@ -303,8 +305,10 @@ pub fn derive(input: &Input) -> Result<Derived, String> {
             naming: p.naming,
             note: None,
             note_md: None,
+            module: None,
             columns,
             indexes: Vec::new(),
+            checks: Vec::new(),
             refs,
             enum_values: Vec::new(),
         });

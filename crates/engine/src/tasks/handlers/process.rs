@@ -3435,8 +3435,10 @@ mod tests {
             naming: Naming::Convention,
             note: None,
             note_md: None,
+            module: None,
             columns: Vec::new(),
             indexes: Vec::new(),
+            checks: Vec::new(),
             refs,
             enum_values: Vec::new(),
         };

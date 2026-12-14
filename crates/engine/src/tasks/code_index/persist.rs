@@ -87,7 +87,7 @@ use sensei_store::pg_store::{
 use sensei_model::model::code_graph::facts::{
     Binding, CallArg, CallSite, DeclaredType, Evidence, FileFacts, FkAction, Import, ImportOrigin,
     Language, Naming, Observation, Param, Reason, Receiver, RefKind, Reference, Relation,
-    RelationKind, Resolution, Rung, SchemaColumn, SchemaFact, SchemaIndex, SchemaKind,
+    RelationKind, Resolution, Rung, SchemaCheck, SchemaColumn, SchemaFact, SchemaIndex, SchemaKind,
     SchemaSource, Span, Symbol, SymbolKind, Visibility,
 };
 use sensei_model::model::code_graph::fqn::{self, Origin, Reach};
@@ -331,8 +331,10 @@ pub struct SchemaRow {
     pub naming: Naming,
     pub note: Option<String>,
     pub note_md: Option<String>,
+    pub module: Option<String>,
     pub columns: Vec<SchemaColumn>,
     pub indexes: Vec<SchemaIndex>,
+    pub checks: Vec<SchemaCheck>,
     pub refs: Vec<SchemaRefRow>,
     pub enum_values: Vec<String>,
 }
@@ -355,8 +357,10 @@ impl SchemaRow {
             naming,
             note,
             note_md,
+            module,
             columns,
             indexes,
+            checks,
             refs,
             enum_values,
         } = fact;
@@ -368,8 +372,10 @@ impl SchemaRow {
             naming: *naming,
             note: note.clone(),
             note_md: note_md.clone(),
+            module: module.clone(),
             columns: columns.clone(),
             indexes: indexes.clone(),
+            checks: checks.clone(),
             refs: refs
                 .iter()
                 .map(|r| SchemaRefRow {
@@ -397,8 +403,10 @@ impl SchemaRow {
             naming,
             note,
             note_md,
+            module,
             columns,
             indexes,
+            checks,
             refs,
             enum_values,
         } = stored;
@@ -428,8 +436,10 @@ impl SchemaRow {
             db_schema,
             note,
             note_md,
+            module,
             columns,
             indexes,
+            checks,
             refs,
             enum_values,
         })
@@ -2745,6 +2755,8 @@ public class ShopContext : DbContext {
             foreign_key: false,
             enum_typed: false,
             default_expr: None,
+            identity: None,
+            generated: None,
             note: None,
         };
         facts.schema = vec![
@@ -2756,11 +2768,13 @@ public class ShopContext : DbContext {
                 naming: Naming::Stated,
                 note: Some("who buys".into()),
                 note_md: None,
+                module: None,
                 columns: vec![
                     col("id", "uuid", true, true),
                     SchemaColumn { unique_key: true, ..col("email", "text", false, true) },
                 ],
                 indexes: vec![],
+                checks: vec![],
                 refs: vec![],
                 enum_values: Vec::new(),
             },
@@ -2772,6 +2786,7 @@ public class ShopContext : DbContext {
                 naming: Naming::Stated,
                 note: None,
                 note_md: Some("**orders**".into()),
+                module: None,
                 columns: vec![
                     col("id", "uuid", true, true),
                     SchemaColumn { foreign_key: true, ..col("customer_id", "uuid", false, true) },
@@ -2784,7 +2799,9 @@ public class ShopContext : DbContext {
                     name: Some("orders_customer_idx".into()),
                     definition: "(customer_id, placed_at DESC)".into(),
                     unique: false,
+                    predicate: None,
                 }],
+                checks: vec![],
                 refs: vec![SchemaRef {
                     from_column: "customer_id".into(),
                     to: customers,

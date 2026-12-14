@@ -6,7 +6,7 @@
 //! Spec: `docs/spec/indexer/20-schema-entities.md`.
 
 use super::*;
-use sensei_model::model::code_graph::facts::{SchemaColumn, SchemaFact, SchemaIndex};
+use sensei_model::model::code_graph::facts::{SchemaCheck, SchemaColumn, SchemaFact, SchemaIndex};
 
 /// A foreign key whose referenced object has no `schema_entities` row in the
 /// folder, so there is nothing for `schema_refs.to_node_id` to point at.
@@ -42,8 +42,11 @@ pub struct StoredSchemaEntity {
     pub naming: String,
     pub note: Option<String>,
     pub note_md: Option<String>,
+    /// The module declaring it (dbd v3, #20); `None` outside a workspace design.
+    pub module: Option<String>,
     pub columns: Vec<SchemaColumn>,
     pub indexes: Vec<SchemaIndex>,
+    pub checks: Vec<SchemaCheck>,
     pub refs: Vec<StoredSchemaRef>,
     /// An enum's values, in declaration order; empty for every other kind.
     pub enum_values: Vec<String>,
@@ -71,8 +74,22 @@ pub struct StoredDep {
     pub kind: String,
 }
 
-type ColumnTuple =
-    (uuid::Uuid, String, String, bool, bool, bool, bool, bool, Option<String>, Option<String>);
+type IndexTuple = (uuid::Uuid, Option<String>, String, bool, Option<String>);
+
+type ColumnTuple = (
+    uuid::Uuid,
+    String,
+    String,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 impl PgStore {
     /// Replace the detail of every object in `objects` — each paired with the
@@ -103,13 +120,14 @@ impl PgStore {
             let at = fact.fqn.as_str();
             sqlx_core::query::query(
                 "INSERT INTO sensei.schema_entities
-                        (node_id, kind, db_schema, source, naming, note, note_md, enum_values)
+                        (node_id, kind, db_schema, source, naming, note, note_md, module, enum_values)
                  VALUES ($1, $2::sensei.schema_object_kind, $3, $4::sensei.schema_source,
-                         $5::sensei.schema_naming, $6, $7, $8)
+                         $5::sensei.schema_naming, $6, $7, $8, $9)
                  ON CONFLICT (node_id) DO UPDATE
                     SET kind = EXCLUDED.kind, db_schema = EXCLUDED.db_schema,
                         source = EXCLUDED.source, naming = EXCLUDED.naming,
                         note = EXCLUDED.note, note_md = EXCLUDED.note_md,
+                        module = EXCLUDED.module,
                         enum_values = EXCLUDED.enum_values,
                         modified_at = now()",
             )
@@ -120,13 +138,19 @@ impl PgStore {
             .bind(fact.naming.as_label())
             .bind(&fact.note)
             .bind(&fact.note_md)
+            .bind(&fact.module)
             .bind(&fact.enum_values)
             .execute(&mut *tx)
             .await
             .map_err(|e| format!("schema store: entity {at}: {e}"))?;
 
-            for table in ["schema_columns", "schema_indexes", "schema_refs", "schema_pending_refs"]
-            {
+            for table in [
+                "schema_columns",
+                "schema_indexes",
+                "schema_checks",
+                "schema_refs",
+                "schema_pending_refs",
+            ] {
                 let key = if table == "schema_refs" || table == "schema_pending_refs" {
                     "from_node_id"
                 } else {
@@ -144,8 +168,9 @@ impl PgStore {
                 sqlx_core::query::query(
                     "INSERT INTO sensei.schema_columns
                             (node_id, ordinal, name, sql_type, primary_key, not_null,
-                             unique_key, foreign_key, enum_typed, default_expr, note)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                             unique_key, foreign_key, enum_typed, default_expr, identity,
+                             generated, note)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
                 )
                 .bind(node)
                 .bind(ordinal)
@@ -157,6 +182,8 @@ impl PgStore {
                 .bind(c.foreign_key)
                 .bind(c.enum_typed)
                 .bind(&c.default_expr)
+                .bind(&c.identity)
+                .bind(&c.generated)
                 .bind(&c.note)
                 .execute(&mut *tx)
                 .await
@@ -165,16 +192,31 @@ impl PgStore {
 
             for index in &fact.indexes {
                 sqlx_core::query::query(
-                    "INSERT INTO sensei.schema_indexes (node_id, name, definition, unique_index)
-                     VALUES ($1, $2, $3, $4)",
+                    "INSERT INTO sensei.schema_indexes
+                            (node_id, name, definition, unique_index, predicate)
+                     VALUES ($1, $2, $3, $4, $5)",
                 )
                 .bind(node)
                 .bind(&index.name)
                 .bind(&index.definition)
                 .bind(index.unique)
+                .bind(&index.predicate)
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| format!("schema store: index on {at}: {e}"))?;
+            }
+
+            for check in &fact.checks {
+                sqlx_core::query::query(
+                    "INSERT INTO sensei.schema_checks (node_id, name, expression)
+                     VALUES ($1, $2, $3)",
+                )
+                .bind(node)
+                .bind(&check.name)
+                .bind(&check.expression)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| format!("schema store: check on {at}: {e}"))?;
             }
         }
 
@@ -480,10 +522,11 @@ impl PgStore {
             Option<String>,
             Option<String>,
             Vec<String>,
+            Option<String>,
         );
         let entities: Vec<EntityTuple> = sqlx_core::query_as::query_as(
             "SELECT se.node_id, n.fqn, n.name, se.kind::text, se.db_schema, se.source::text,
-                    se.naming::text, se.note, se.note_md, se.enum_values
+                    se.naming::text, se.note, se.note_md, se.enum_values, se.module
                FROM sensei.schema_entities se
                JOIN sensei.nodes n ON n.id = se.node_id
               WHERE n.folder_id = ANY($1)
@@ -496,7 +539,7 @@ impl PgStore {
 
         let columns: Vec<ColumnTuple> = sqlx_core::query_as::query_as(
             "SELECT c.node_id, c.name, c.sql_type, c.primary_key, c.not_null, c.unique_key,
-                    c.foreign_key, c.enum_typed, c.default_expr, c.note
+                    c.foreign_key, c.enum_typed, c.default_expr, c.note, c.identity, c.generated
                FROM sensei.schema_columns c
                JOIN sensei.nodes n ON n.id = c.node_id
               WHERE n.folder_id = ANY($1)
@@ -507,18 +550,29 @@ impl PgStore {
         .await
         .map_err(|e| format!("schema store: read columns: {e}"))?;
 
-        let indexes: Vec<(uuid::Uuid, Option<String>, String, bool)> =
-            sqlx_core::query_as::query_as(
-                "SELECT i.node_id, i.name, i.definition, i.unique_index
+        let indexes: Vec<IndexTuple> = sqlx_core::query_as::query_as(
+            "SELECT i.node_id, i.name, i.definition, i.unique_index, i.predicate
                    FROM sensei.schema_indexes i
                    JOIN sensei.nodes n ON n.id = i.node_id
                   WHERE n.folder_id = ANY($1)
                   ORDER BY i.id",
-            )
-            .bind(folders)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| format!("schema store: read indexes: {e}"))?;
+        )
+        .bind(folders)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("schema store: read indexes: {e}"))?;
+
+        let checks: Vec<(uuid::Uuid, Option<String>, String)> = sqlx_core::query_as::query_as(
+            "SELECT k.node_id, k.name, k.expression
+                   FROM sensei.schema_checks k
+                   JOIN sensei.nodes n ON n.id = k.node_id
+                  WHERE n.folder_id = ANY($1)
+                  ORDER BY k.id",
+        )
+        .bind(folders)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("schema store: read checks: {e}"))?;
 
         let refs: Vec<(uuid::Uuid, String, String, String, Option<String>)> =
             sqlx_core::query_as::query_as(
@@ -537,7 +591,19 @@ impl PgStore {
         Ok(entities
             .into_iter()
             .map(
-                |(node, fqn, name, kind, db_schema, source, naming, note, note_md, enum_values)| {
+                |(
+                    node,
+                    fqn,
+                    name,
+                    kind,
+                    db_schema,
+                    source,
+                    naming,
+                    note,
+                    note_md,
+                    enum_values,
+                    module,
+                )| {
                     StoredSchemaEntity {
                         fqn,
                         name,
@@ -547,6 +613,7 @@ impl PgStore {
                         naming,
                         note,
                         note_md,
+                        module,
                         enum_values,
                         columns: columns
                             .iter()
@@ -560,6 +627,8 @@ impl PgStore {
                                 foreign_key: c.6,
                                 enum_typed: c.7,
                                 default_expr: c.8.clone(),
+                                identity: c.10.clone(),
+                                generated: c.11.clone(),
                                 note: c.9.clone(),
                             })
                             .collect(),
@@ -570,7 +639,13 @@ impl PgStore {
                                 name: i.1.clone(),
                                 definition: i.2.clone(),
                                 unique: i.3,
+                                predicate: i.4.clone(),
                             })
+                            .collect(),
+                        checks: checks
+                            .iter()
+                            .filter(|k| k.0 == node)
+                            .map(|k| SchemaCheck { name: k.1.clone(), expression: k.2.clone() })
                             .collect(),
                         refs: refs
                             .iter()

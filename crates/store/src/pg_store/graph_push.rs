@@ -34,15 +34,18 @@ const NODE_JSON: &str = "jsonb_build_object(\
     'community_id', n.community_id, 'tags', n.tags, 'props', n.props, \
     'schema', (select jsonb_build_object( \
         'entity', jsonb_build_object('kind', se.kind::text, 'db_schema', se.db_schema, \
-            'source', se.source::text, 'naming', se.naming::text, 'note', se.note, 'note_md', se.note_md), \
+            'source', se.source::text, 'naming', se.naming::text, 'note', se.note, 'note_md', se.note_md, 'module', se.module), \
         'columns', coalesce((select jsonb_agg(jsonb_build_object('ordinal', c.ordinal, 'name', c.name, \
             'sql_type', c.sql_type, 'primary_key', c.primary_key, 'not_null', c.not_null, \
             'unique_key', c.unique_key, 'foreign_key', c.foreign_key, 'enum_typed', c.enum_typed, \
-            'default_expr', c.default_expr, 'note', c.note) order by c.ordinal, c.name) \
+            'default_expr', c.default_expr, 'identity', c.identity, 'generated', c.generated, 'note', c.note) order by c.ordinal, c.name) \
             from sensei.schema_columns c where c.node_id = n.id), '[]'::jsonb), \
         'indexes', coalesce((select jsonb_agg(jsonb_build_object('name', i.name, \
-            'definition', i.definition, 'unique_index', i.unique_index) order by i.name) \
+            'definition', i.definition, 'unique_index', i.unique_index, 'predicate', i.predicate) order by i.name) \
             from sensei.schema_indexes i where i.node_id = n.id), '[]'::jsonb), \
+        'checks', coalesce((select jsonb_agg(jsonb_build_object('name', k.name, \
+            'expression', k.expression) order by k.name, k.expression) \
+            from sensei.schema_checks k where k.node_id = n.id), '[]'::jsonb), \
         'refs', coalesce((select jsonb_agg(jsonb_build_object('from_column', r.from_column, \
             'to_folder', case when tn.folder_id = $1 then '' end, \
             'to_fqn', case when tn.folder_id = $1 then tn.fqn end, \

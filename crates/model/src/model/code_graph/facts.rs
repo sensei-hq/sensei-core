@@ -1174,9 +1174,14 @@ pub struct SchemaFact {
     pub naming: Naming,
     pub note: Option<String>,
     pub note_md: Option<String>,
+    /// The module declaring it, in a workspace's model (dbd v3, #20);
+    /// `None` outside a workspace design.
+    pub module: Option<String>,
     /// In declaration order.
     pub columns: Vec<SchemaColumn>,
     pub indexes: Vec<SchemaIndex>,
+    /// This object's CHECK constraints (dbd v3, #20).
+    pub checks: Vec<SchemaCheck>,
     /// This object's OUTGOING foreign keys, one per column pair.
     pub refs: Vec<SchemaRef>,
     /// An enum's values, in declaration order; empty for every other kind.
@@ -1195,6 +1200,10 @@ pub struct SchemaColumn {
     pub foreign_key: bool,
     pub enum_typed: bool,
     pub default_expr: Option<String>,
+    /// `always` | `by default` — `GENERATED … AS IDENTITY` (dbd v3, #20).
+    pub identity: Option<String>,
+    /// The expression of a `GENERATED ALWAYS AS (…) STORED` column (dbd v3, #20).
+    pub generated: Option<String>,
     pub note: Option<String>,
 }
 
@@ -1205,6 +1214,16 @@ pub struct SchemaIndex {
     pub name: Option<String>,
     pub definition: String,
     pub unique: bool,
+    /// A partial index's `WHERE` predicate, as authored (dbd v3, #20).
+    pub predicate: Option<String>,
+}
+
+/// One CHECK constraint: what it requires, and its name when it was given
+/// one (dbd v3's `Check`, #20).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SchemaCheck {
+    pub name: Option<String>,
+    pub expression: String,
 }
 
 /// One column pair of a foreign key from the owning object.

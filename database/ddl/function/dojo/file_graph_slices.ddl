@@ -128,9 +128,9 @@ begin
         -- A schema node's entity, columns, indexes and keys ride on it in the
         -- slice; they hang off the node row, so the replace above took the old ones.
         insert into dojo.graph_schema_entities
-               (node_id, tenant_id, repository_id, kind, db_schema, source, naming, note, note_md)
+               (node_id, tenant_id, repository_id, kind, db_schema, source, naming, note, note_md, module)
         select g.id, v_tenant, p_repository_id, x ->> 'kind', x ->> 'db_schema', x ->> 'source',
-               x ->> 'naming', x ->> 'note', x ->> 'note_md'
+               x ->> 'naming', x ->> 'note', x ->> 'note_md', x ->> 'module'
           from jsonb_array_elements(coalesce(v_slice -> 'nodes', '[]'::jsonb)) n
           cross join lateral (select n -> 'schema' -> 'entity' as x) e
           join dojo.graph_nodes g
@@ -140,22 +140,32 @@ begin
 
         insert into dojo.graph_schema_columns
                (node_id, tenant_id, repository_id, ordinal, name, sql_type, primary_key, not_null,
-                unique_key, foreign_key, enum_typed, default_expr, note)
+                unique_key, foreign_key, enum_typed, default_expr, identity, generated, note)
         select g.id, v_tenant, p_repository_id, (c ->> 'ordinal')::int, c ->> 'name', c ->> 'sql_type',
                coalesce((c ->> 'primary_key')::boolean, false), coalesce((c ->> 'not_null')::boolean, false),
                coalesce((c ->> 'unique_key')::boolean, false), coalesce((c ->> 'foreign_key')::boolean, false),
-               coalesce((c ->> 'enum_typed')::boolean, false), c ->> 'default_expr', c ->> 'note'
+               coalesce((c ->> 'enum_typed')::boolean, false), c ->> 'default_expr', c ->> 'identity',
+               c ->> 'generated', c ->> 'note'
           from jsonb_array_elements(coalesce(v_slice -> 'nodes', '[]'::jsonb)) n
           cross join lateral jsonb_array_elements(coalesce(n -> 'schema' -> 'columns', '[]'::jsonb)) c
           join dojo.graph_nodes g
             on g.repository_id = p_repository_id and g.branch = v_branch
            and g.folder_path = n ->> 'folder_path' and g.fqn = n ->> 'fqn';
 
-        insert into dojo.graph_schema_indexes (node_id, tenant_id, repository_id, name, definition, unique_index)
+        insert into dojo.graph_schema_indexes
+               (node_id, tenant_id, repository_id, name, definition, unique_index, predicate)
         select g.id, v_tenant, p_repository_id, i ->> 'name', i ->> 'definition',
-               coalesce((i ->> 'unique_index')::boolean, false)
+               coalesce((i ->> 'unique_index')::boolean, false), i ->> 'predicate'
           from jsonb_array_elements(coalesce(v_slice -> 'nodes', '[]'::jsonb)) n
           cross join lateral jsonb_array_elements(coalesce(n -> 'schema' -> 'indexes', '[]'::jsonb)) i
+          join dojo.graph_nodes g
+            on g.repository_id = p_repository_id and g.branch = v_branch
+           and g.folder_path = n ->> 'folder_path' and g.fqn = n ->> 'fqn';
+
+        insert into dojo.graph_schema_checks (node_id, tenant_id, repository_id, name, expression)
+        select g.id, v_tenant, p_repository_id, k ->> 'name', k ->> 'expression'
+          from jsonb_array_elements(coalesce(v_slice -> 'nodes', '[]'::jsonb)) n
+          cross join lateral jsonb_array_elements(coalesce(n -> 'schema' -> 'checks', '[]'::jsonb)) k
           join dojo.graph_nodes g
             on g.repository_id = p_repository_id and g.branch = v_branch
            and g.folder_path = n ->> 'folder_path' and g.fqn = n ->> 'fqn';

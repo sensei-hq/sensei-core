@@ -8,6 +8,7 @@ create table if not exists schema_entities (
 , naming      schema_naming      not null
 , note        text
 , note_md     text
+, module      text
 , enum_values text[]             not null default '{}'
 , modified_at timestamptz        not null default now()
 );

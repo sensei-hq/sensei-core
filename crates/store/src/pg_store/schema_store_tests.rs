@@ -470,8 +470,10 @@ async fn a_pending_ref_resolves_in_its_folder_once_its_target_is_described() {
             naming: Naming::Stated,
             note: None,
             note_md: None,
+            module: None,
             columns: Vec::new(),
             indexes: Vec::new(),
+            checks: Vec::new(),
             refs,
             enum_values: Vec::new(),
         };
@@ -559,4 +561,114 @@ async fn a_pending_ref_resolves_in_its_folder_once_its_target_is_described() {
             .await
             .ok();
     }
+}
+
+/// #20: dbd v3 fields persist — module, checks, column identity/generated,
+/// and index predicate survive replace + read-back, and a rewrite replaces
+/// checks instead of duplicating them.
+#[tokio::test]
+async fn v3_fields_roundtrip_through_the_store() {
+    use sensei_model::model::code_graph::facts::{
+        Language, Naming, SchemaCheck, SchemaColumn, SchemaFact, SchemaIndex, SchemaKind,
+        SchemaSource,
+    };
+    use sensei_model::model::code_graph::fqn::{self, Form, Reach};
+
+    let pg = PgStore::test_store().await;
+    let tag = uuid::Uuid::new_v4();
+    let package = format!("ss{tag}");
+    let orders_fqn = fqn::define(&Form::Item {
+        lang: Language::Sql,
+        package: &package,
+        module: "app",
+        name: "orders",
+        reach: Reach::Item,
+    })
+    .expect("fixture fqn");
+    let root_path = format!("/_test/schema-v3/{tag}");
+    let root_id = pg.add_watch_root(&root_path, "schema-v3", &serde_json::json!([])).await.unwrap();
+    let folder = pg.upsert_repo(&root_id, &format!("orders-{tag}"), &root_path).await.unwrap();
+    let def = FqnDef {
+        file_path: "ddl/table/app/orders.ddl",
+        signature: None,
+        line_start: Some(1),
+        line_end: Some(9),
+        is_exported: true,
+        parent_id: None,
+    };
+    let node = pg
+        .seed_node_by_fqn(&folder, orders_fqn.as_str(), "struct", "orders", Some("sql"), Some(def))
+        .await
+        .unwrap();
+
+    let fact = SchemaFact {
+        fqn: orders_fqn.clone(),
+        kind: SchemaKind::Table,
+        db_schema: "app".into(),
+        source: SchemaSource::Dbd,
+        naming: Naming::Stated,
+        note: None,
+        note_md: None,
+        module: Some("shopcore".into()),
+        columns: vec![
+            SchemaColumn {
+                name: "id".into(),
+                sql_type: "integer".into(),
+                primary_key: true,
+                not_null: true,
+                unique_key: false,
+                foreign_key: false,
+                enum_typed: false,
+                default_expr: None,
+                identity: Some("always".into()),
+                generated: None,
+                note: None,
+            },
+            SchemaColumn {
+                name: "total".into(),
+                sql_type: "numeric".into(),
+                primary_key: false,
+                not_null: false,
+                unique_key: false,
+                foreign_key: false,
+                enum_typed: false,
+                default_expr: None,
+                identity: None,
+                generated: Some("price * qty".into()),
+                note: None,
+            },
+        ],
+        indexes: vec![SchemaIndex {
+            name: Some("orders_open_idx".into()),
+            definition: "(id)".into(),
+            unique: false,
+            predicate: Some("status = 'open'".into()),
+        }],
+        checks: vec![SchemaCheck {
+            name: Some("orders_status_check".into()),
+            expression: "status = ANY (ARRAY['open'::text])".into(),
+        }],
+        refs: Vec::new(),
+        enum_values: Vec::new(),
+    };
+    pg.replace_schema_detail(&folder, &[(node, &fact)], &[]).await.unwrap();
+    // Rewrite replaces checks (and detail) instead of duplicating them.
+    pg.replace_schema_detail(&folder, &[(node, &fact)], &[]).await.unwrap();
+
+    let stored = pg.schema_detail_in(&[folder]).await.unwrap();
+    assert_eq!(stored.len(), 1, "{stored:?}");
+    let e = &stored[0];
+    assert_eq!(e.module.as_deref(), Some("shopcore"));
+    assert_eq!(e.checks.len(), 1, "checks replaced, not duplicated: {:?}", e.checks);
+    assert_eq!(e.checks[0].name.as_deref(), Some("orders_status_check"));
+    assert!(e.checks[0].expression.contains("ANY"), "{}", e.checks[0].expression);
+    assert_eq!(e.columns[0].identity.as_deref(), Some("always"));
+    assert_eq!(e.columns[1].generated.as_deref(), Some("price * qty"));
+    assert_eq!(e.indexes[0].predicate.as_deref(), Some("status = 'open'"));
+
+    sqlx_core::query::query("DELETE FROM sensei.folders_to_watch WHERE id = $1")
+        .bind(root_id)
+        .execute(pg.pool())
+        .await
+        .ok();
 }

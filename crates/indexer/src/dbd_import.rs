@@ -19,7 +19,8 @@ use std::path::Path;
 use dbd_core::schema_model::{SchemaModel, TableNode};
 
 use sensei_model::model::code_graph::facts::{
-    FkAction, Naming, SchemaColumn, SchemaFact, SchemaIndex, SchemaKind, SchemaRef, SchemaSource,
+    FkAction, Naming, SchemaCheck, SchemaColumn, SchemaFact, SchemaIndex, SchemaKind, SchemaRef,
+    SchemaSource,
 };
 
 /// What one design yielded.
@@ -93,8 +94,10 @@ pub fn facts_of(model: &SchemaModel, package: &str) -> Result<Imported, String> 
             naming: Naming::Stated,
             note: entity.note.clone(),
             note_md: entity.note_md.clone(),
+            module: entity.module.clone(),
             columns: Vec::new(),
             indexes: Vec::new(),
+            checks: Vec::new(),
             refs: Vec::new(),
             enum_values: Vec::new(),
         });
@@ -109,8 +112,10 @@ pub fn facts_of(model: &SchemaModel, package: &str) -> Result<Imported, String> 
             naming: Naming::Stated,
             note: e.note.clone(),
             note_md: e.note_md.clone(),
+            module: e.module.clone(),
             columns: Vec::new(),
             indexes: Vec::new(),
+            checks: Vec::new(),
             refs: Vec::new(),
             enum_values: e.values.clone(),
         });
@@ -149,6 +154,7 @@ fn table_fact(table: &TableNode, package: &str) -> Result<SchemaFact, String> {
         naming: Naming::Stated,
         note: table.note.clone(),
         note_md: table.note_md.clone(),
+        module: table.module.clone(),
         columns: table
             .columns
             .iter()
@@ -161,6 +167,8 @@ fn table_fact(table: &TableNode, package: &str) -> Result<SchemaFact, String> {
                 foreign_key: c.fk,
                 enum_typed: c.en,
                 default_expr: c.def.clone(),
+                identity: c.identity.clone(),
+                generated: c.generated.clone(),
                 note: c.note.clone(),
             })
             .collect(),
@@ -171,7 +179,13 @@ fn table_fact(table: &TableNode, package: &str) -> Result<SchemaFact, String> {
                 name: i.name.clone(),
                 definition: i.def.clone(),
                 unique: i.unique,
+                predicate: i.predicate.clone(),
             })
+            .collect(),
+        checks: table
+            .checks
+            .iter()
+            .map(|k| SchemaCheck { name: k.name.clone(), expression: k.expression.clone() })
             .collect(),
         refs: Vec::new(),
         enum_values: Vec::new(),

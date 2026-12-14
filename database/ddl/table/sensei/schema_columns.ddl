@@ -11,6 +11,8 @@ create table if not exists schema_columns (
 , foreign_key  boolean not null default false
 , enum_typed   boolean not null default false
 , default_expr text
+, identity     text
+, generated    text
 , note         text
 , primary key (node_id, name)
 );

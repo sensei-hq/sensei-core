@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 
 use dbd_core::schema_model::{
-    Column, DepEdge, EntityNode, EnumNode, Index, NodeRef, Ref, RefEnd, TableNode,
+    Check, Column, DepEdge, EntityNode, EnumNode, Index, NodeRef, Ref, RefEnd, TableNode,
 };
 use serde::Serialize;
 
@@ -62,7 +62,7 @@ pub fn assemble(
                 values: e.enum_values.clone(),
                 note: e.note.clone(),
                 note_md: e.note_md.clone(),
-                module: None,
+                module: e.module.clone(),
             });
             continue;
         }
@@ -73,7 +73,7 @@ pub fn assemble(
                 kind: e.kind.clone(),
                 note: e.note.clone(),
                 note_md: e.note_md.clone(),
-                module: None,
+                module: e.module.clone(),
             });
             continue;
         }
@@ -95,8 +95,8 @@ pub fn assemble(
                     def: c.default_expr.clone(),
                     fk: c.foreign_key,
                     uq: c.unique_key,
-                    identity: None,
-                    generated: None,
+                    identity: c.identity.clone(),
+                    generated: c.generated.clone(),
                     note: c.note.clone(),
                 })
                 .collect(),
@@ -107,11 +107,15 @@ pub fn assemble(
                     def: i.definition.clone(),
                     unique: i.unique,
                     name: i.name.clone(),
-                    predicate: None,
+                    predicate: i.predicate.clone(),
                 })
                 .collect(),
-            checks: Vec::new(),
-            module: None,
+            checks: e
+                .checks
+                .iter()
+                .map(|k| Check { name: k.name.clone(), expression: k.expression.clone() })
+                .collect(),
+            module: e.module.clone(),
         });
         for r in &e.refs {
             let (to_schema, to_table) = object(&r.to)?;
@@ -193,8 +197,10 @@ mod tests {
             naming: "stated".to_string(),
             note: None,
             note_md: None,
+            module: None,
             columns: vec![],
             indexes: vec![],
+            checks: vec![],
             refs: vec![],
             enum_values: Vec::new(),
         }
@@ -225,6 +231,8 @@ mod tests {
             foreign_key: !pk,
             enum_typed: false,
             default_expr: Some("gen_random_uuid()".into()),
+            identity: None,
+            generated: None,
             note: Some(format!("the {name}")),
         }
     }
@@ -239,6 +247,7 @@ mod tests {
             name: Some("orders_customer_idx".into()),
             definition: "(customer_id)".into(),
             unique: false,
+            predicate: None,
         }];
         orders.refs = vec![StoredSchemaRef {
             from_column: "customer_id".into(),

@@ -16,6 +16,7 @@ create table if not exists graph_schema_entities (
 , naming        text
 , note          text
 , note_md       text
+, module        text
 );
 
 comment on table graph_schema_entities is
