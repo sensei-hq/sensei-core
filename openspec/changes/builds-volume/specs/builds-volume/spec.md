@@ -38,3 +38,19 @@ anything.
   longer than keep-days and a cache touched today
 - **THEN** the stale copy is a reclaim candidate and the recent
   cache is not
+
+### Requirement: Scheduled fail-open reclaim
+
+The daemon SHALL reclaim on a cadence: candidates from the
+dry-run report are cleaned (`cargo clean --target-dir`), stale
+copies left deleted, cleaned caches under the volume recreated
+empty so symlinks never dangle. A failed candidate SHALL be
+recorded and skipped — never stop the pass — and a missing
+volume SHALL be a no-op. Keep-days and the volume root SHALL
+be operator-configurable (`builds_volume.keep_days`,
+`builds_volume.root`).
+
+#### Scenario: scheduled reclaim
+
+- **WHEN** the tick runs and the volume holds an idle stale copy
+- **THEN** the copy is removed and the pass reports it cleaned

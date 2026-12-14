@@ -435,4 +435,65 @@ mod tests {
         assert!(!paths.contains(&fresh.as_path()), "fresh kept: {got:?}");
         assert!(!paths.contains(&tracked.as_path()), "tracked kept: {got:?}");
     }
+
+    #[test]
+    fn effective_keep_days_defaults_and_parses() {
+        assert_eq!(effective_keep_days(None), 2);
+        assert_eq!(effective_keep_days(Some("7".into())), 7);
+        assert_eq!(effective_keep_days(Some("0".into())), 0);
+        assert_eq!(effective_keep_days(Some("bogus".into())), 2);
+        assert_eq!(effective_keep_days(Some("-1".into())), 2);
+        assert_eq!(effective_keep_days(Some(" 3 ".into())), 3);
+    }
+
+    /// Phase 3 apply, script parity: a stale copy is left deleted; an idle
+    /// cache under the volume is cleaned and recreated empty (so a symlink
+    /// to it never dangles).
+    #[test]
+    fn apply_removes_stale_copies_and_recreates_cleaned_caches() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vol = tmp.path().join("Builds");
+        let stale = vol.join("ws.stale-20261213093915");
+        write(&stale.join("CACHEDIR.TAG"), "Signature: cargo\n");
+        write(&stale.join("debug/app"), "payload");
+        touch_old_recursive(&stale);
+        let idle = vol.join("idle-cache");
+        write(&idle.join("CACHEDIR.TAG"), "Signature: cargo\n");
+        write(&idle.join("debug/app"), "payload");
+        touch_old_recursive(&idle);
+
+        let candidates = reclaim_candidates(std::slice::from_ref(&vol), 2, SystemTime::now());
+        assert_eq!(candidates.len(), 2, "{candidates:?}");
+        let outcome = apply_reclaim(&candidates, &vol);
+        assert!(outcome.failed.is_empty(), "failed: {:?}", outcome.failed);
+        assert_eq!(outcome.cleaned.len(), 2);
+        assert!(!stale.exists(), "stale copy left deleted");
+        assert!(idle.is_dir(), "cleaned cache recreated (symlink never dangles)");
+        assert_eq!(std::fs::read_dir(&idle).unwrap().count(), 0, "recreated empty");
+    }
+
+    /// Fail-open per candidate: one vanished/vandalised candidate records a
+    /// failure and the rest still clean.
+    #[test]
+    fn apply_is_fail_open_per_candidate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vol = tmp.path().join("Builds");
+        let stale = vol.join("ws.stale-1");
+        write(&stale.join("CACHEDIR.TAG"), "Signature: cargo\n");
+        touch_old_recursive(&stale);
+        let gone = vol.join("gone-cache");
+        let candidates = reclaim_candidates(std::slice::from_ref(&vol), 2, SystemTime::now());
+        let mut candidates = candidates;
+        candidates.push(ReclaimCandidate {
+            path: gone.clone(),
+            size_bytes: 0,
+            stale_copy: false,
+        });
+        let outcome = apply_reclaim(&candidates, &vol);
+        assert_eq!(outcome.cleaned.len(), 1, "{outcome:?}");
+        assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
+        assert_eq!(outcome.failed[0].0, gone);
+        assert!(!stale.exists());
+    }
 }
+
