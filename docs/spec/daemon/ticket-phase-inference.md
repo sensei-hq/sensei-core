@@ -53,6 +53,14 @@ comment. `derive_signals`
 reads. The projection (`session_events_for_signals`) already carries `prompt` and `skill`
 and does not change.
 
+An existing database gains both values through an `apply/before` hook,
+`database/apply/before/sensei_session_signal_kind_phase.sql`, registered in
+`database/design.yaml` after the existing enum hooks. It appends them in the DDL's order
+and is a no-op on a fresh database and once they exist. The daemon's reconcile would
+also append them (C42), but an enum append of the same shape failed live on an upgraded
+install (tracker-gitlab, 2026-11-07) for a reason not recorded, so the hook stays the
+convention. Done gate 14 names the test that proves the upgrade.
+
 **`phase_marker`.** Emitted for:
 
 - a **Skill event** whose `skill` matches a stage-table entry (P2). A `PreToolUse` and its
@@ -297,7 +305,8 @@ needs no code change (C11, C12).
 
 `tracker-sdlc-metrics.md`:
 
-- **S2:** the kind list gains `phase_marker` and `spec_edit`, defined in this spec's P1.
+- **S2:** the kind list gains `phase_marker` and `spec_edit`, defined in this spec's P1;
+  the `ref` row gains `phase_marker`: `<phase>:<entry name>` (`spec_edit`: empty).
 - **S6:** the ticket figures gain the four phase minutes and `phase_boundaries` (P5, P6),
   with the version-guard override.
 - **S8:** the Phases row (P8).
@@ -364,7 +373,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 11. **Write-back:** the `TrackerMetric::ALL` label test covers 38 values in DDL order. `metric_value(PlanMinutes, …)` writes `mins(plan_minutes)`. A freshly connected tracker has no `tracker_fields` row for the four.
 12. **Reason data:** `phase_not_reached` loads at precedence 40, and the Tickets screen renders its summary.
 13. **Screen** (`sdlc-figures.spec.ts` and `TicketsScreen.spec.svelte.ts`): for fixture tickets, the Phases row renders four labelled values. The note matches P8's clause tables exactly, including a clamped clause and a cross-day time, and `links: 1 branch, 2 prompt` from mixed link sources. The row list is `cost, defects, timing, phases, rework`. Integrations `METRICS` has 38 labels.
-14. **Schema:** after the core pin bump, `make test-template` passes in the shell. A local database at the previous version upgrades via the documented local schema apply (clear `schema_deployed_version`, restart the daemon), and both enums hold the appended labels.
+14. **Schema:** `deploy_upgrade.rs` `an_enum_an_older_release_created_gains_the_values_this_release_added`, extended to a `session_signal_kind` at its 15 previous labels (and in T7 a `tracker_metric` at its 34), passes when run by hand with `--ignored`; no CI job runs it (C43), so the run is recorded with the task. `signal_kinds_are_exactly_the_ddl_enum_labels` pins the DDL, `design.dbml` and `SignalKind` to one list. After the core pin bump, `make test-template` passes in the shell.
 
 ## Wrong gate
 
@@ -420,6 +429,8 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 | C39 | OpenSpec's typed commands in local data | psql: first word of `/openspec*`, `/opsx*` prompts | — | `/openspec-apply-change` ×3, `/openspec-explore` ×3, `/opsx:explore` ×3, `/opsx:ff` ×1; no `/opsx:apply` | CONFIRMED. The `/openspec-<skill>` slash forms were missing from P2 (final audit) and are added |
 | C40 | a command run through the Skill tool is reported as `<namespace>:<command>` | psql Skill values; shell `marketplace/plugins/sensei/skills/` | — | `sensei:design` ×8, no `design` skill, `commands/design.md` present | CONFIRMED at build start (T1 pre-implementation audit, HIGH); `opsx:*` skill forms added to P2 |
 | C41 | OpenSpec ships an `update` plan workflow | OpenSpec source `src/core/profiles.ts` `CORE_WORKFLOWS`; `command-references.ts` | — | `update` → `openspec-update-change` in 1.11.0+, absent in 1.4–1.6 | CONFIRMED at build start (MEDIUM); added to P2 |
+| C42 | the daemon's deploy appends a value to an existing enum without a destructive plan | `crates/foundation/src/database.rs:279-349`; dbd 813b7ef `reconcile.rs:2077-2081`, `diff/generate.rs:375`, test `adding_an_enum_value_plans_no_recreation` | — | `ALTER TYPE … ADD VALUE`, `destructive` false | CONFIRMED at T2 audit. Not relied on: the GitLab enum append failed live on 2026-11-07, after this dbd support existed, for an unrecorded reason; P1 keeps the hook |
+| C43 | the deploy-upgrade tests run in CI | `rg -- --ignored` Makefile, scripts, `.github` | — | only `placement_never_falls_below_the_floor` | **FALSE** (the tests' ignore reason said rust.yml runs them); attribute corrected, gate 14 runs them by hand |
 | C34 | the app's link `source` type lacks `fetch`, which the core writes | shell `types.ts:2094`; core `LinkSource::Fetch` | — | `'branch' \| 'prompt' \| 'commit'` | CONFIRMED (P8 adds it) |
 | C35 | write-back holds the whole ticket when any mapped metric awaits derivation | `writeback.rs:747` | — | `if mapped.iter().any(awaits_derivation) { continue }` | **was MISLEADING** ("holds those fields"); P6 reworded |
 | C36 | numbered `specs/NNN-*/` folders are root-only by design | blueprint `2026-11-10-ticket-sdd-framework.md:174`; `framework.rs:238` | — | "would also catch `tests/specs/001-login/`" | **was MISLEADING** (draft matched them anywhere); dropped from `spec_edit` |
