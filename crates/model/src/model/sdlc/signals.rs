@@ -965,6 +965,144 @@ mod tests {
         );
     }
 
+    fn skill(
+        id: i64,
+        minute: i64,
+        event_type: &str,
+        name: &str,
+        use_id: Option<&str>,
+    ) -> SignalEvent {
+        SignalEvent {
+            skill: Some(name.into()),
+            tool_use_id: use_id.map(str::to_string),
+            ..ev(id, minute, event_type, Some("Skill"))
+        }
+    }
+    fn typed(id: i64, minute: i64, text: &str) -> SignalEvent {
+        SignalEvent { prompt: Some(text.into()), ..ev(id, minute, "UserPromptSubmit", None) }
+    }
+    fn write(id: i64, minute: i64, path: &str) -> SignalEvent {
+        SignalEvent { path: Some(path.into()), ..ev(id, minute, "PostToolUse", Some("Write")) }
+    }
+    /// The `phase_marker` refs, with their minute.
+    fn markers(signals: &[Signal]) -> Vec<(String, i64)> {
+        signals
+            .iter()
+            .filter(|s| s.kind == SignalKind::PhaseMarker)
+            .map(|s| (s.reference.clone().unwrap_or_default(), (s.at - T0) / MIN))
+            .collect()
+    }
+    fn of_kind(signals: &[Signal], kind: SignalKind) -> Vec<i64> {
+        signals.iter().filter(|s| s.kind == kind).map(|s| (s.at - T0) / MIN).collect()
+    }
+
+    /// Spec gate 1: a skill pair marks once, at the earlier event; a lone event marks.
+    #[test]
+    fn a_stage_skill_marks_once_per_call() {
+        let s = derive(&[
+            skill(1, 0, "PreToolUse", "openspec-ff-change", Some("tu1")),
+            skill(2, 3, "PostToolUse", "openspec-ff-change", Some("tu1")),
+            skill(3, 5, "PostToolUse", "sensei:plan", None),
+            skill(4, 6, "PreToolUse", "sensei:planner", Some("tu4")),
+            skill(5, 7, "PreToolUse", "openspec:proposal", Some("tu5")),
+            skill(6, 8, "PreToolUse", "opsx:ff", Some("tu6")),
+            skill(7, 9, "PreToolUse", "openspec-update-change", Some("tu7")),
+            skill(8, 10, "PreToolUse", "opsx:apply", Some("tu8")),
+        ]);
+        assert_eq!(
+            markers(&s),
+            [
+                ("plan:openspec-ff-change".to_string(), 0),
+                ("plan:sensei:plan".to_string(), 5),
+                ("plan:sensei:planner".to_string(), 6),
+                ("plan:openspec:proposal".to_string(), 7),
+                ("plan:opsx:ff".to_string(), 8),
+                ("plan:openspec-update-change".to_string(), 9),
+                ("execute:opsx:apply".to_string(), 10),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_skills_mark_no_phase() {
+        let s = derive(&[
+            skill(1, 0, "PreToolUse", "openspec-explore", Some("tu1")),
+            skill(2, 1, "PreToolUse", "bmad-agent-pm", Some("tu2")),
+            skill(3, 2, "PreToolUse", "sensei:review", Some("tu3")),
+        ]);
+        assert_eq!(markers(&s), []);
+    }
+
+    /// Spec gate 1: a typed command marks; text that is not a typed command does not.
+    #[test]
+    fn a_typed_stage_command_marks() {
+        let s = derive(&[
+            typed(1, 0, "/opsx:apply x"),
+            typed(2, 1, "/sensei-build x"),
+            typed(3, 2, "/openspec-apply-change x"),
+            typed(4, 3, "/OPSX:FF"),
+            typed(5, 4, "<ide_selection>/opsx:apply</ide_selection>"),
+            typed(6, 5, "please run /opsx:apply"),
+            typed(7, 6, "/openspec-explore"),
+            typed(8, 7, "<ide_opened_file>a.py</ide_opened_file>\n/openspec-apply-change x"),
+        ]);
+        assert_eq!(
+            markers(&s),
+            [
+                ("execute:/opsx:apply".to_string(), 0),
+                ("execute:/sensei-build".to_string(), 1),
+                ("execute:/openspec-apply-change".to_string(), 2),
+                ("plan:/opsx:ff".to_string(), 3),
+                ("execute:/openspec-apply-change".to_string(), 7),
+            ]
+        );
+        assert_eq!(of_kind(&s, SignalKind::Prompt).len(), 8, "every prompt is still a prompt");
+    }
+
+    /// Spec gate 1: a non-code edit in a plan folder is a spec edit; code never is.
+    #[test]
+    fn a_plan_folder_edit_is_a_spec_edit() {
+        let s = derive(&[
+            write(1, 0, "/r/openspec/changes/x/proposal.md"),
+            edit(2, 1, "/r/docs/plans/a.md"),
+            edit(3, 2, "/r/docs/plan/p/plan.md"),
+            edit(4, 3, "/r/docs/spec/daemon/a.md"),
+            edit(5, 4, "/r/docs/blueprints/b.md"),
+            edit(6, 5, "/r/docs/spec/a.ts"),
+            edit(7, 6, "/r/README.md"),
+            edit(8, 7, "/r/specs/001-auth/plan.md"),
+            edit(9, 8, "/r/tests/specs/001-login/notes.md"),
+            edit(10, 9, "/r/docs/plansx/a.md"),
+        ]);
+        assert_eq!(of_kind(&s, SignalKind::SpecEdit), [0, 1, 2, 3, 4]);
+        assert_eq!(of_kind(&s, CodeEdit), [5]);
+    }
+
+    /// A change to the stage table must reach sessions already derived, so it bumps
+    /// [`DERIVE_VERSION`] (B9). Version 3: phase markers and spec edits (spec
+    /// ticket-phase-inference P1).
+    #[test]
+    fn the_stage_table_is_the_derive_version_s() {
+        use crate::model::sdlc::stages::STAGE_MARKERS;
+        // FNV-1a over every entry, phase by phase: stable across toolchains.
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for m in STAGE_MARKERS {
+            for e in std::iter::once(m.phase.as_str())
+                .chain(m.skills.iter().copied())
+                .chain(m.prompts.iter().copied())
+            {
+                for b in e.bytes().chain(std::iter::once(0)) {
+                    h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(
+            (DERIVE_VERSION, h),
+            (3, 3_161_534_276_994_352_148),
+            "a change to the stage table bumps DERIVE_VERSION and this record"
+        );
+    }
+
     #[test]
     fn prs_and_pushes_count_only_when_they_succeeded() {
         let s = derive(&[
