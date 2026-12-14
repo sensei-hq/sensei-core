@@ -85,9 +85,34 @@ pub enum SignalKind {
     TaskTick,
     Review,
     ReviewFix,
+    /// A stage-table skill or typed command; `ref` is `<phase>:<entry name>`.
+    PhaseMarker,
+    /// An edit of a non-code file in a plan, spec or SDD framework folder.
+    SpecEdit,
 }
 
 impl SignalKind {
+    /// Every kind, in `sensei.session_signal_kind`'s order.
+    pub const ALL: [SignalKind; 17] = [
+        SignalKind::Slice,
+        SignalKind::Prompt,
+        SignalKind::CodeEdit,
+        SignalKind::BuildOk,
+        SignalKind::BuildFail,
+        SignalKind::TestOk,
+        SignalKind::TestFail,
+        SignalKind::RunUnknown,
+        SignalKind::UnclassifiedFail,
+        SignalKind::UnmatchedCall,
+        SignalKind::PrCreated,
+        SignalKind::Pushed,
+        SignalKind::TaskTick,
+        SignalKind::Review,
+        SignalKind::ReviewFix,
+        SignalKind::PhaseMarker,
+        SignalKind::SpecEdit,
+    ];
+
     /// The `sensei.session_signal_kind` label.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -106,30 +131,13 @@ impl SignalKind {
             SignalKind::TaskTick => "task_tick",
             SignalKind::Review => "review",
             SignalKind::ReviewFix => "review_fix",
+            SignalKind::PhaseMarker => "phase_marker",
+            SignalKind::SpecEdit => "spec_edit",
         }
     }
 
     pub fn parse(s: &str) -> Option<SignalKind> {
-        use SignalKind::*;
-        [
-            Slice,
-            Prompt,
-            CodeEdit,
-            BuildOk,
-            BuildFail,
-            TestOk,
-            TestFail,
-            RunUnknown,
-            UnclassifiedFail,
-            UnmatchedCall,
-            PrCreated,
-            Pushed,
-            TaskTick,
-            Review,
-            ReviewFix,
-        ]
-        .into_iter()
-        .find(|k| k.as_str() == s)
+        SignalKind::ALL.into_iter().find(|k| k.as_str() == s)
     }
 }
 

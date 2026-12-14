@@ -4,7 +4,7 @@ set search_path to sensei, extensions;
 create type session_signal_kind as enum (
   'slice'              -- a base work slice: events no more than a minute apart
 , 'prompt'             -- a user prompt
-, 'code_edit'          -- an edit of a code file (not docs/spec)
+, 'code_edit'          -- an edit of a code file (by type; not a doc file, nor under an agent or SDD framework folder)
 , 'build_ok'
 , 'build_fail'
 , 'test_ok'
@@ -17,6 +17,8 @@ create type session_signal_kind as enum (
 , 'task_tick'          -- a spec-driven task marked done
 , 'review'             -- a review's text arrived
 , 'review_fix'         -- the first edit, after a review, of a file it named
+, 'phase_marker'       -- a stage-table skill or typed command: a plan or execute boundary
+, 'spec_edit'          -- an edit of a non-code file in a plan, spec or SDD framework folder
 );
 
 comment on type session_signal_kind is

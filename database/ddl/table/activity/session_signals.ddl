@@ -33,4 +33,4 @@ comment on column session_signals.category
 comment on column session_signals.reason
      is 'slice only: why it ended.';
 comment on column session_signals.ref
-     is 'review: the reviewer. review_fix: the path token the review named. task_tick: the task.';
+     is 'review: the reviewer. review_fix: the path token the review named. task_tick: the task. phase_marker: <phase>:<entry name>.';
