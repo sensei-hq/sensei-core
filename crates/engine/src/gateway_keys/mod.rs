@@ -279,6 +279,34 @@ mod tests {
         assert_eq!(parse_backend(Some("bogus")), Backend::Keyring);
     }
 
+    // #18: on Linux the roundtrip tests run wherever a Secret Service is
+    // reachable and skip where none is (headless) — unless the environment
+    // requires one (CI), where an absent service must fail, never pass
+    // vacuously.
+    #[test]
+    fn probe_runs_when_the_store_answers() {
+        assert_eq!(probe_outcome(&Ok("x".to_string()), false), Ok(ProbeOutcome::Run));
+        assert_eq!(
+            probe_outcome(&Err(KeychainError::NotFound), false),
+            Ok(ProbeOutcome::Run),
+            "a missing entry proves the store answered"
+        );
+        assert_eq!(
+            probe_outcome(&Err(KeychainError::NotFound), true),
+            Ok(ProbeOutcome::Run)
+        );
+    }
+
+    #[test]
+    fn probe_skips_when_no_store_is_reachable() {
+        let down = Err(KeychainError::Unavailable("no Secret Service".into()));
+        assert_eq!(probe_outcome(&down, false), Ok(ProbeOutcome::Skip));
+        assert!(
+            probe_outcome(&down, true).is_err(),
+            "required + unavailable must fail, not skip"
+        );
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn security_selects_the_legacy_macos_backend() {
