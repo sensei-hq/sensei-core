@@ -6,8 +6,8 @@
 //! Each test makes its own scratch database on the `TEST_DATABASE_URL` server
 //! (default `sensei_test`'s, the monorepo's throwaway) and drops it after. They
 //! are `#[ignore]`d because bootstrap's suite runs without Postgres elsewhere
-//! (the no-DB coverage job); `rust.yml` runs them by name with `--ignored`:
-//! `cargo test -p sensei-foundation --test deploy_upgrade -- --ignored`.
+//! (the no-DB coverage job). No CI job runs them since the core split; run them by
+//! hand: `cargo test -p sensei-foundation --test deploy_upgrade -- --ignored`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -66,7 +66,7 @@ fn design_dir() -> PathBuf {
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn an_enum_an_older_release_created_gains_the_values_this_release_added() {
     let db = Scratch::new("enum");
     let backups = tempfile::tempdir().unwrap();
@@ -159,7 +159,33 @@ async fn a_task_kind_without_classify_turn_intent_gains_it_on_upgrade() {
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
+async fn a_session_signal_kind_an_older_release_created_gains_the_phase_kinds() {
+    let db = Scratch::new("signal_kind");
+    let backups = tempfile::tempdir().unwrap();
+    // The 15 labels before ticket phase inference (spec ticket-phase-inference P1).
+    psql(
+        &db.0,
+        "create schema sensei; \
+         create type sensei.session_signal_kind as enum \
+           ('slice', 'prompt', 'code_edit', 'build_ok', 'build_fail', 'test_ok', 'test_fail', \
+            'run_unknown', 'unclassified_fail', 'unmatched_call', 'pr_created', 'pushed', \
+            'task_tick', 'review', 'review_fix')",
+    );
+
+    sensei_foundation::database::deploy_to(&db.url(), &design_dir(), backups.path())
+        .await
+        .expect("an upgrade deploys over the older database");
+
+    let values = psql(&db.0, "select enum_range(null::sensei.session_signal_kind)::text");
+    assert!(
+        values.ends_with(",phase_marker,spec_edit}"),
+        "session_signal_kind after the upgrade: {values}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_fresh_install_from_the_schema_inside_the_binary_gets_the_whole_schema_and_its_seed() {
     // What an installed binary deploys: the schema compiled into it, not the
     // repo's database/ folder (which a user does not have) and not a download
@@ -181,7 +207,7 @@ async fn a_fresh_install_from_the_schema_inside_the_binary_gets_the_whole_schema
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_fresh_install_gets_the_whole_schema_and_its_seed() {
     let db = Scratch::new("fresh");
     let backups = tempfile::tempdir().unwrap();
@@ -202,7 +228,7 @@ async fn a_fresh_install_gets_the_whole_schema_and_its_seed() {
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_column_the_design_dropped_is_backed_up_before_it_goes() {
     let db = Scratch::new("drop");
     let backups = tempfile::tempdir().unwrap();
@@ -245,7 +271,7 @@ async fn a_column_the_design_dropped_is_backed_up_before_it_goes() {
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_deploy_that_drops_nothing_writes_no_backup() {
     let db = Scratch::new("nodrop");
     let backups = tempfile::tempdir().unwrap();
@@ -294,7 +320,7 @@ fn small_design(dir: &Path, legacy: bool) {
 }
 
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_column_an_older_release_s_views_read_is_dropped_once_they_are_replaced() {
     let db = Scratch::new("viewdep");
     let backups = tempfile::tempdir().unwrap();
@@ -351,7 +377,7 @@ fn commented_design(dir: &Path, added: bool) {
 /// `reconcile` had added the column ("column \"level\" of relation \"trackers\"
 /// does not exist"), and the daemon kept the previous schema.
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_column_this_release_adds_and_comments_on_is_added_before_its_comment_runs() {
     let db = Scratch::new("addcomment");
     let backups = tempfile::tempdir().unwrap();
@@ -414,7 +440,7 @@ fn generated_design(dir: &Path, added: bool) {
 /// would have paired nothing — and reported a generated CASE as drifted forever
 /// (sensei-hq/dbd#104).
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_generated_column_this_release_adds_is_generated_for_the_rows_already_there() {
     let db = Scratch::new("generated");
     let backups = tempfile::tempdir().unwrap();
@@ -508,7 +534,7 @@ fn red397_design(dir: &Path, version: u8) {
 /// rows held an enum value the tag tree drops) before the re-apply could
 /// restore them. A deploy that cannot run refuses BEFORE it drops anything.
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_deploy_whose_reconcile_cannot_run_refuses_before_dropping_anything() {
     let db = Scratch::new("precheck");
     let backups = tempfile::tempdir().unwrap();
@@ -535,7 +561,7 @@ async fn a_deploy_whose_reconcile_cannot_run_refuses_before_dropping_anything() 
 /// #397, second half: when a later phase still fails after the drop, the
 /// deploy recreates the views it dropped and says so in the error.
 #[tokio::test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 async fn a_failed_deploy_restores_the_views_it_dropped() {
     let db = Scratch::new("restore");
     let backups = tempfile::tempdir().unwrap();
@@ -560,7 +586,7 @@ async fn a_failed_deploy_restores_the_views_it_dropped() {
 /// #397, third half: a deploy at the recorded version is a no-op (the
 /// self-perpetuating trigger), and a successful deploy records its version.
 #[test]
-#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+#[ignore = "needs Postgres — run by hand with --ignored; no CI job runs these"]
 fn a_deploy_at_the_recorded_version_skips_without_reading_its_source() {
     let db = Scratch::new("gate");
     let backups = tempfile::tempdir().unwrap();

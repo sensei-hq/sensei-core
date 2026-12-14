@@ -651,6 +651,20 @@ pub mod test_support {
             .collect()
     }
 
+    /// The labels of `Enum "sensei"."<name>"` in `database/design.dbml`, in order.
+    pub fn dbml_enum_labels(name: &str) -> Vec<String> {
+        let path = format!("{}/../../database/design.dbml", env!("CARGO_MANIFEST_DIR"));
+        let dbml = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let head = format!("Enum \"sensei\".\"{name}\" {{");
+        let start = dbml.find(&head).unwrap_or_else(|| panic!("no dbml enum {name}"));
+        let body = &dbml[start + head.len()..];
+        let body = &body[..body.find('}').expect("the enum block closes")];
+        body.lines()
+            .filter_map(|l| l.trim().strip_prefix('"').and_then(|r| r.split('"').next()))
+            .map(String::from)
+            .collect()
+    }
+
     /// The column names of `create table … <table> ( … );`, in declared order.
     pub fn ddl_columns(ddl: &str, table: &str) -> Vec<String> {
         let start = format!("create table if not exists {table} (");

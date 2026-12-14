@@ -1243,4 +1243,19 @@ mod tests {
         assert_eq!(v["work_started_at"], serde_json::json!("1970-01-01T00:00:00Z"));
         assert_eq!(v["submitted_at"], serde_json::json!("1970-01-01T00:32:00Z"));
     }
+
+    /// The kinds are the DDL's, in its order, and the phase-inference kinds are
+    /// appended (spec ticket-phase-inference P1).
+    #[test]
+    fn signal_kinds_are_exactly_the_ddl_enum_labels() {
+        let labels = crate::tracker::test_support::ddl_enum_labels("session_signal_kind");
+        let ours: Vec<&str> = SignalKind::ALL.iter().map(|k| k.as_str()).collect();
+        assert_eq!(labels, ours);
+        assert_eq!(crate::tracker::test_support::dbml_enum_labels("session_signal_kind"), ours);
+        assert!(ours.ends_with(&["phase_marker", "spec_edit"]), "{ours:?}");
+        for k in SignalKind::ALL {
+            assert_eq!(SignalKind::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(SignalKind::parse("phase"), None);
+    }
 }
