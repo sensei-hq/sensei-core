@@ -10,6 +10,8 @@
 use crate::model::sdlc::classify::{
     Catalogue, Category, Exit, FolderCommand, RunSignal, classify, run_categories, stage_commands,
 };
+use crate::model::sdlc::framework::{in_framework_dir, typed_command, under};
+use crate::model::sdlc::stages::{Phase, command_stage, skill_stage};
 
 /// Base slices are cut where consecutive events are more than this apart. The
 /// workspace threshold (1–240 minutes) merges them at read, which gives exactly
@@ -21,7 +23,8 @@ pub const TEXT_TAIL_BYTES: i64 = 65_536;
 
 /// The derivation code's version, stored on every mark: a mark below it is derived
 /// again (blueprint B9). Bump it when a change must reach sessions already derived.
-/// Version 3: Bash writes and `sed -i` task ticks derive (#31).
+/// Version 3: Bash writes and `sed -i` task ticks derive (#31); phase markers and spec
+/// edits derive (ticket-phase-inference).
 pub const DERIVE_VERSION: i32 = 3;
 
 /// The tools that write a file: a `PostToolUse` of one is a completed edit.
@@ -211,6 +214,9 @@ pub fn derive_signals(
     let push = |out: &mut Vec<Signal>, kind, at, category, reference| {
         out.push(Signal { kind, at, until: None, category, reason: None, reference });
     };
+    let marker = |(phase, entry): (Phase, &str)| Some(format!("{}:{entry}", phase.as_str()));
+    // A skill's `PreToolUse` and `PostToolUse` share a `tool_use_id`: one call, one marker.
+    let mut skill_calls: std::collections::HashSet<&str> = Default::default();
 
     for e in events {
         let tool = e.tool_name.as_deref().unwrap_or("");
@@ -219,7 +225,19 @@ pub fn derive_signals(
             open_reviews.push((path_tokens(text), Default::default()));
         }
         match (e.event_type.as_str(), tool) {
-            ("UserPromptSubmit", _) => push(&mut out, SignalKind::Prompt, e.ts, None, None),
+            ("UserPromptSubmit", _) => {
+                push(&mut out, SignalKind::Prompt, e.ts, None, None);
+                let stage = e.prompt.as_deref().and_then(typed_command).and_then(command_stage);
+                if let Some(stage) = stage {
+                    push(&mut out, SignalKind::PhaseMarker, e.ts, None, marker(stage));
+                }
+            }
+            ("PreToolUse" | "PostToolUse", "Skill") => {
+                let first = e.tool_use_id.as_deref().is_none_or(|id| skill_calls.insert(id));
+                if let Some(stage) = e.skill.as_deref().and_then(skill_stage).filter(|_| first) {
+                    push(&mut out, SignalKind::PhaseMarker, e.ts, None, marker(stage));
+                }
+            }
             ("PostToolUse" | "PostToolUseFailure", "Bash") => {
                 let command = e.command.as_deref().unwrap_or("");
                 let exit = if e.event_type == "PostToolUse" { Exit::Ok } else { Exit::Fail };
@@ -299,6 +317,9 @@ pub fn derive_signals(
                     );
                 }
                 if !is_code(path) {
+                    if in_plan_folder(path) {
+                        push(&mut out, SignalKind::SpecEdit, e.ts, None, None);
+                    }
                     continue;
                 }
                 push(&mut out, SignalKind::CodeEdit, e.ts, None, None);
@@ -398,7 +419,16 @@ fn is_code(path: &str) -> bool {
         .map(|(_, x)| x.to_ascii_lowercase());
     !ext.is_some_and(|x| DOC_TYPES.contains(&x.as_str()))
         && !path.split('/').any(|seg| AGENT_DIRS.contains(&seg))
-        && !crate::model::sdlc::framework::in_framework_dir(path)
+        && !in_framework_dir(path)
+}
+
+/// Folders where plans and specs are written, matched at any path segment (spec
+/// ticket-phase-inference P1). Numbered `specs/<n>-…/` folders are not among them.
+const PLAN_DIRS: &[&str] = &["docs/plan/", "docs/plans/", "docs/spec/", "docs/blueprints/"];
+
+/// Whether `path` lies in a plan folder: an SDD framework's folder or one of [`PLAN_DIRS`].
+fn in_plan_folder(path: &str) -> bool {
+    in_framework_dir(path) || PLAN_DIRS.iter().any(|d| under(path, d))
 }
 
 /// The tasks an edit of a `tasks.md` ticked: unchecked before, checked after.
