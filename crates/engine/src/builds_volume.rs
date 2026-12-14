@@ -245,6 +245,87 @@ pub fn reclaim_candidates(
     out
 }
 
+/// Default idle window for reclaim candidates (the script's `--keep-days`).
+pub const DEFAULT_KEEP_DAYS: u64 = 2;
+
+/// Resolve the configured keep-days: a whole number as-is, anything else
+/// (unset, unparseable) falls back to the default. Pure so the rule is
+/// testable without a database, like the pruners' resolvers.
+pub fn effective_keep_days(configured: Option<String>) -> u64 {
+    match configured.and_then(|s| s.trim().parse::<u64>().ok()) {
+        Some(n) => n,
+        None => DEFAULT_KEEP_DAYS,
+    }
+}
+
+/// What one apply pass did: cleaned candidates (their pre-clean sizes are
+/// the bytes freed) and per-candidate failures, in candidate order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReclaimOutcome {
+    pub cleaned: Vec<ReclaimCandidate>,
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// Apply a reclaim report, mirroring `reclaim-space --apply`'s cargo
+/// section: `cargo clean --target-dir` per candidate through a disposable
+/// dependency-free manifest (offline, caller's `CARGO_TARGET_DIR`
+/// removed). A set-aside copy at the volume root stays deleted; any other
+/// cleaned cache under the volume is recreated empty so a symlink to it
+/// never dangles. Fail-open per candidate: failures are collected, the
+/// pass continues.
+pub fn apply_reclaim(candidates: &[ReclaimCandidate], volume_root: &Path) -> ReclaimOutcome {
+    static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nonce = NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dummy = std::env::temp_dir().join(format!("sensei-reclaim-{}-{nonce}", std::process::id()));
+    let prepare = (|| -> Result<(), String> {
+        std::fs::create_dir_all(dummy.join("src"))
+            .map_err(|e| format!("reclaim manifest dir {}: {e}", dummy.display()))?;
+        std::fs::write(
+            dummy.join("Cargo.toml"),
+            "[package]\nname=\"reclaim\"\nversion=\"0.0.0\"\nedition=\"2021\"\n",
+        )
+        .map_err(|e| format!("reclaim manifest: {e}"))?;
+        std::fs::write(dummy.join("src/lib.rs"), "")
+            .map_err(|e| format!("reclaim manifest lib: {e}"))?;
+        Ok(())
+    })();
+
+    let mut outcome = ReclaimOutcome::default();
+    if let Err(e) = prepare {
+        for c in candidates {
+            outcome.failed.push((c.path.clone(), e.clone()));
+        }
+        return outcome;
+    }
+
+    for c in candidates {
+        let cleaned = Command::new("cargo")
+            .env_remove("CARGO_TARGET_DIR")
+            .args(["clean", "--offline", "--manifest-path"])
+            .arg(dummy.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&c.path)
+            .output();
+        match cleaned {
+            Ok(out) if out.status.success() => {
+                let stale_at_root = c.stale_copy && c.path.parent() == Some(volume_root);
+                if !stale_at_root && c.path.starts_with(volume_root) {
+                    let _ = std::fs::create_dir_all(&c.path);
+                }
+                outcome.cleaned.push(c.clone());
+            }
+            Ok(out) => {
+                let err = String::from_utf8_lossy(&out.stderr);
+                let last = err.lines().last().unwrap_or("cargo clean failed");
+                outcome.failed.push((c.path.clone(), last.to_string()));
+            }
+            Err(e) => outcome.failed.push((c.path.clone(), format!("spawn cargo: {e}"))),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dummy);
+    outcome
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +357,29 @@ mod tests {
             touch_old(p);
         }
         walk(root);
+    }
+
+    /// Make a fixture dir genuinely cargo-owned (fingerprints + lockfile),
+    /// so `cargo clean`'s unrelated-files guard accepts it — like every
+    /// real cache the daemon will ever meet.
+    fn cargo_own(dir: &Path) {
+        let dummy = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dummy.path().join("src")).unwrap();
+        std::fs::write(
+            dummy.path().join("Cargo.toml"),
+            "[workspace]\n[package]\nname=\"reclaim\"\nversion=\"0.0.0\"\nedition=\"2021\"\n",
+        )
+        .unwrap();
+        std::fs::write(dummy.path().join("src/lib.rs"), "").unwrap();
+        let st = Command::new("cargo")
+            .env_remove("CARGO_TARGET_DIR")
+            .args(["build", "--offline", "--manifest-path"])
+            .arg(dummy.path().join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(dir)
+            .status()
+            .unwrap();
+        assert!(st.success(), "cargo build into {dir:?}");
     }
 
     fn git(dir: &Path, args: &[&str]) {
@@ -454,12 +558,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let vol = tmp.path().join("Builds");
         let stale = vol.join("ws.stale-20261213093915");
-        write(&stale.join("CACHEDIR.TAG"), "Signature: cargo\n");
-        write(&stale.join("debug/app"), "payload");
+        cargo_own(&stale); // cargo creates the dir + its CACHEDIR.TAG
         touch_old_recursive(&stale);
         let idle = vol.join("idle-cache");
-        write(&idle.join("CACHEDIR.TAG"), "Signature: cargo\n");
-        write(&idle.join("debug/app"), "payload");
+        cargo_own(&idle);
         touch_old_recursive(&idle);
 
         let candidates = reclaim_candidates(std::slice::from_ref(&vol), 2, SystemTime::now());
@@ -479,16 +581,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let vol = tmp.path().join("Builds");
         let stale = vol.join("ws.stale-1");
-        write(&stale.join("CACHEDIR.TAG"), "Signature: cargo\n");
+        cargo_own(&stale);
         touch_old_recursive(&stale);
+        // A regular file where a cache dir should be: cargo clean must refuse it.
         let gone = vol.join("gone-cache");
+        write(&gone, "not a directory");
         let candidates = reclaim_candidates(std::slice::from_ref(&vol), 2, SystemTime::now());
         let mut candidates = candidates;
-        candidates.push(ReclaimCandidate {
-            path: gone.clone(),
-            size_bytes: 0,
-            stale_copy: false,
-        });
+        candidates.push(ReclaimCandidate { path: gone.clone(), size_bytes: 0, stale_copy: false });
         let outcome = apply_reclaim(&candidates, &vol);
         assert_eq!(outcome.cleaned.len(), 1, "{outcome:?}");
         assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
@@ -496,4 +596,3 @@ mod tests {
         assert!(!stale.exists());
     }
 }
-

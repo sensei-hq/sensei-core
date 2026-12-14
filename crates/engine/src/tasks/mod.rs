@@ -21,11 +21,11 @@
 
 pub mod activity_pruner;
 pub mod analyzer_scheduler;
+pub mod builds_reclaim;
 pub mod capture_drain;
 pub mod code_index;
 pub mod contribute_scheduler;
 pub mod dojo_delivery;
-pub mod builds_reclaim;
 pub mod dojo_sync;
 pub mod executor;
 pub mod federation_pull;
