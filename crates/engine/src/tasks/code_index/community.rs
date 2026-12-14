@@ -479,7 +479,14 @@ mod tests {
     }
 
     /// Every node lands in a community (D4.4): a node with no semantic edge
-    /// joins its file's, and a call joins two files.
+    /// joins its file's, and cross-file ties join two files.
+    ///
+    /// The tie here is structural (a calls b, b calls a, f1-f2): under
+    /// modularity a single call edge no longer ties two files — splitting
+    /// {f1,a,lone}|{f2,b} scores Q=0.22 against one community's Q=0 — while
+    /// this bidirectional tie scores the split negative, so one community
+    /// is correct. (Leiden, core #16; the single-edge form was the
+    /// label-propagation expectation.)
     #[test]
     fn an_unconnected_symbol_joins_its_file_and_a_call_joins_two_files() {
         let (nodes, idx) = tree(&[
@@ -489,38 +496,79 @@ mod tests {
             ("f2", None, "file", "b.rs"),
             ("b", Some("f2"), "function", "b.rs"),
         ]);
-        let (_, labels) = assign_labels(&nodes, &idx, &[(1, 4)]); // a calls b
+        let (_, labels) = assign_labels(&nodes, &idx, &[(1, 4), (4, 1), (0, 3)]);
         assert_eq!(labels[1], labels[4], "a call ties two files");
         assert_eq!(labels[2], labels[0], "an unconnected symbol joins its file");
     }
 
+    /// Weighted adjacency from an edge list (test graphs are simple).
+    fn weighted(n: usize, edges: &[(usize, usize)]) -> Vec<Vec<(usize, f64)>> {
+        let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
+        for &(a, b) in edges {
+            adj[a].push((b, 1.0));
+            adj[b].push((a, 1.0));
+        }
+        adj
+    }
+
     #[test]
-    fn label_propagation_basic() {
-        // Triangle: 0-1, 1-2, 0-2 → all should converge to same label
-        let adj = vec![vec![1, 2], vec![0, 2], vec![0, 1]];
-        let labels = label_propagation(&adj, 3, 20);
+    fn leiden_triangle_converges() {
+        let adj = weighted(3, &[(0, 1), (1, 2), (0, 2)]);
+        let labels = leiden_communities(&adj, 3);
         assert_eq!(labels[0], labels[1]);
         assert_eq!(labels[1], labels[2]);
     }
 
     #[test]
-    fn label_propagation_disconnected() {
-        // Two disconnected pairs: 0-1, 2-3
-        let adj = vec![vec![1], vec![0], vec![3], vec![2]];
-        let labels = label_propagation(&adj, 4, 20);
+    fn leiden_disconnected_pairs_and_isolated_node() {
+        // Two disconnected pairs (0-1, 2-3) and an isolated node 4.
+        let adj = weighted(5, &[(0, 1), (2, 3)]);
+        let labels = leiden_communities(&adj, 5);
         assert_eq!(labels[0], labels[1]);
         assert_eq!(labels[2], labels[3]);
         assert_ne!(labels[0], labels[2]);
+        assert_ne!(labels[0], labels[4], "isolated node keeps its own group");
+        assert_ne!(labels[2], labels[4]);
     }
 
     #[test]
-    fn label_propagation_isolated_nodes() {
-        // Node 0 connected to 1, node 2 isolated
-        let adj = vec![vec![1], vec![0], vec![]];
-        let labels = label_propagation(&adj, 3, 20);
-        assert_eq!(labels[0], labels[1]);
-        // Node 2 keeps its original label
-        assert_eq!(labels[2], 2);
+    fn leiden_two_cliques_joined_by_a_matching_stay_split() {
+        // The discriminator label propagation fails: majority adoption
+        // collapses both cliques to one label across the matching edges,
+        // while modularity scores the split Q=0.30 against 0.
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        for base in [0usize, 5] {
+            for i in base..base + 5 {
+                for j in i + 1..base + 5 {
+                    edges.push((i, j));
+                }
+            }
+        }
+        for i in 0..5 {
+            edges.push((i, i + 5));
+        }
+        let adj = weighted(10, &edges);
+        let labels = leiden_communities(&adj, 10);
+        assert!(labels[..5].iter().all(|&l| l == labels[0]), "first clique together: {labels:?}");
+        assert!(labels[5..].iter().all(|&l| l == labels[5]), "second clique together: {labels:?}");
+        assert_ne!(labels[0], labels[5], "cliques stay split: {labels:?}");
+    }
+
+    #[test]
+    fn leiden_is_deterministic() {
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        for base in [0usize, 5] {
+            for i in base..base + 5 {
+                for j in i + 1..base + 5 {
+                    edges.push((i, j));
+                }
+            }
+        }
+        for i in 0..5 {
+            edges.push((i, i + 5));
+        }
+        let adj = weighted(10, &edges);
+        assert_eq!(leiden_communities(&adj, 10), leiden_communities(&adj, 10));
     }
 
     #[test]
