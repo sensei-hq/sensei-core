@@ -32,10 +32,18 @@ phases 2-5 below remain the plan.
   hand-maintained list. Status is read-only first: doctor/report
   output, no mutation, so adoption is safe to ship early.
 - **Linking** reuses the script semantics exactly (move, set-aside,
-  symlink, excludes). Moves are the risky step: consent model for a
-  17G cross-volume move is an implementation-batch decision (prompt
-  once per workspace vs link-new-workspaces-only and leave existing
-  unlinked ones reported).
+  symlink, excludes).
+- **Consent model (resolved 2026-12-14, Jerry):** linked targets are
+  silently managed behind the scenes so the user focuses on the work.
+  A new install or import silently switches a hard local folder to a
+  linked folder on the spare volume. Initial setup is the exception:
+  creating the volume needs the user's approval and support, explained
+  as part of onboarding. Discovery stays disk-derived, but ongoing
+  management is user-controlled through ignored subfolders: adding an
+  ignored folder, or an explicit "ignore this repo" action on an
+  identified repo, opts that scope out of daemon management. A "no"
+  therefore lives in the user's ignore configuration, never in a
+  daemon-side registry list.
 - **Reclaim** runs as scheduled housekeeping beside the existing
   terminal-barrier cleanups, fail-open, with the same keep-days
   policy and reporting. The shell script stays as the manual verb;
@@ -54,13 +62,16 @@ phases 2-5 below remain the plan.
    baked into shims — relocating breaks it; link only before first
    install), JVM `target` and .NET `bin/obj` (generally tolerant).
    Each needs a spike + a kill-test before being offered.
-4. **Consent + failure**: unlink detection after a stray
-   `cargo clean` — daemon re-links silently or asks? A failed move
+4. **Consent + failure**: RESOLVED by the consent model above —
+   unlink repair is silent once setup is approved; the user's lever
+   is ignore configuration, not per-move prompts. A failed move
    midway must leave a working `target/` (set-aside-first ordering
    already guarantees this; keep it).
 5. **Multi-user machine**: this host has 8 users; the volume folder
-   naming is per-path, not per-user. Ownership/permissions model
-   for shared volumes needs a decision before any daemon writes.
+   naming is per-path, not per-user. Onboarding approval covers the
+   user who creates the volume; the ownership/permissions model for
+   other users' daemons writing to the shared volume still needs a
+   decision before any daemon writes on their behalf.
 6. **Linux/Windows**: no APFS. Linux = second mount/partition or
    `$XDG_CACHE_HOME`-style redirect where the toolchain allows;
    Windows = junction on a second drive. Rides sensei #15; do not
@@ -76,8 +87,9 @@ phases 2-5 below remain the plan.
 0. Done (scripts, local only).
 1. Read-only status in senseid (doctor/health): linked state, sizes,
    stale copies, reclaim dry-run report.
-2. Link-on-register for new workspaces + unlink detection and
-   repair offer.
+2. Link-on-register for new installations/imports (silent once
+   onboarding setup is approved) + silent unlink detection and
+   repair; ignored subfolders and ignore-this-repo opt a scope out.
 3. Scheduled reclaim in the daemon (cargo section first).
 4. Per-ecosystem opt-in linking, spike-gated per ecosystem.
 5. Worktree/transient build folders with lifecycle reclaim.
