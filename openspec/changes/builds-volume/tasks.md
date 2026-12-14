@@ -7,10 +7,10 @@ surfacing follows in sensei once the report exists.
 
 ## 0. Phase 3 — scheduled reclaim (active)
 
-- [ ] 0.1 Red: apply semantics (stale removed, cleaned cache
+- [x] 0.1 Red: apply semantics (stale removed, cleaned cache
   recreated empty, fail-open per candidate) + keep-days parse;
   tick test (config-driven volume, missing-volume no-op).
-- [ ] 0.2 `apply_reclaim` (dummy-manifest cargo clean parity)
+- [x] 0.2 `apply_reclaim` (dummy-manifest cargo clean parity)
   + `builds_reclaim` scheduler tick, spawned beside the other
   pruners in senseid.
 
