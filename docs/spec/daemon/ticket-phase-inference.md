@@ -282,7 +282,7 @@ needs no code change (C11, C12).
 | `pushed` | `the first push` |
 
   `<time>` is local `HH:mm`, prefixed `d MMM ` when it is not on the same local day as `A`.
-  Example: `plan from openspec-ff-change 12:34 · execute from first code edit 16:23 ·
+  Example: `plan from openspec-ff-change 12:34 · execute from /openspec-apply-change 16:22 ·
   links: 1 prompt`.
 - `app/src/routes/(workspace)/workspace/[id]/integrations/integrations-state.svelte.ts`
   `METRICS` appends `Analyze (minutes)`, `Plan (minutes)`, `Execute (minutes)` and `Review
@@ -351,7 +351,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 2. **Pins:** `DERIVE_VERSION == 3`, and `the_code_rule_is_the_derive_version_s` records 3. `the_stage_table_is_the_derive_version_s` fails when an entry is added without a bump.
 3. **OpenSpec fixture** (recorded stream):
    - `A` is inferred `slice` at the first event; `P` is a marker `openspec-ff-change` at 12:34:00.
-   - `E` is inferred `code_edit` at the first `src/` Write's `PostToolUse` (16:23:15; its `PreToolUse` at 16:23:10 is not an edit). The Bash apply sets no boundary.
+   - `E` is a marker `/openspec-apply-change` at 16:22:47.783: that prompt is an IDE-context block, then `/openspec-apply-change init-python-backend`, and `typed_command` skips the IDE block (C45). It comes before the first `code_edit` (the first `src/` Write's `PostToolUse`, 16:23:15), so the marker wins. The Bash apply sets no boundary.
    - The test asserts each phase's literal milliseconds, worked out once from the fixture's slices. The idle between slices (12:36:23–16:22:47) counts toward no phase.
    - `review_minutes` is null `not_submitted`, and `analyze_ms + plan_ms + execute_ms == worked_ms`.
 4. **sensei fixture:** `/sensei:plan`, a `docs/plans/` Write, `/sensei:build`, code edits, `gh pr create`, then a review agent and fix edits. Every boundary's source and evidence is asserted, with review `inferred` `pr_created`. All four values are literal milliseconds, summing to `worked_ms`.
@@ -430,6 +430,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 | C42 | the daemon's deploy appends a value to an existing enum without a destructive plan | `crates/foundation/src/database.rs:279-349`; dbd 813b7ef `reconcile.rs:2077-2081`, `diff/generate.rs:375`, test `adding_an_enum_value_plans_no_recreation` | — | `ALTER TYPE … ADD VALUE`, `destructive` false | CONFIRMED at T2 audit, and by the extended `deploy_upgrade` test passing with no hook |
 | C43 | the deploy-upgrade tests run in CI | `rg -- --ignored` Makefile, scripts, `.github` | — | only `placement_never_falls_below_the_floor` | **FALSE** (the tests' ignore reason said rust.yml runs them); attribute corrected, gate 14 runs them by hand |
 | C44 | an `apply/before` enum hook and the reconcile can both run on one upgrade | T2 build: `deploy_upgrade` with a `session_signal_kind` hook | — | `dbd reconcile failed: alter enum:sensei.session_signal_kind … enum label "phase_marker" already exists` | **FALSE**: the reconcile plans before the hook runs. The hook was removed. The same probe on an older `tracker_writeback_status` fails the same way on `not_private`: the existing enum hooks (`not_private`, `classify_turn_intent`, `gitlab`, `github`) break the upgrade they were written for. Reported for a separate fix |
+| C45 | the recorded OpenSpec session's execute boundary | psql: event 18566 (`UserPromptSubmit`, 16:22:47.783) prompt with `<ide_…>` blocks removed | — | `/openspec-apply-change init-python-backend` | **was FALSE** in gate 3 (said `E` inferred `code_edit` 16:23:15; the analysis listed 16:22:47 only as a prompt). Found by the T3 pre-implementation audit; gate 3 and P8's example corrected, the rule unchanged |
 | C34 | the app's link `source` type lacks `fetch`, which the core writes | shell `types.ts:2094`; core `LinkSource::Fetch` | — | `'branch' \| 'prompt' \| 'commit'` | CONFIRMED (P8 adds it) |
 | C35 | write-back holds the whole ticket when any mapped metric awaits derivation | `writeback.rs:747` | — | `if mapped.iter().any(awaits_derivation) { continue }` | **was MISLEADING** ("holds those fields"); P6 reworded |
 | C36 | numbered `specs/NNN-*/` folders are root-only by design | blueprint `2026-11-10-ticket-sdd-framework.md:174`; `framework.rs:238` | — | "would also catch `tests/specs/001-login/`" | **was MISLEADING** (draft matched them anywhere); dropped from `spec_edit` |
