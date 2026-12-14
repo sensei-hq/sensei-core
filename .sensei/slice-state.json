@@ -6,14 +6,29 @@
   "branch": "feature/ticket-phase-inference",
   "run_id": "ca6dd906-b84a-4be2-92a6-a11eff11f321",
   "mode": "unattended (plan passed plan-depth review at design, 2026-12-14); T9 core release is a human gate",
-  "phases": ["P1 core signals (T1-T3)", "P2 core figures (T4-T5)", "P3 core data and write-back (T6-T8)", "P4 release (T9, human)", "P5 shell (T10-T12)"],
+  "phases": [
+    "P1 core signals (T1-T3)",
+    "P2 core figures (T4-T5)",
+    "P3 core data and write-back (T6-T8)",
+    "P4 release (T9, human)",
+    "P5 shell (T10-T12)"
+  ],
   "current_phase": "P1 core signals",
-  "current_task": "T1",
-  "completed": [],
+  "current_task": "T2",
+  "completed": [
+    "T1"
+  ],
   "claims_rerun": "2026-12-14 at build start: all hold; line drift only (SIGNAL_FIGURES ticket.rs:130, loop :208). reason_codes.jsonl rows use '\": \"' spacing.",
   "decomposition_T1": "stages.rs: Phase{Plan,Execute}+as_str; StageMarker; STAGE_MARKERS; skill_stage(skill)->Option<(Phase,&'static str)> (equal or ends ':'+entry); command_stage(cmd)->Option<(Phase,&'static str)> (ASCII case-insensitive equality)",
   "gate_status": "pass",
   "open_questions": [],
   "known_broken": [],
-  "next_command": "/sensei:build T1 (red test commit, then implementation commit)"
+  "next_command": "/sensei:build T2 (schema: phase_marker, spec_edit enum values; SignalKind variants)",
+  "commits": {
+    "spec_fix": "5e15d276",
+    "T1_red": "bb60eca7"
+  },
+  "amendments": [
+    "T1 pre-implementation audit (2026-12-14): P2 gained opsx:* skill forms (a command run via the Skill tool is <namespace>:<command>, C40), openspec-update-change + /opsx:update + /openspec-update-change (C41), and an Overrides row for the full-name/':'+entry match rule. sensei-muse stays a follow-up: it targets a different host (.muse-plugin)."
+  ]
 }

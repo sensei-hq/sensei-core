@@ -29,18 +29,104 @@ pub struct StageMarker {
     pub prompts: &'static [&'static str],
 }
 
-/// The one table every phase-marker rule reads.
-pub const STAGE_MARKERS: &[StageMarker] = &[];
+/// The one table every phase-marker rule reads (spec P2). A command file run through
+/// the Skill tool arrives as `<namespace>:<command>`, hence `opsx:ff` beside `/opsx:ff`.
+pub const STAGE_MARKERS: &[StageMarker] = &[
+    StageMarker {
+        phase: Phase::Plan,
+        skills: &[
+            "openspec-propose",
+            "openspec-new-change",
+            "openspec-ff-change",
+            "openspec-continue-change",
+            "openspec-update-change",
+            "opsx:propose",
+            "opsx:new",
+            "opsx:ff",
+            "opsx:continue",
+            "opsx:update",
+            "openspec:proposal",
+            "speckit-specify",
+            "speckit.specify",
+            "speckit-plan",
+            "speckit.plan",
+            "speckit-tasks",
+            "speckit.tasks",
+            "sensei:blueprint",
+            "sensei:plan",
+            "sensei:design",
+            "sensei:planner",
+        ],
+        prompts: &[
+            "/opsx:propose",
+            "/opsx:new",
+            "/opsx:ff",
+            "/opsx:continue",
+            "/opsx:update",
+            "/openspec:proposal",
+            "/openspec-propose",
+            "/openspec-new-change",
+            "/openspec-ff-change",
+            "/openspec-continue-change",
+            "/openspec-update-change",
+            "/speckit.specify",
+            "/speckit-specify",
+            "/speckit.plan",
+            "/speckit-plan",
+            "/speckit.tasks",
+            "/speckit-tasks",
+            "/sensei:blueprint",
+            "/sensei:plan",
+            "/sensei:design",
+            "/sensei-blueprint",
+            "/sensei-plan",
+            "/sensei-design",
+        ],
+    },
+    StageMarker {
+        phase: Phase::Execute,
+        skills: &[
+            "openspec-apply-change",
+            "opsx:apply",
+            "openspec:apply",
+            "speckit-implement",
+            "speckit.implement",
+            "sensei:build",
+            "sensei:builder",
+        ],
+        prompts: &[
+            "/opsx:apply",
+            "/openspec:apply",
+            "/openspec-apply-change",
+            "/speckit.implement",
+            "/speckit-implement",
+            "/sensei:build",
+            "/sensei-build",
+        ],
+    },
+];
 
-/// The phase a `Skill` call marks, with the entry it matched.
-pub fn skill_stage(_skill: &str) -> Option<(Phase, &'static str)> {
-    None
+/// The phase a `Skill` call marks, with the entry it matched: the skill equals the
+/// entry, or ends with `:` + the entry. Never a prefix match, so `sensei:plan` and
+/// `sensei:planner` stay apart.
+pub fn skill_stage(skill: &str) -> Option<(Phase, &'static str)> {
+    let matches = |entry: &str| {
+        skill.strip_suffix(entry).is_some_and(|prefix| prefix.is_empty() || prefix.ends_with(':'))
+    };
+    find(|m| m.skills, matches)
 }
 
 /// The phase a typed command (the first word of a typed prompt) marks, with the
-/// entry it matched.
-pub fn command_stage(_command: &str) -> Option<(Phase, &'static str)> {
-    None
+/// entry it matched, ignoring ASCII case.
+pub fn command_stage(command: &str) -> Option<(Phase, &'static str)> {
+    find(|m| m.prompts, |entry| command.eq_ignore_ascii_case(entry))
+}
+
+fn find(
+    column: fn(&StageMarker) -> &'static [&'static str],
+    matches: impl Fn(&str) -> bool,
+) -> Option<(Phase, &'static str)> {
+    STAGE_MARKERS.iter().find_map(|m| column(m).iter().find(|e| matches(e)).map(|&e| (m.phase, e)))
 }
 
 #[cfg(test)]
