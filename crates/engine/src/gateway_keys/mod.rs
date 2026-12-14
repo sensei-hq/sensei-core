@@ -11,6 +11,17 @@
 //! `"default"` (one key per router for now; per-workspace overrides would use
 //! `account = workspace_id` later).
 //!
+//! # Headless Linux (decision, core #18, 2026-12-14)
+//!
+//! Linux needs a running Secret Service (desktop session). Headless — no
+//! session bus, no gnome-keyring — reads return `Unavailable`, never a
+//! silent miss, so a daemon there simply has no usable credentials until a
+//! service runs. Linux artifacts keep shipping for desktop sessions; CI
+//! provisions a headless Secret Service so the roundtrips run on Linux too.
+//! An encrypted-file fallback was rejected for now: with no OS store there
+//! is no anchor to hold the key, so the file would protect little. Revisit
+//! if headless-server use materialises.
+//!
 //! # Blocking
 //! Every call talks to the OS store synchronously (a D-Bus round trip, a
 //! Keychain call, or a spawned process). Callers in an async context must wrap
@@ -180,6 +191,49 @@ pub fn key_standing(router_id: &str) -> KeyStanding {
     standing_of(get_key(router_id))
 }
 
+/// What a roundtrip test should do about the store it is about to use (#18).
+#[cfg(test)]
+#[derive(Debug, PartialEq, Eq)]
+enum ProbeOutcome {
+    Run,
+    Skip,
+}
+
+/// Classify a probe read. The store answered (a value, or a clean miss) ⇒
+/// run. Only `Unavailable` — no store reachable — may skip, and never when
+/// the environment requires a service (CI), where a skip would pass
+/// vacuously while the Linux path stayed untested.
+#[cfg(test)]
+fn probe_outcome(
+    read: &Result<String, KeychainError>,
+    require: bool,
+) -> Result<ProbeOutcome, String> {
+    match read {
+        Ok(_) | Err(KeychainError::NotFound) => Ok(ProbeOutcome::Run),
+        Err(KeychainError::Unavailable(why)) if require => Err(format!(
+            "SENSEI_REQUIRE_SECRET_SERVICE set but no credential store is reachable: {why}"
+        )),
+        Err(KeychainError::Unavailable(_)) => Ok(ProbeOutcome::Skip),
+        Err(_) => Ok(ProbeOutcome::Run),
+    }
+}
+
+/// Probe the real store once: `true` means run the roundtrip, `false` means
+/// skip (headless, not required). A required-but-absent store panics.
+#[cfg(test)]
+fn roundtrip_or_skip(test_name: &str) -> bool {
+    let require = matches!(std::env::var("SENSEI_REQUIRE_SECRET_SERVICE").as_deref(), Ok("1"));
+    let probe = keychain_get("com.sensei.gateway.router.test-probe", ACCOUNT);
+    match probe_outcome(&probe, require) {
+        Ok(ProbeOutcome::Run) => true,
+        Ok(ProbeOutcome::Skip) => {
+            eprintln!("{test_name}: skipping — no credential store reachable (headless)");
+            false
+        }
+        Err(why) => panic!("{test_name}: {why}"),
+    }
+}
+
 impl KeyStanding {
     /// The key to hand the gateway, if there is one. An unreadable key is
     /// logged with its reason, since the gateway can only take a key or none.
@@ -204,8 +258,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(target_os = "linux", ignore = "needs a running Secret Service (desktop session)")]
     fn roundtrip_set_get_delete() {
+        if !roundtrip_or_skip("roundtrip_set_get_delete") {
+            return;
+        }
         let id = unique_id();
         assert_eq!(key_standing(&id), KeyStanding::NotSet, "fresh id should not have a key");
 
@@ -220,8 +276,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(target_os = "linux", ignore = "needs a running Secret Service (desktop session)")]
     fn set_replaces_existing_value() {
+        if !roundtrip_or_skip("set_replaces_existing_value") {
+            return;
+        }
         let id = unique_id();
         set_key(&id, "first").unwrap();
         set_key(&id, "second").unwrap();
@@ -230,8 +288,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(target_os = "linux", ignore = "needs a running Secret Service (desktop session)")]
     fn delete_missing_is_noop() {
+        if !roundtrip_or_skip("delete_missing_is_noop") {
+            return;
+        }
         let id = unique_id();
         delete_key(&id).expect("delete on missing should not error");
     }
@@ -291,20 +351,14 @@ mod tests {
             Ok(ProbeOutcome::Run),
             "a missing entry proves the store answered"
         );
-        assert_eq!(
-            probe_outcome(&Err(KeychainError::NotFound), true),
-            Ok(ProbeOutcome::Run)
-        );
+        assert_eq!(probe_outcome(&Err(KeychainError::NotFound), true), Ok(ProbeOutcome::Run));
     }
 
     #[test]
     fn probe_skips_when_no_store_is_reachable() {
         let down = Err(KeychainError::Unavailable("no Secret Service".into()));
         assert_eq!(probe_outcome(&down, false), Ok(ProbeOutcome::Skip));
-        assert!(
-            probe_outcome(&down, true).is_err(),
-            "required + unavailable must fail, not skip"
-        );
+        assert!(probe_outcome(&down, true).is_err(), "required + unavailable must fail, not skip");
     }
 
     #[cfg(target_os = "macos")]
