@@ -360,6 +360,49 @@ mod tests {
         assert_eq!(e.note.as_deref(), Some("Lifecycle state."));
     }
 
+    /// #20: dbd v3's additive fields ride through the import — the module
+    /// declaring the table, its CHECK constraints, a column's identity /
+    /// generated expression, and a partial index's predicate. Dropping any
+    /// one in conversion must fail here.
+    #[test]
+    fn v3_fields_ride_through_the_import() {
+        let mut t = table("orders");
+        t.module = Some("shopcore".into());
+        t.checks = vec![dbd_core::schema_model::Check {
+            name: Some("orders_status_check".into()),
+            expression: "status = ANY (ARRAY['open'::text, 'paid'::text])".into(),
+        }];
+        t.columns[0].identity = Some("always".into());
+        t.columns.push(Column {
+            name: "total".into(),
+            ty: "numeric".into(),
+            pk: false,
+            nn: false,
+            en: false,
+            def: None,
+            fk: false,
+            uq: false,
+            identity: None,
+            generated: Some("price * qty".into()),
+            note: None,
+        });
+        t.indexes = vec![dbd_core::schema_model::Index {
+            name: Some("orders_open_idx".into()),
+            def: "(id)".into(),
+            unique: false,
+            predicate: Some("status = 'open'".into()),
+        }];
+        let got = facts_of(&model(vec![t], vec![], vec![]), "p").unwrap();
+        let f = &got.facts[0];
+        assert_eq!(f.module.as_deref(), Some("shopcore"));
+        assert_eq!(f.checks.len(), 1);
+        assert_eq!(f.checks[0].name.as_deref(), Some("orders_status_check"));
+        assert!(f.checks[0].expression.contains("status"), "{}", f.checks[0].expression);
+        assert_eq!(f.columns[0].identity.as_deref(), Some("always"));
+        assert_eq!(f.columns[1].generated.as_deref(), Some("price * qty"));
+        assert_eq!(f.indexes[0].predicate.as_deref(), Some("status = 'open'"));
+    }
+
     fn model(tables: Vec<TableNode>, entities: Vec<EntityNode>, refs: Vec<Ref>) -> SchemaModel {
         SchemaModel {
             version: 2,
