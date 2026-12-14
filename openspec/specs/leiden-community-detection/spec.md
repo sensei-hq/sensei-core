@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change add-leiden-community-detection. Update Purpose after archive.
+How a folder's code graph is partitioned into communities:
+deterministic Leiden over weighted semantic plus containment
+edges, with every node carrying a community (core #16).
 
 ## Requirements
 
