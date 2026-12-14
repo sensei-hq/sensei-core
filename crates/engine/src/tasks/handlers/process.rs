@@ -2658,6 +2658,22 @@ mod tests {
         let (compute_id_before, compute_comm_before): (uuid::Uuid, Option<i32>) = sqlx_core::query_as::query_as(
             "SELECT id, community_id FROM sensei.nodes WHERE folder_id=$1 AND kind='function'::sensei.node_kind AND name='compute'")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
+        async fn community_members(
+            ctx: &TaskContext,
+            fid: uuid::Uuid,
+            comm: Option<i32>,
+        ) -> std::collections::BTreeSet<uuid::Uuid> {
+            let rows: Vec<(uuid::Uuid,)> = sqlx_core::query_as::query_as(
+                "SELECT id FROM sensei.nodes WHERE folder_id=$1 AND community_id=$2",
+            )
+            .bind(fid)
+            .bind(comm)
+            .fetch_all(ctx.pg().pool())
+            .await
+            .unwrap();
+            rows.into_iter().map(|(id,)| id).collect()
+        }
+        let members_before = community_members(&ctx, fid, compute_comm_before).await;
         let design = repo.join("docs/design.md");
         let mut doc = std::fs::read_to_string(&design).unwrap();
         doc.push_str("\n## Extra\n\nAdded section.\n");
@@ -2675,7 +2691,18 @@ mod tests {
             compute_id_after, compute_id_before,
             "an unrelated code node keeps its EXACT id across a scoped doc edit (upsert-then-prune)"
         );
-        assert_eq!(compute_comm_after, compute_comm_before, "and keeps its community_id");
+        // Community MEMBERSHIP, not the rank id: ids 1..k re-derive wholesale
+        // each detect (ranked by min member), so a new community ahead of
+        // compute's group shifts its id without touching its members. Under
+        // Leiden the added section split the section group in two, moving
+        // compute 3 -> 4 with {compute, helper, lib} intact (core #16).
+        // Same-tree exact-id determinism is pinned by
+        // processing_order_invariant below.
+        assert_eq!(
+            community_members(&ctx, fid, compute_comm_after).await,
+            members_before,
+            "and keeps its community membership across a scoped doc edit"
+        );
         // Still no duplicate edges after the incremental edit.
         let (dup2,): (i64,) = sqlx_core::query_as::query_as(
             "SELECT count(*) FROM (SELECT kind, count(*) c, count(DISTINCT (source_id,target_id,target_name,target_file)) d FROM sensei.edges WHERE folder_id=$1 GROUP BY kind) t WHERE c <> d")

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-/// Run label propagation community detection for a folder.
+/// Run Leiden community detection for a folder.
 /// Queries nodes and edges from the database, assigns community IDs,
 /// and persists results to inference.communities + nodes.community_id.
 ///
@@ -26,7 +26,7 @@ pub async fn detect_communities_for_folder(
     }
 
     // D4: order nodes by a STABLE natural key (independent of the random node
-    // UUID) so both label propagation and the community-id remap below are
+    // UUID) so both Leiden and the community-id remap below are
     // deterministic for an identical tree (invariant 2).
     nodes.sort_by_key(natural_key);
 
@@ -207,19 +207,25 @@ async fn semantic_pairs(
     Ok(pairs)
 }
 
-/// The communities of one folder's nodes: label propagation over the semantic
-/// edges, then each node the propagation left alone folded into its file's
+/// The communities of one folder's nodes: Leiden over the weighted semantic
+/// edges, then each node Leiden left alone folded into its file's
 /// community, so every node carries one (D4.4, invariant 5). Returns the
-/// adjacency (its degrees rank the god nodes) and each node's label. Pure.
+/// deduplicated adjacency (its degrees rank the god nodes) and each
+/// node's label. Pure.
 fn assign_labels(
     nodes: &[serde_json::Value],
     id_to_idx: &HashMap<String, usize>,
     pairs: &[(usize, usize)],
 ) -> (Vec<Vec<usize>>, Vec<u32>) {
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    // Weighted edges, deduplicated by node pair: duplicate semantic pairs
+    // add weight instead of double-counting neighbours (persist.rs flags
+    // the old unweighted count for weighting modules twice). Self-pairs
+    // carry no community signal and are dropped.
+    let mut weights: HashMap<(usize, usize), f64> = HashMap::new();
     for &(a, b) in pairs {
-        adj[a].push(b);
-        adj[b].push(a); // undirected
+        if a != b {
+            *weights.entry((a.min(b), a.max(b))).or_insert(0.0) += 1.0;
+        }
     }
     // parent_id containment — connect each node to its enclosing parent. #149
     // measured dropping it (2026-10-20): the >50-file communities did not break
@@ -229,13 +235,24 @@ fn assign_labels(
     for (i, node) in nodes.iter().enumerate() {
         if let Some(pid) = node["parent_id"].as_str()
             && let Some(&pi) = id_to_idx.get(pid)
+            && pi != i
         {
-            adj[i].push(pi);
-            adj[pi].push(i); // undirected
+            *weights.entry((i.min(pi), i.max(pi))).or_insert(0.0) += 1.0;
         }
     }
 
-    let mut labels = label_propagation(&adj, nodes.len(), 20);
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    let mut wadj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); nodes.len()];
+    let mut edges: Vec<((usize, usize), f64)> = weights.into_iter().collect();
+    edges.sort_unstable_by_key(|&((a, b), _)| (a, b));
+    for ((a, b), w) in edges {
+        adj[a].push(b);
+        adj[b].push(a); // undirected
+        wadj[a].push((b, w));
+        wadj[b].push((a, w));
+    }
+
+    let mut labels = leiden_communities(&wadj, nodes.len());
 
     // Group members by raw propagation label.
     let mut groups: HashMap<u32, Vec<usize>> = HashMap::new();
@@ -273,44 +290,236 @@ fn assign_labels(
     (adj, labels)
 }
 
-/// Label propagation: each node starts with its own label,
-/// then iteratively adopts the most common label among neighbors.
-fn label_propagation(adjacency: &[Vec<usize>], n: usize, max_iterations: usize) -> Vec<u32> {
-    let mut labels: Vec<u32> = (0..n as u32).collect();
+/// Weighted undirected graph for Leiden. `adj` is symmetric with no
+/// self-entries; `self_weight[v]` is v's internalised edge weight (zero
+/// outside aggregation) and counts twice in v's degree, as an undirected
+/// self-loop does in modularity. `total` is 2m, the sum of all degrees.
+struct LeidenGraph {
+    adj: Vec<Vec<(usize, f64)>>,
+    self_weight: Vec<f64>,
+    degree: Vec<f64>,
+    total: f64,
+}
 
-    for _iter in 0..max_iterations {
-        let mut changed = false;
+impl LeidenGraph {
+    fn new(adj: Vec<Vec<(usize, f64)>>, self_weight: Vec<f64>) -> Self {
+        let degree: Vec<f64> = adj
+            .iter()
+            .enumerate()
+            .map(|(v, nbrs)| nbrs.iter().map(|&(_, w)| w).sum::<f64>() + 2.0 * self_weight[v])
+            .collect();
+        let total = degree.iter().sum();
+        Self { adj, self_weight, degree, total }
+    }
 
-        for i in 0..n {
-            if adjacency[i].is_empty() {
+    fn node_count(&self) -> usize {
+        self.adj.len()
+    }
+}
+
+/// Leiden local moving: repeatedly move each node to the neighbouring
+/// community with the best modularity gain over staying, in fixed index
+/// order (the reference algorithm shuffles; D4 invariant 2 forbids the
+/// variance). A move needs strictly positive gain (past a float epsilon),
+/// ties keep the current community, then the smallest community id.
+/// `allowed`, when given (the refinement phase), restricts joins to
+/// neighbours whose base community equals the node's own.
+///
+/// Modularity gain of joining community c is scored as
+/// `k_in(c) - sumtot(c) * k_v / 2m` with v already removed from its own
+/// community; standing alone scores 0. Self-weight never enters a gain:
+/// it is internal to whichever community v sits in.
+fn leiden_local_moving(graph: &LeidenGraph, partition: &mut [u32], allowed: Option<&[u32]>) {
+    let n = graph.node_count();
+    if n == 0 || graph.total <= 0.0 {
+        return;
+    }
+    const EPS: f64 = 1e-12;
+    let mut sumtot: HashMap<u32, f64> = HashMap::new();
+    for (v, &c) in partition.iter().enumerate() {
+        *sumtot.entry(c).or_insert(0.0) += graph.degree[v];
+    }
+    let mut next_id: u32 = partition.iter().max().map(|&m| m + 1).unwrap_or(0);
+
+    // Strictly-positive-gain moves strictly raise Q, so this terminates;
+    // the pass cap only bounds pathological float churn.
+    for _pass in 0..1000 {
+        let mut moved = false;
+        for v in 0..n {
+            let kv = graph.degree[v];
+            if kv <= 0.0 {
                 continue;
             }
+            let c0 = partition[v];
+            // Remove v from its community, then group edge weight by the
+            // community of each neighbour (ascending id for tie-breaks).
+            let remaining = {
+                let s = sumtot.get_mut(&c0).expect("own community has a sum");
+                *s -= kv;
+                *s
+            };
+            let mut kin: Vec<(u32, f64)> = Vec::new();
+            for &(u, w) in &graph.adj[v] {
+                if let Some(base) = allowed
+                    && base[u] != base[v]
+                {
+                    continue;
+                }
+                let cu = partition[u];
+                match kin.iter_mut().find(|(c, _)| *c == cu) {
+                    Some((_, acc)) => *acc += w,
+                    None => kin.push((cu, w)),
+                }
+            }
+            kin.sort_unstable_by_key(|&(c, _)| c);
 
-            // Count neighbor labels
-            let mut counts: HashMap<u32, usize> = HashMap::new();
-            for &neighbor in &adjacency[i] {
-                *counts.entry(labels[neighbor]).or_insert(0) += 1;
+            // Incumbent: staying in c0 (if it still has members), else alone.
+            let c0_empty = remaining <= EPS;
+            let mut best: Option<u32> = if c0_empty { None } else { Some(c0) };
+            let mut best_score = if c0_empty {
+                0.0
+            } else {
+                let kin_c0 = kin.iter().find(|(c, _)| *c == c0).map(|&(_, w)| w).unwrap_or(0.0);
+                kin_c0 - remaining * kv / graph.total
+            };
+            for &(c, w_in) in &kin {
+                if Some(c) == best {
+                    continue;
+                }
+                let score = w_in - sumtot.get(&c).copied().unwrap_or(0.0) * kv / graph.total;
+                if score > best_score + EPS {
+                    best = Some(c);
+                    best_score = score;
+                }
             }
 
-            // Pick the most frequent label (ties broken by smallest label)
-            let best = counts
-                .into_iter()
-                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
-                .map(|(label, _)| label)
-                .unwrap_or(labels[i]);
-
-            if best != labels[i] {
-                labels[i] = best;
-                changed = true;
+            let target = match best {
+                Some(c) => c,
+                None => {
+                    // Standing alone: keep c0's id if v was its last member,
+                    // else take a fresh id that cannot collide.
+                    if c0_empty {
+                        c0
+                    } else {
+                        let fresh = next_id;
+                        next_id += 1;
+                        fresh
+                    }
+                }
+            };
+            if target != c0 {
+                if sumtot.get(&c0).copied().unwrap_or(0.0) <= EPS {
+                    sumtot.remove(&c0);
+                }
+                *sumtot.entry(target).or_insert(0.0) += kv;
+                partition[v] = target;
+                moved = true;
+            } else {
+                // Staying: undo the temporary removal (covers both the
+                // alone-in-c0 and the still-populated c0 cases).
+                *sumtot.entry(c0).or_insert(0.0) += kv;
             }
         }
-
-        if !changed {
+        if !moved {
             break;
         }
     }
+}
 
-    labels
+/// Leiden refinement: reset each base community's members to singletons
+/// and re-run local moving restricted inside the base community. Every
+/// join follows an existing edge, so by induction from singletons each
+/// refined sub-community is connected — the guarantee Louvain lacks.
+fn leiden_refine(graph: &LeidenGraph, base: &[u32]) -> Vec<u32> {
+    let mut partition: Vec<u32> = (0..graph.node_count() as u32).collect();
+    leiden_local_moving(graph, &mut partition, Some(base));
+    partition
+}
+
+/// Contract each community into one supernode: inter-community edge
+/// weights sum, internal weight becomes the supernode's self-weight.
+/// Returns the aggregated graph and each node's supernode index
+/// (communities numbered by ascending base id, deterministically).
+fn leiden_aggregate(graph: &LeidenGraph, partition: &[u32]) -> (LeidenGraph, Vec<usize>) {
+    let mut ids: Vec<u32> = partition.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let remap: HashMap<u32, usize> = ids.iter().enumerate().map(|(i, &c)| (c, i)).collect();
+    let member: Vec<usize> = partition.iter().map(|&c| remap[&c]).collect();
+    let mut self_weight = vec![0.0f64; ids.len()];
+    let mut weights: HashMap<(usize, usize), f64> = HashMap::new();
+    for v in 0..graph.node_count() {
+        self_weight[member[v]] += graph.self_weight[v];
+        for &(u, w) in &graph.adj[v] {
+            if u <= v {
+                continue; // each undirected edge once
+            }
+            let (a, b) = (member[v], member[u]);
+            if a == b {
+                self_weight[a] += w;
+            } else {
+                *weights.entry((a.min(b), a.max(b))).or_insert(0.0) += w;
+            }
+        }
+    }
+    let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); ids.len()];
+    let mut edges: Vec<((usize, usize), f64)> = weights.into_iter().collect();
+    edges.sort_unstable_by_key(|&((a, b), _)| (a, b));
+    for ((a, b), w) in edges {
+        adj[a].push((b, w));
+        adj[b].push((a, w));
+    }
+    (LeidenGraph::new(adj, self_weight), member)
+}
+
+/// Canonical relabel: first-occurrence order to 0..k, so two partitions
+/// can be compared for equivalence by slice equality.
+fn leiden_canonical(partition: &[u32]) -> Vec<u32> {
+    let mut map: HashMap<u32, u32> = HashMap::new();
+    let mut next: u32 = 0;
+    let mut out = Vec::with_capacity(partition.len());
+    for &c in partition {
+        let id = *map.entry(c).or_insert_with(|| {
+            let id = next;
+            next += 1;
+            id
+        });
+        out.push(id);
+    }
+    out
+}
+
+/// Leiden community detection over a weighted adjacency (symmetric, no
+/// self-entries): local moving, refinement, then aggregation rounds
+/// until the partition stops changing (cap 10). Deterministic: fixed
+/// node order, strictly-positive-gain moves, smallest-id tie-breaks
+/// (D4 invariant 2). Returns canonical labels 0..k.
+fn leiden_communities(adjacency: &[Vec<(usize, f64)>], n: usize) -> Vec<u32> {
+    if n == 0 {
+        return Vec::new();
+    }
+    let graph = LeidenGraph::new(adjacency.to_vec(), vec![0.0; n]);
+    if graph.total <= 0.0 {
+        return (0..n as u32).collect();
+    }
+    let mut partition: Vec<u32> = (0..n as u32).collect();
+    leiden_local_moving(&graph, &mut partition, None);
+    partition = leiden_refine(&graph, &partition);
+    for _ in 0..10 {
+        let (agg, member) = leiden_aggregate(&graph, &partition);
+        if agg.node_count() <= 1 {
+            break;
+        }
+        let mut sub: Vec<u32> = (0..agg.node_count() as u32).collect();
+        leiden_local_moving(&agg, &mut sub, None);
+        let refined = leiden_refine(&agg, &sub);
+        let composed_raw: Vec<u32> = member.iter().map(|&s| refined[s]).collect();
+        if leiden_canonical(&composed_raw) == leiden_canonical(&partition) {
+            break;
+        }
+        partition = composed_raw;
+    }
+    leiden_canonical(&partition)
 }
 
 /// A community's label: its dominant node kind and the directory most of its
