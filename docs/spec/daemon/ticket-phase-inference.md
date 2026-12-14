@@ -34,6 +34,7 @@ Decisions D1–D9 are the analysis's. This spec resolves the design as P1–P9.
 | parent S6 / blueprint B9: a version-stale session counts as current, so a backfill blanks no figure | holds for every existing figure. The **four phase figures** read `not_derived` while any linked session's mark is below `DERIVE_VERSION` 3 (P6) | phase signals don't exist in a v2 derivation. Counting it would report "plan 0, skipped", a fabricated value that write-back would send to the tracker |
 | analysis D2 / §4: a plan marker sets the plan boundary whenever one exists; the first `spec_edit` only when none does | plan starts at the **earlier** of the first plan marker and the first `spec_edit`, the same rule the analysis already gives execute; a marker wins a tie (P3) | one rule for both phases. A spec file written by hand before the framework command is planning, and starting plan at the later command would count it as analysis |
 | analysis §4 null table: plan and execute null `not_started`; review null `not_submitted` | plan and execute null **`phase_not_reached`** (a new code); review null with **`submitted_at`'s reason** (P5) | the parent's `not_started` means "no code file edited", which doesn't describe an unreached plan. Review mirrors `submitted_at`, so the two never disagree on one ticket |
+| analysis §Stage markers: a skill matches on its name after any `plugin:` prefix | a skill matches when it **equals** the entry or **ends with `:` + the entry** (P2) | the entries themselves carry colons (`sensei:plan`, `openspec:proposal`, `opsx:apply`); stripping the prefix would turn `sensei:plan` into `plan` and match none of them. `framework.rs`'s `rsplit(':')` rule is right for framework detection and wrong here |
 | analysis §4 `spec_edit`: `docs/plans/`, `docs/spec/`, `docs/blueprints/` relative to the repository | those three plus `docs/plan/`, matched **at any path segment** (P1). Numbered `specs/NNN-*/` folders are **not** matched | `derive_signals` has no repository root. `docs/plan/` is where the sensei planner writes. Numbered folders are left out for the reason blueprint `2026-11-10-ticket-sdd-framework.md` gives (they would catch `tests/specs/001-login/`); Spec Kit's planning is marked by its commands instead |
 
 ## Resolved design
@@ -101,12 +102,16 @@ case-insensitively. Both are exact on the full name, so `sensei:plan` does not m
 
 | Phase | Skills | Typed commands |
 |---|---|---|
-| Plan | `openspec-propose`, `openspec-new-change`, `openspec-ff-change`, `openspec-continue-change`, `openspec:proposal`, `speckit-specify`, `speckit.specify`, `speckit-plan`, `speckit.plan`, `speckit-tasks`, `speckit.tasks`, `sensei:blueprint`, `sensei:plan`, `sensei:design`, `sensei:planner` | `/opsx:propose`, `/opsx:new`, `/opsx:ff`, `/opsx:continue`, `/openspec:proposal`, `/openspec-propose`, `/openspec-new-change`, `/openspec-ff-change`, `/openspec-continue-change`, `/speckit.specify`, `/speckit-specify`, `/speckit.plan`, `/speckit-plan`, `/speckit.tasks`, `/speckit-tasks`, `/sensei:blueprint`, `/sensei:plan`, `/sensei:design`, `/sensei-blueprint`, `/sensei-plan`, `/sensei-design` |
-| Execute | `openspec-apply-change`, `openspec:apply`, `speckit-implement`, `speckit.implement`, `sensei:build`, `sensei:builder` | `/opsx:apply`, `/openspec:apply`, `/openspec-apply-change`, `/speckit.implement`, `/speckit-implement`, `/sensei:build`, `/sensei-build` |
+| Plan | `openspec-propose`, `openspec-new-change`, `openspec-ff-change`, `openspec-continue-change`, `openspec-update-change`, `opsx:propose`, `opsx:new`, `opsx:ff`, `opsx:continue`, `opsx:update`, `openspec:proposal`, `speckit-specify`, `speckit.specify`, `speckit-plan`, `speckit.plan`, `speckit-tasks`, `speckit.tasks`, `sensei:blueprint`, `sensei:plan`, `sensei:design`, `sensei:planner` | `/opsx:propose`, `/opsx:new`, `/opsx:ff`, `/opsx:continue`, `/opsx:update`, `/openspec:proposal`, `/openspec-propose`, `/openspec-new-change`, `/openspec-ff-change`, `/openspec-continue-change`, `/openspec-update-change`, `/speckit.specify`, `/speckit-specify`, `/speckit.plan`, `/speckit-plan`, `/speckit.tasks`, `/speckit-tasks`, `/sensei:blueprint`, `/sensei:plan`, `/sensei:design`, `/sensei-blueprint`, `/sensei-plan`, `/sensei-design` |
+| Execute | `openspec-apply-change`, `opsx:apply`, `openspec:apply`, `speckit-implement`, `speckit.implement`, `sensei:build`, `sensei:builder` | `/opsx:apply`, `/openspec:apply`, `/openspec-apply-change`, `/speckit.implement`, `/speckit-implement`, `/sensei:build`, `/sensei-build` |
 
 `sensei:planner` and `sensei:builder` are the plugin's planning and plan-driving skills (C26).
-`openspec:proposal` and `openspec:apply` are OpenSpec's older colon-form names; the
-colon form appears in local data (C33). `/sensei-*` are the `sensei-muse` plugin's flat
+A command file run through the Skill tool is reported as `<namespace>:<command>`: Skill
+`sensei:design` occurs although the plugin has only `commands/design.md` (C40). So OpenSpec
+1.x's `.claude/commands/opsx/*.md` appear as `opsx:ff`, `opsx:apply`, …, and OpenSpec
+0.x's `commands/openspec/proposal.md` as `openspec:proposal` (C33). `openspec-update-change`
+(`/opsx:update`) revises a change's planning artifacts and never edits code; it is in
+OpenSpec's default profile from later 1.x releases (C41). `/sensei-*` are the `sensei-muse` plugin's flat
 command names for the same commands (C28). How `sensei-muse` reports a Skill call is
 unrecorded (no local events), so its skills are not in the table. A recorded muse session
 is a named follow-up.
@@ -334,6 +339,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
    - Writes or edits of `openspec/changes/x/proposal.md`, `docs/plans/a.md` and `docs/plan/p/plan.md` each yield one `spec_edit`.
    - An edit of `docs/spec/a.ts` yields a `code_edit` and no `spec_edit`. `README.md`, `specs/001-auth/plan.md` and `tests/specs/001-login/notes.md` yield neither.
    - Skill `openspec:proposal` yields `plan:openspec:proposal`.
+   - Skills `opsx:apply`, `opsx:ff` and `openspec-update-change` yield `execute:opsx:apply`, `plan:opsx:ff` and `plan:openspec-update-change`.
    - Prompt `/openspec-apply-change x` yields `execute:/openspec-apply-change`, and `/openspec-explore` yields none.
 2. **Pins:** `DERIVE_VERSION == 3`, and `the_code_rule_is_the_derive_version_s` records 3. `the_stage_table_is_the_derive_version_s` fails when an entry is added without a bump.
 3. **OpenSpec fixture** (recorded stream):
@@ -412,6 +418,8 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 | C32 | the recorded OpenSpec session's first `code_edit` and slice ends | psql: that session's `session_signals` | — | first `code_edit` 16:23:15; slices end 12:31:48, 12:36:23, 16:31:17 | **was FALSE** (draft said 16:23:10 and 12:36:22, the Pre and Stop times); fixed in done gate 3 |
 | C33 | OpenSpec's colon-form skill names occur | psql: Skill values | — | `openspec:proposal` ×2 | CONFIRMED (added to P2) |
 | C39 | OpenSpec's typed commands in local data | psql: first word of `/openspec*`, `/opsx*` prompts | — | `/openspec-apply-change` ×3, `/openspec-explore` ×3, `/opsx:explore` ×3, `/opsx:ff` ×1; no `/opsx:apply` | CONFIRMED. The `/openspec-<skill>` slash forms were missing from P2 (final audit) and are added |
+| C40 | a command run through the Skill tool is reported as `<namespace>:<command>` | psql Skill values; shell `marketplace/plugins/sensei/skills/` | — | `sensei:design` ×8, no `design` skill, `commands/design.md` present | CONFIRMED at build start (T1 pre-implementation audit, HIGH); `opsx:*` skill forms added to P2 |
+| C41 | OpenSpec ships an `update` plan workflow | OpenSpec source `src/core/profiles.ts` `CORE_WORKFLOWS`; `command-references.ts` | — | `update` → `openspec-update-change` in 1.11.0+, absent in 1.4–1.6 | CONFIRMED at build start (MEDIUM); added to P2 |
 | C34 | the app's link `source` type lacks `fetch`, which the core writes | shell `types.ts:2094`; core `LinkSource::Fetch` | — | `'branch' \| 'prompt' \| 'commit'` | CONFIRMED (P8 adds it) |
 | C35 | write-back holds the whole ticket when any mapped metric awaits derivation | `writeback.rs:747` | — | `if mapped.iter().any(awaits_derivation) { continue }` | **was MISLEADING** ("holds those fields"); P6 reworded |
 | C36 | numbered `specs/NNN-*/` folders are root-only by design | blueprint `2026-11-10-ticket-sdd-framework.md:174`; `framework.rs:238` | — | "would also catch `tests/specs/001-login/`" | **was MISLEADING** (draft matched them anywhere); dropped from `spec_edit` |
