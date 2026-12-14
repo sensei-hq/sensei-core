@@ -7,6 +7,7 @@ parent:
   - docs/spec/daemon/tracker-sdlc-metrics.md (S2 signals, S6 ticket figures, S8 screen, S9 write-back)
 amends:
   - docs/spec/daemon/tracker-sdlc-metrics.md (S2, S6, S8, S9: one-line references)
+  - docs/blueprints/2026-11-10-ticket-sdd-framework.md (B9: the phase-figure version guard)
   - docs/spec/daemon/tracker-metrics-writeback.md (header key count)
   - docs/spec/screen/workspace-tickets.md (SDLC rows, done gate 9)
   - docs/spec/screen/workspace-integrations.md (metric count)
@@ -234,7 +235,10 @@ needs no code change (C11, C12).
   free value; 10–39 are taken (C24).
 - `sensei.tracker_metric` gains `analyze_minutes`, `plan_minutes`, `execute_minutes` and
   `review_minutes`, **appended after `cost_per_prompt_cycle`**. The DDL's section comment
-  cites this spec. The same values go into the `design.dbml` enum and `TrackerMetric`
+  cites this spec. As with P1's enum, there is **no `apply/before` hook**: the reconcile
+  appends the values, and a hook fails the upgrade (C44; `database/design.yaml`'s comment
+  saying otherwise is wrong and is sensei-core#33's to fix). `deploy_upgrade` gains a
+  `tracker_metric` test on the 34 previous labels, run by hand. The same values go into the `design.dbml` enum and `TrackerMetric`
   (enum, `ALL` 34 → 38, `as_str`; `parse` and the label test derive from `ALL` and need no
   edit), with values via
   `mins(...)` like `worked_minutes`. No database test enumerates the type (C25). Nothing
@@ -304,7 +308,13 @@ needs no code change (C11, C12).
 `tracker-sdlc-metrics.md`:
 
 - **S2:** the kind list gains `phase_marker` and `spec_edit`, defined in this spec's P1;
-  the `ref` row gains `phase_marker`: `<phase>:<entry name>` (`spec_edit`: empty).
+  the `ref` row gains `phase_marker`: `<phase>:<entry name>` (`spec_edit`: empty); the
+  signal-rule table gains one row for each, pointing at P1; the projection sentence says
+  `prompt` and `skill` also drive phase markers and `tool_use_id` dedupes Skill calls.
+  S6's "Derivation must be current" (`derive_version` does not enter it) gains the
+  phase-figure exception (P6).
+- **Blueprint B9** (`2026-11-10-ticket-sdd-framework.md`): "a version-stale mark still
+  counts as current" gains the same exception.
 - **S6:** the ticket figures gain the four phase minutes and `phase_boundaries` (P5, P6),
   with the version-guard override.
 - **S8:** the Phases row (P8).
@@ -371,7 +381,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 11. **Write-back:** the `TrackerMetric::ALL` label test covers 38 values in DDL order. `metric_value(PlanMinutes, …)` writes `mins(plan_minutes)`. A freshly connected tracker has no `tracker_fields` row for the four.
 12. **Reason data:** `phase_not_reached` loads at precedence 40, and the Tickets screen renders its summary.
 13. **Screen** (`sdlc-figures.spec.ts` and `TicketsScreen.spec.svelte.ts`): for fixture tickets, the Phases row renders four labelled values. The note matches P8's clause tables exactly, including a clamped clause and a cross-day time, and `links: 1 branch, 2 prompt` from mixed link sources. The row list is `cost, defects, timing, phases, rework`. Integrations `METRICS` has 38 labels.
-14. **Schema:** `deploy_upgrade.rs` `an_enum_an_older_release_created_gains_the_values_this_release_added`, extended to a `session_signal_kind` at its 15 previous labels (and in T7 a `tracker_metric` at its 34), passes when run by hand with `--ignored`; no CI job runs it (C43), so the run is recorded with the task. `signal_kinds_are_exactly_the_ddl_enum_labels` pins the DDL, `design.dbml` and `SignalKind` to one list. After the core pin bump, `make test-template` passes in the shell.
+14. **Schema:** `deploy_upgrade.rs` `a_session_signal_kind_an_older_release_created_gains_the_phase_kinds` (a `session_signal_kind` at its 15 previous labels; T7 adds the matching `tracker_metric` test at its 34), passes when run by hand with `--ignored`; no CI job runs it (C43), so the run is recorded with the task. `signal_kinds_are_exactly_the_ddl_enum_labels` pins the DDL, `design.dbml` and `SignalKind` to one list. After the core pin bump, `make test-template` passes in the shell.
 
 ## Wrong gate
 
@@ -427,7 +437,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 | C39 | OpenSpec's typed commands in local data | psql: first word of `/openspec*`, `/opsx*` prompts | — | `/openspec-apply-change` ×3, `/openspec-explore` ×3, `/opsx:explore` ×3, `/opsx:ff` ×1; no `/opsx:apply` | CONFIRMED. The `/openspec-<skill>` slash forms were missing from P2 (final audit) and are added |
 | C40 | a command run through the Skill tool is reported as `<namespace>:<command>` | psql Skill values; shell `marketplace/plugins/sensei/skills/` | — | `sensei:design` ×8, no `design` skill, `commands/design.md` present | CONFIRMED at build start (T1 pre-implementation audit, HIGH); `opsx:*` skill forms added to P2 |
 | C41 | OpenSpec ships an `update` plan workflow | OpenSpec source `src/core/profiles.ts` `CORE_WORKFLOWS`; `command-references.ts` | — | `update` → `openspec-update-change` in 1.11.0+, absent in 1.4–1.6 | CONFIRMED at build start (MEDIUM); added to P2 |
-| C42 | the daemon's deploy appends a value to an existing enum without a destructive plan | `crates/foundation/src/database.rs:279-349`; dbd 813b7ef `reconcile.rs:2077-2081`, `diff/generate.rs:375`, test `adding_an_enum_value_plans_no_recreation` | — | `ALTER TYPE … ADD VALUE`, `destructive` false | CONFIRMED at T2 audit, and by the extended `deploy_upgrade` test passing with no hook |
+| C42 | the daemon's deploy appends a value to an existing enum without a destructive plan | `crates/foundation/src/database.rs:279-349`; dbd 813b7ef `reconcile.rs:2077-2081`, `diff/generate.rs:375`, test `adding_an_enum_value_plans_no_recreation` | — | `ALTER TYPE … ADD VALUE`, `destructive` false | CONFIRMED at T2 audit, and by `a_session_signal_kind_an_older_release_created_gains_the_phase_kinds` passing with no hook |
 | C43 | the deploy-upgrade tests run in CI | `rg -- --ignored` Makefile, scripts, `.github` | — | only `placement_never_falls_below_the_floor` | **FALSE** (the tests' ignore reason said rust.yml runs them); attribute corrected, gate 14 runs them by hand |
 | C44 | an `apply/before` enum hook and the reconcile can both run on one upgrade | T2 build: `deploy_upgrade` with a `session_signal_kind` hook | — | `dbd reconcile failed: alter enum:sensei.session_signal_kind … enum label "phase_marker" already exists` | **FALSE**: the reconcile plans before the hook runs. The hook was removed. The same probe on an older `tracker_writeback_status` fails the same way on `not_private`: the existing enum hooks (`not_private`, `classify_turn_intent`, `gitlab`, `github`) break the upgrade they were written for. Reported for a separate fix |
 | C45 | the recorded OpenSpec session's execute boundary | psql: event 18566 (`UserPromptSubmit`, 16:22:47.783) prompt with `<ide_…>` blocks removed | — | `/openspec-apply-change init-python-backend` | **was FALSE** in gate 3 (said `E` inferred `code_edit` 16:23:15; the analysis listed 16:22:47 only as a prompt). Found by the T3 pre-implementation audit; gate 3 and P8's example corrected, the rule unchanged |

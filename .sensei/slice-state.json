@@ -39,7 +39,11 @@
   },
   "amendments": [
     "T1 pre-implementation audit (2026-12-14): P2 gained opsx:* skill forms (a command run via the Skill tool is <namespace>:<command>, C40), openspec-update-change + /opsx:update + /openspec-update-change (C41), and an Overrides row for the full-name/':'+entry match rule. sensei-muse stays a follow-up: it targets a different host (.muse-plugin).",
-    "T2 (2026-12-14): no apply/before hook for the enum append; the daemon's reconcile appends it, and a hook makes the upgrade fail (C44). deploy_upgrade test extended and run by hand (no CI runs --ignored, C43). Carry to T7: tracker_metric append also needs NO hook; extend deploy_upgrade for it.",
-    "T3 (2026-12-14): gate 3's E is the IDE-prefixed /openspec-apply-change marker at 16:22:47.783 (C45), not code_edit 16:23:15; P8 example note corrected. T5's fixture test must assert that."
+    "T2 (2026-12-14): no apply/before hook for the enum append; the daemon's reconcile appends it, and a hook makes the upgrade fail (C44). new deploy_upgrade test a_session_signal_kind_an_older_release_created_gains_the_phase_kinds, run by hand (no CI runs --ignored, C43). Carry to T7: tracker_metric append also needs NO hook; add a tracker_metric deploy_upgrade test (34 previous labels); P7 now says no hook.",
+    "T3 (2026-12-14): gate 3's E is the IDE-prefixed /openspec-apply-change marker at 16:22:47.783 (C45), not code_edit 16:23:15; P8 example note corrected. T5's fixture test must assert that.",
+    "Phase-1 review (2026-12-14): P9 widened (S2 rule table, projection sentence, S6 'derivation must be current', blueprint B9 + amends list); gate 14 names the real test; P7 says no hook for tracker_metric. design.yaml's 'dbd never adds a value' comment and the not_private hook guard test are #33's."
+  ],
+  "carry_forward": [
+    "T5: P3's 'a tie goes to the marker' must compare `at` and prefer phase_marker over spec_edit/code_edit, not take the first candidate in signal order (derive_signals' stable sort leaves a same-ts spec_edit before the marker; real case: session 568ec3c4, ts 1794300490451, events 9630/9633/9641). Red test: spec_edit then /sensei:plan prompt at one ts -> P source marker, evidence /sensei:plan."
   ]
 }
