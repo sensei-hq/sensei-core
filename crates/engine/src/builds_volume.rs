@@ -1,10 +1,254 @@
-//! Phase 1 (core #30): read-only builds-volume discovery — implemented
-//! against the tests below; see `openspec/changes/builds-volume/`.
+//! Builds-volume discovery (#30, phase 1: read-only status).
+//!
+//! Mirrors the local scripts' semantics exactly — `link-build-dir`
+//! (`--check` reporting) and the cargo section of `reclaim-space` — so the
+//! daemon report and the scripts never disagree about a workspace or a
+//! cache. Nothing here mutates: linking and reclaim are later phases.
+//! See `openspec/changes/builds-volume/`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+/// The volume folder name for a workspace: its path relative to the name
+/// root with `/` joined by `__`; a workspace outside the root keeps its
+/// full path (minus the leading slash), so scratch worktrees never collide
+/// with a repository's folder. (`link-build-dir`'s `name_for`.)
+pub fn folder_name(workspace: &Path, name_root: &Path) -> String {
+    let ws = workspace.to_string_lossy();
+    let root = name_root.to_string_lossy();
+    let rel = ws.strip_prefix(&format!("{root}/")).unwrap_or(&ws);
+    rel.strip_prefix('/').unwrap_or(rel).replace('/', "__")
+}
+
+/// How a workspace's build dir sits relative to the volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkState {
+    Linked,
+    /// A symlink, but not to the workspace's volume folder (left alone).
+    OtherLink(PathBuf),
+    /// `target/` holds git-tracked files (left alone).
+    Tracked,
+    /// A real directory on this volume (`Some` size), or no `target/` at all.
+    Unlinked {
+        size_bytes: Option<u64>,
+    },
+}
+
+/// One workspace's build-volume status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceStatus {
+    pub workspace: PathBuf,
+    pub state: LinkState,
+    /// Where this workspace's folder lives (or would live) on the volume.
+    pub volume_folder: PathBuf,
+}
+
+/// Whether `ws/target` holds git-tracked files (`git ls-files -- target`
+/// answers from the index, so even a deleted-but-tracked target counts).
+fn git_tracked_target(ws: &Path) -> bool {
+    match Command::new("git").arg("-C").arg(ws).args(["ls-files", "--", "target"]).output() {
+        Ok(out) => out.status.success() && out.stdout.iter().any(|b| *b != b'\n'),
+        Err(_) => false,
+    }
+}
+
+/// Whether anything under `dir` is git-tracked (reclaim's skip rule).
+fn git_tracked_dir(dir: &Path) -> bool {
+    let out = Command::new("git").arg("-C").arg(dir).args(["ls-files", "--", "."]).output();
+    match out {
+        Ok(out) => out.status.success() && out.stdout.iter().any(|b| *b != b'\n'),
+        Err(_) => false,
+    }
+}
+
+/// Total size of regular files under `dir`, never following symlinks.
+fn dir_size(dir: &Path) -> u64 {
+    fn walk(p: &Path, total: &mut u64) {
+        let Ok(rd) = std::fs::read_dir(p) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if md.file_type().is_symlink() {
+                continue;
+            } else if md.is_dir() {
+                walk(&path, total);
+            } else {
+                *total += md.len();
+            }
+        }
+    }
+    let mut total = 0;
+    walk(dir, &mut total);
+    total
+}
+
+/// One workspace's status, mirroring `link-build-dir`'s reporting order:
+/// symlink first, then git-tracked, then unlinked.
+pub fn workspace_status(workspace: &Path, volume: &Path, name_root: &Path) -> WorkspaceStatus {
+    let volume_folder = volume.join(folder_name(workspace, name_root));
+    let target = workspace.join("target");
+    let state = if target.is_symlink() {
+        match std::fs::read_link(&target) {
+            Ok(dest) if dest == volume_folder => LinkState::Linked,
+            Ok(dest) => LinkState::OtherLink(dest),
+            Err(_) => LinkState::Unlinked { size_bytes: None },
+        }
+    } else if git_tracked_target(workspace) {
+        LinkState::Tracked
+    } else if target.is_dir() {
+        LinkState::Unlinked { size_bytes: Some(dir_size(&target)) }
+    } else {
+        LinkState::Unlinked { size_bytes: None }
+    };
+    WorkspaceStatus { workspace: workspace.to_path_buf(), state, volume_folder }
+}
+
+/// Rust workspaces under `dev_root`: directories holding a `Cargo.lock`
+/// within depth 5, never descending into `target/`, `node_modules/`, or
+/// `fixtures/` (`link-build-dir`'s discovery, sorted).
+pub fn discover_workspaces(dev_root: &Path) -> Vec<PathBuf> {
+    // Depth counts components below the root, as `find -maxdepth 5` does:
+    // root/a/Cargo.lock is depth 2, root/d1/d2/d3/d4/Cargo.lock is depth 5.
+    fn walk(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if md.file_type().is_symlink() || !md.is_dir() {
+                continue;
+            }
+            let name = e.file_name();
+            if name == "target" || name == "node_modules" || name == "fixtures" {
+                continue;
+            }
+            let child_depth = depth + 1;
+            if child_depth < 5 && path.join("Cargo.lock").is_file() {
+                found.push(path.clone());
+            }
+            if child_depth < 5 {
+                walk(&path, child_depth, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(dev_root, 0, &mut found);
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// One reclaimable cache: idle beyond keep-days, untracked, outermost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReclaimCandidate {
+    pub path: PathBuf,
+    pub size_bytes: u64,
+    /// A `link-build-dir` set-aside copy (`.stale-*` in the folder name).
+    pub stale_copy: bool,
+}
+
+/// Dry-run reclaim report over `roots`, mirroring `reclaim-space`'s cargo
+/// section: dirs tagged `CACHEDIR.TAG` mentioning cargo, skipping nested
+/// tags, git-tracked dirs, and anything touched within `keep_days`
+/// (recency looks at most 2 levels deep, like the script's `find`).
+pub fn reclaim_candidates(
+    roots: &[PathBuf],
+    keep_days: u64,
+    now: SystemTime,
+) -> Vec<ReclaimCandidate> {
+    fn tagged(dir: &Path) -> bool {
+        std::fs::read_to_string(dir.join("CACHEDIR.TAG"))
+            .map(|s| s.contains("cargo"))
+            .unwrap_or(false)
+    }
+    fn walk(dir: &Path, tagged_dirs: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if md.file_type().is_symlink() || !md.is_dir() {
+                continue;
+            }
+            let name = e.file_name();
+            if name == "node_modules" || name == ".git" {
+                continue;
+            }
+            if tagged(&path) {
+                tagged_dirs.push(path.clone());
+            }
+            walk(&path, tagged_dirs);
+        }
+    }
+    fn recent(dir: &Path, cutoff: SystemTime) -> bool {
+        fn touched(p: &Path, cutoff: SystemTime) -> bool {
+            std::fs::symlink_metadata(p)
+                .and_then(|m| m.modified())
+                .map(|t| t >= cutoff)
+                .unwrap_or(false)
+        }
+        if touched(dir, cutoff) {
+            return true;
+        }
+        let Ok(rd) = std::fs::read_dir(dir) else { return false };
+        for e in rd.flatten() {
+            let path = e.path();
+            if touched(&path, cutoff) {
+                return true;
+            }
+            if path.is_dir()
+                && !path.is_symlink()
+                && let Ok(rd2) = std::fs::read_dir(&path)
+            {
+                for e2 in rd2.flatten() {
+                    if touched(&e2.path(), cutoff) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    let mut tagged_dirs: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        walk(root, &mut tagged_dirs);
+    }
+    // The roots themselves may be tagged caches.
+    for root in roots {
+        if root.is_dir() && tagged(root) && !tagged_dirs.contains(root) {
+            tagged_dirs.push(root.clone());
+        }
+    }
+    tagged_dirs.sort();
+    tagged_dirs.dedup();
+    let cutoff = now
+        .checked_sub(Duration::from_secs(keep_days.saturating_mul(86_400)))
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+
+    let mut out = Vec::new();
+    for dir in &tagged_dirs {
+        if let Some(parent) = dir.parent()
+            && tagged_dirs.iter().any(|d| d == parent)
+        {
+            continue; // nested: the parent cache covers it
+        }
+        if git_tracked_dir(dir) {
+            continue;
+        }
+        if recent(dir, cutoff) {
+            continue;
+        }
+        let stale_copy =
+            dir.file_name().map(|n| n.to_string_lossy().contains(".stale-")).unwrap_or(false);
+        out.push(ReclaimCandidate { path: dir.clone(), size_bytes: dir_size(dir), stale_copy });
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
     use std::time::SystemTime;
 
@@ -14,12 +258,7 @@ mod tests {
     }
 
     fn touch_old(path: &Path) {
-        let st = Command::new("touch")
-            .arg("-t")
-            .arg("202001010000")
-            .arg(path)
-            .status()
-            .unwrap();
+        let st = Command::new("touch").arg("-t").arg("202001010000").arg(path).status().unwrap();
         assert!(st.success(), "touch {path:?}");
     }
 
@@ -30,6 +269,8 @@ mod tests {
                 let path = e.path();
                 if path.is_dir() && !path.is_symlink() {
                     walk(&path);
+                } else {
+                    touch_old(&path);
                 }
             }
             touch_old(p);
@@ -59,10 +300,7 @@ mod tests {
             folder_name(Path::new("/home/dev/Developer/sensei-hq/sensei-core"), root),
             "sensei-hq__sensei-core"
         );
-        assert_eq!(
-            folder_name(Path::new("/elsewhere/scratch/x"), root),
-            "elsewhere__scratch__x"
-        );
+        assert_eq!(folder_name(Path::new("/elsewhere/scratch/x"), root), "elsewhere__scratch__x");
     }
 
     #[cfg(unix)]
@@ -186,7 +424,7 @@ mod tests {
         git(&vol, &["add", "tracked-cache/CACHEDIR.TAG"]);
         git(&vol, &["commit", "-qm", "fixture"]);
 
-        let got = reclaim_candidates(&[vol.clone()], 2, SystemTime::now());
+        let got = reclaim_candidates(std::slice::from_ref(&vol), 2, SystemTime::now());
         let paths: Vec<&Path> = got.iter().map(|c| c.path.as_path()).collect();
         assert!(paths.contains(&stale.as_path()), "stale copy candidate: {got:?}");
         let stale_c = got.iter().find(|c| c.path == stale).unwrap();
