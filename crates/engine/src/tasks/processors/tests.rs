@@ -25,7 +25,7 @@ fn process_fixture(rel: &str) -> crate::tasks::processors::FileProcessResult {
     let root = fixtures();
     let abs = root.join(rel);
     assert!(abs.exists(), "Fixture not found: {}", abs.display());
-    process_file(&abs.to_string_lossy(), &root.to_string_lossy(), "test").unwrap()
+    process_fixture_at(&abs, &root, "test")
 }
 
 /// Process a fixture file with a subtree root for extension detection.
@@ -37,12 +37,39 @@ fn process_fixture_subtree(
     let subtree_root = root.join(subtree);
     let abs = root.join(rel);
     assert!(abs.exists(), "Fixture not found: {}", abs.display());
-    process_file(
-        &abs.to_string_lossy(),
-        &subtree_root.to_string_lossy(),
-        &format!("test:{}", subtree),
-    )
-    .unwrap()
+    process_fixture_at(&abs, &subtree_root, &format!("test:{}", subtree))
+}
+
+/// Route one file the way production now does: markdown belongs to the
+/// `indexer::lang` adapter (#17), so a `.md` fixture reaches the doc
+/// processor directly — with the router's decode and line-ending
+/// normalisation applied first, because that prelude is part of what the
+/// processor was always handed. Everything else still routes here.
+fn process_fixture_at(
+    abs: &std::path::Path,
+    root: &std::path::Path,
+    repo_id: &str,
+) -> crate::tasks::processors::FileProcessResult {
+    let ext = abs.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if ext == "md" || ext == "mdx" {
+        let bytes = std::fs::read(abs).unwrap();
+        let raw = match sensei_model::classifiers::decode_source(&bytes) {
+            sensei_model::classifiers::Decoded::Text(text) => text,
+            other => panic!("fixture is not text: {other:?}"),
+        };
+        let content =
+            if raw.contains('\r') { raw.replace("\r\n", "\n").replace('\r', "\n") } else { raw };
+        let rel = abs.strip_prefix(root).unwrap_or(abs).to_string_lossy().to_string();
+        super::doc::process(
+            &abs.to_string_lossy(),
+            &rel,
+            &content,
+            repo_id,
+            &root.to_string_lossy(),
+        )
+    } else {
+        process_file(&abs.to_string_lossy(), &root.to_string_lossy(), repo_id).unwrap()
+    }
 }
 
 // ═══ Code files ═════════════════════════════════════════════════
@@ -91,7 +118,7 @@ fn root_readme() {
     let root = workspace_root();
     let abs = root.join("README.md");
     assert!(abs.exists(), "README.md not found at workspace root");
-    let r = process_file(&abs.to_string_lossy(), &root.to_string_lossy(), "sensei").unwrap();
+    let r = process_fixture_at(&abs, &root, "sensei");
     assert_eq!(r.kind, "doc");
     assert_eq!(r.doc_type.as_deref(), Some("usage"));
 }
@@ -148,13 +175,14 @@ fn a_crate_cargo_toml() {
 #[test]
 fn a_utf16_file_is_read_rather_than_refused() {
     let dir = tempfile::tempdir().unwrap();
-    // MARKDOWN, not SQL. The property is the DECODE reaching a parser, and it
-    // needs a route this router still owns: every code extension is claimed by
-    // `indexer::lang`, so a `.sql` file never arrives here any more. Both
-    // producers call `classifiers::decode_source`, which is the one owner of
-    // this rule — see the note on the indexer's own read in `process_file`.
-    let file = dir.path().join("Issues.md");
-    let text = "# Issues\r\n\r\nBody text.\r\n";
+    // ASCIIDOC, not SQL or Markdown. The property is the DECODE reaching a
+    // parser, and it needs a route this router still owns: every code
+    // extension — and markdown since #17 — is claimed by `indexer::lang`, so
+    // a `.sql`/`.md` file never arrives here any more. Both producers call
+    // `classifiers::decode_source`, which is the one owner of this rule —
+    // see the note on the indexer's own read in `process_file`.
+    let file = dir.path().join("Issues.adoc");
+    let text = "= Issues\r\n\r\nBody text.\r\n";
     let mut bytes = vec![0xFFu8, 0xFE];
     for c in text.chars() {
         bytes.extend_from_slice(&(c as u16).to_le_bytes());
@@ -167,7 +195,7 @@ fn a_utf16_file_is_read_rather_than_refused() {
     // THE SAME CONTENT AS UTF-8, so a difference isolates the decode from what
     // the processor does or does not understand — and a vacuous pass, where
     // both sides yield nothing, is ruled out by the named assertion below.
-    let plain = dir.path().join("Issues8.md");
+    let plain = dir.path().join("Issues8.adoc");
     std::fs::write(&plain, text).unwrap();
     let p8 = process_file(&plain.to_string_lossy(), &dir.path().to_string_lossy(), "sensei")
         .expect("utf-8 reads");

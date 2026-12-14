@@ -62,6 +62,32 @@ pub async fn detect_communities(ctx: &TaskContext, task: &Task) -> Result<u32, S
         }
     }
 
+    // Settle schema references whose targets were written after the files
+    // that referenced them. This is also fail-open housekeeping: the scan has
+    // already persisted every fact it can, and a resolver hiccup must not turn
+    // a completed index into a failed folder. Unplaced targets stay pending.
+    match ctx.pg().resolve_pending_refs(&folder_id).await {
+        Ok(resolution) => {
+            if resolution.resolved > 0 {
+                tracing::info!(
+                    folder = %folder_name,
+                    resolved = resolution.resolved,
+                    remaining = resolution.remaining.len(),
+                    "resolved pending schema refs"
+                );
+            } else if !resolution.remaining.is_empty() {
+                tracing::warn!(
+                    folder = %folder_name,
+                    remaining = resolution.remaining.len(),
+                    "schema refs remain unplaced after post-scan resolution"
+                );
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, folder = %folder_name, "resolve_pending_refs failed")
+        }
+    }
+
     // Authoritative detection — no model calls; this is what the terminal barrier
     // gates on. A failure here is FATAL for the folder: record `failed` (D6d
     // fail-closed) so it is not stranded at `indexing` (boot-reconcile / bounded

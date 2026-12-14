@@ -384,8 +384,9 @@ pub fn subfolder_tree(repo_path: &Path, file_dirs: &[PathBuf]) -> Vec<(PathBuf, 
         }
     }
     let mut sorted: Vec<PathBuf> = all.into_iter().collect();
-    // Shallowest first so a parent is always created before its children.
-    sorted.sort_by_key(|d| d.components().count());
+    // Shallowest first so a parent is always created before its children;
+    // siblings by path, so creation order is identical every run (#584).
+    sorted.sort_by_key(|d| (d.components().count(), d.clone()));
     sorted
         .into_iter()
         .map(|d| {
@@ -1726,6 +1727,26 @@ mod tests {
                 other => panic!("unexpected dir {other}"),
             }
         }
+    }
+
+    /// **SIBLING ORDER IS BY PATH, EVERY RUN (#584).** The tree was built
+    /// from a `HashSet` sorted by depth only, so sibling creation order
+    /// varied per run. Many siblings make the sortedness assertion
+    /// deterministic: hash order essentially never coincides with path
+    /// order at this width.
+    #[test]
+    fn subfolder_tree_orders_siblings_by_path() {
+        let root = Path::new("/repo");
+        let mut dirs: Vec<PathBuf> =
+            (0..12).map(|i| PathBuf::from(format!("/repo/d{i:02}"))).collect();
+        dirs.push(PathBuf::from("/repo/src/z"));
+        dirs.push(PathBuf::from("/repo/src/a"));
+        dirs.push(PathBuf::from("/repo/src/m"));
+        let tree = subfolder_tree(root, &dirs);
+        let got: Vec<PathBuf> = tree.iter().map(|(d, _)| d.clone()).collect();
+        let mut want = got.clone();
+        want.sort_by_key(|d| (d.components().count(), d.clone()));
+        assert_eq!(got, want, "tree order is (depth, path): {got:?}");
     }
 
     #[test]

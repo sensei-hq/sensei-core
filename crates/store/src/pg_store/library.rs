@@ -16,6 +16,42 @@ pub struct LibraryDocs {
     pub version_note: Option<String>,
 }
 
+/// Why a library lookup failed (#44): a bare name two ecosystems share
+/// is refused typed, so HTTP handlers can answer 409 ("name one, as
+/// cargo:uuid") instead of a bare 500. `Db` carries the failure text
+/// every caller has always seen; the `String` conversions below keep
+/// that text byte-identical for callers that only propagate it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryLookupError {
+    Db(String),
+    Ambiguous { name: String, ecosystems: Vec<String> },
+}
+
+impl std::fmt::Display for LibraryLookupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LibraryLookupError::Db(message) => write!(f, "{message}"),
+            LibraryLookupError::Ambiguous { name, ecosystems } => write!(
+                f,
+                "'{name}' is a library in {} — name one, as {}:{name}",
+                ecosystems.join(", "),
+                ecosystems.first().map(String::as_str).unwrap_or_default()
+            ),
+        }
+    }
+}
+
+impl From<LibraryLookupError> for String {
+    fn from(error: LibraryLookupError) -> String {
+        error.to_string()
+    }
+}
+
+impl From<String> for LibraryLookupError {
+    fn from(message: String) -> LibraryLookupError {
+        LibraryLookupError::Db(message)
+    }
+}
 #[allow(dead_code, clippy::type_complexity)]
 impl PgStore {
     /// Search libraries by name (ILIKE).
@@ -62,7 +98,7 @@ impl PgStore {
         &self,
         name: &str,
         component: Option<&str>,
-    ) -> Result<Vec<serde_json::Value>, String> {
+    ) -> Result<Vec<serde_json::Value>, LibraryLookupError> {
         // By the library a name RESOLVES to — its own or one of its packages'
         // (#341: `@rokkit/ui` read rokkit's docs as none).
         let Some(library_id) = self.library_id_for(name).await? else { return Ok(Vec::new()) };
@@ -89,7 +125,7 @@ impl PgStore {
         .bind(component)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| LibraryLookupError::Db(e.to_string()))?;
         Ok(rows
             .into_iter()
             .map(|(title, component, description, content, location, source_type, package)| {
@@ -125,7 +161,7 @@ impl PgStore {
         name: &str,
         component: Option<&str>,
         folder_abs: Option<&str>,
-    ) -> Result<LibraryDocs, String> {
+    ) -> Result<LibraryDocs, LibraryLookupError> {
         use sensei_model::model::libraries::docs_source::{DocCandidate, DocRoute, choose_docs};
 
         let Some(lib_id) = self.library_id_for(name).await? else {
@@ -146,7 +182,7 @@ impl PgStore {
         .bind(lib_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| format!("get_library_docs: versions: {e}"))?;
+        .map_err(|e| LibraryLookupError::Db(format!("get_library_docs: versions: {e}")))?;
         if rows.is_empty() {
             return Ok(LibraryDocs::default());
         }
@@ -165,7 +201,7 @@ impl PgStore {
             .bind(abs)
             .fetch_optional(&self.pool)
             .await
-            .map_err(|e| format!("get_library_docs: pin: {e}"))?
+            .map_err(|e| LibraryLookupError::Db(format!("get_library_docs: pin: {e}")))?
             .map(|r: (String,)| r.0),
             None => None,
         };
@@ -179,13 +215,18 @@ impl PgStore {
                         version: Some(version.clone()),
                     })
                     .collect();
-                let choice = choose_docs(pin, &candidates)
-                    .ok_or_else(|| "get_library_docs: no candidate".to_string())?;
+                let choice = choose_docs(pin, &candidates).ok_or_else(|| {
+                    LibraryLookupError::Db("get_library_docs: no candidate".to_string())
+                })?;
                 // Map the choice back to the row that serves it.
                 let picked = rows
                     .iter()
                     .find(|(_, v, st)| choice.is_served_by(v, st.as_deref(), pin))
-                    .ok_or_else(|| "get_library_docs: choice did not map back".to_string())?;
+                    .ok_or_else(|| {
+                        LibraryLookupError::Db(
+                            "get_library_docs: choice did not map back".to_string(),
+                        )
+                    })?;
                 (picked.0, Some(picked.1.clone()), choice.fit.label())
             }
             // No pin: serve the latest, and do NOT invent a caveat.
@@ -198,7 +239,7 @@ impl PgStore {
                 .bind(lib_id)
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(|e| format!("get_library_docs: latest: {e}"))?;
+                .map_err(|e| LibraryLookupError::Db(format!("get_library_docs: latest: {e}")))?;
                 match latest {
                     Some((id, v)) => (id, Some(v), None),
                     None => return Ok(LibraryDocs::default()),
@@ -226,7 +267,7 @@ impl PgStore {
         .bind(component)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| format!("get_library_docs: pages: {e}"))?;
+        .map_err(|e| LibraryLookupError::Db(format!("get_library_docs: pages: {e}")))?;
 
         Ok(LibraryDocs {
             pages: pages
@@ -753,8 +794,13 @@ impl PgStore {
     ///
     /// `None` on a genuine miss; propagates a read failure, because "no such
     /// library" and "the lookup broke" lead a caller to different places.
-    pub async fn library_id_for(&self, reference: &str) -> Result<Option<uuid::Uuid>, String> {
-        let fail = |e: sqlx_core::Error| format!("library_id_for({reference}): {e}");
+    pub async fn library_id_for(
+        &self,
+        reference: &str,
+    ) -> Result<Option<uuid::Uuid>, LibraryLookupError> {
+        let fail = |e: sqlx_core::Error| {
+            LibraryLookupError::Db(format!("library_id_for({reference}): {e}"))
+        };
         if let Ok(id) = uuid::Uuid::parse_str(reference) {
             let row: Option<(uuid::Uuid,)> =
                 sqlx_core::query_as::query_as("SELECT id FROM sensei.libraries WHERE id = $1")
@@ -810,11 +856,12 @@ impl PgStore {
         match found.as_slice() {
             [] => Ok(None),
             [(id, _)] => Ok(Some(*id)),
-            many => Err(format!(
-                "'{name}' is a library in {} — name one, as {}:{name}",
-                many.iter().map(|(_, e)| e.as_str()).collect::<Vec<_>>().join(", "),
-                many[0].1
-            )),
+            many => {
+                let mut ecosystems: Vec<String> = many.iter().map(|(_, e)| e.clone()).collect();
+                ecosystems.sort();
+                ecosystems.dedup();
+                Err(LibraryLookupError::Ambiguous { name: name.to_string(), ecosystems })
+            }
         }
     }
 
@@ -878,7 +925,7 @@ impl PgStore {
     pub async fn list_library_skills(
         &self,
         library: &str,
-    ) -> Result<Vec<serde_json::Value>, String> {
+    ) -> Result<Vec<serde_json::Value>, LibraryLookupError> {
         self.list_library_capabilities(library, "skill").await
     }
 
@@ -892,7 +939,7 @@ impl PgStore {
         &self,
         library: &str,
         kind: &str,
-    ) -> Result<Vec<serde_json::Value>, String> {
+    ) -> Result<Vec<serde_json::Value>, LibraryLookupError> {
         let Some(lib_id) = self.library_id_for(library).await? else {
             return Ok(Vec::new());
         };
@@ -917,7 +964,7 @@ impl PgStore {
         .bind(kind)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| LibraryLookupError::Db(e.to_string()))?;
         Ok(rows.into_iter().map(|(name, focus, body, source, vr, url)| {
             serde_json::json!({ "name": name, "focus": focus, "body": body, "source": source, "version_range": vr, "url": url })
         }).collect())
@@ -930,7 +977,7 @@ impl PgStore {
         &self,
         library: &str,
         focus: &str,
-    ) -> Result<Option<serde_json::Value>, String> {
+    ) -> Result<Option<serde_json::Value>, LibraryLookupError> {
         let Some(lib_id) = self.library_id_for(library).await? else {
             return Ok(None);
         };
@@ -956,7 +1003,7 @@ impl PgStore {
         .bind(focus)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| LibraryLookupError::Db(e.to_string()))?;
         Ok(row.map(|(name, focus, body, source, vr, url)| {
             serde_json::json!({ "name": name, "focus": focus, "body": body, "source": source, "version_range": vr, "url": url })
         }))
@@ -966,7 +1013,7 @@ impl PgStore {
     pub async fn list_library_agents(
         &self,
         library: &str,
-    ) -> Result<Vec<serde_json::Value>, String> {
+    ) -> Result<Vec<serde_json::Value>, LibraryLookupError> {
         self.list_library_capabilities(library, "agent").await
     }
 

@@ -135,9 +135,16 @@ async fn dojo_membership_crud_and_workspace_binding_roundtrip() {
         "unknown id → false"
     );
 
-    // sync-status update.
-    assert!(pg.set_dojo_sync_status(&mid, "healthy").await.unwrap());
-    assert_eq!(pg.get_dojo_membership(&mid).await.unwrap().unwrap().sync_status, "healthy");
+    // sync-status update (#582): heartbeat=true stamps
+    // last_heartbeat_at; heartbeat=false leaves it untouched.
+    assert!(pg.set_dojo_sync_status(&mid, "healthy", true).await.unwrap());
+    let row = pg.get_dojo_membership(&mid).await.unwrap().unwrap();
+    assert_eq!(row.sync_status, "healthy");
+    let stamped = row.last_heartbeat_at.expect("heartbeat stamped");
+    assert!(pg.set_dojo_sync_status(&mid, "error", false).await.unwrap());
+    let row = pg.get_dojo_membership(&mid).await.unwrap().unwrap();
+    assert_eq!(row.sync_status, "error");
+    assert_eq!(row.last_heartbeat_at, Some(stamped), "heartbeat preserved");
 
     // Bind a workspace → workspaces.dojo_id → appears in the bound-workspaces strip.
     let proj = pg.create_workspace("_test:dojo:bind", None, None).await.unwrap();

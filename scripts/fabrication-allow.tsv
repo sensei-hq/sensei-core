@@ -118,7 +118,6 @@ crates/transcript/src/vscode.rs	R3	Err(_) => return None,	PARSE-DEFAULT	Err(_) =
 crates/transcript/src/vscode.rs	R5	.unwrap_or(serde_json::json!({})),	PARSE-DEFAULT	.unwrap_or( — malformed attrs → {}	audit 2026-11-03 App. C	2026-11-03
 crates/transcript/src/vscode.rs	R5	let root: serde_json::Value = serde_json::from_str(content).ok()?;	PARSE-DEFAULT	.ok() — unparseable → None	audit 2026-11-03 App. C	2026-11-03
 crates/transcript/src/zed.rs	R5	.and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())	PARSE-DEFAULT	.ok() — optional raw_input JSON	audit 2026-11-03 App. C	2026-11-03
-crates/transcript/src/zed.rs	R5	let v: serde_json::Value = serde_json::from_str(content).ok()?;	PARSE-DEFAULT	.ok() — unparseable thread → None	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/watcher/root_watcher.rs	R2	let content = std::fs::read_to_string(head_path).ok()?;	GENUINE-EMPTY	.ok() — no HEAD file	audit 2026-11-03 App. C	2026-11-03
 crates/transcript-formats/src/paths.rs	R2	let content = std::fs::read_to_string(&ws).ok()?;	GENUINE-EMPTY	.ok( — absent workspace.json = no folder	audit 2026-11-03 App. C	2026-11-03
 database/ddl/function/dojo/ensure_personal_tenant.ddl	S1	if p_principal is null or coalesce(p_slug, '') = '' or p_auth is null or coalesce(p_url_base, '') = '' then	PARSE-DEFAULT	coalesce( — optional function parameter / input	audit 2026-11-03 App. C	2026-11-03
@@ -292,3 +291,4 @@ crates/engine/src/toggles.rs	R5	let signed: sensei_foundation::toggles::SignedMa
 crates/engine/src/dojo_client/repository_rulings.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — error-detail extract from a refusal body; None makes the caller name the status (or treat a bare 404 as an outage), never a value	#445 review	2026-11-30
 crates/model/src/git.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — read_git_remotes logs the git failure; no-remote empty is its documented contract	layering step 4	2026-12-01
 crates/engine/src/tasks/federation_pull.rs	R3	Err(e) => {	PARSE-DEFAULT	Err(e) => — a failed source listing logs and retries next tick, no fabricated value	layering step 5 (moved from federation/mod.rs)	2026-12-01
+crates/transcript/src/zed.rs	R5	serde_json::from_reader(r.take(cap)).ok()	PARSE-DEFAULT	.ok() — unparseable/over-cap thread → None	audit 2026-12-12 Batch 9 (#19)	2026-12-12

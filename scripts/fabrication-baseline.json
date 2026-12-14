@@ -104,8 +104,7 @@
   "crates/transcript/src/claude.rs": 1,
   "crates/transcript/src/copilot_cli.rs": 2,
   "crates/transcript/src/opencode.rs": 3,
-  "crates/transcript/src/vscode.rs": 1,
-  "crates/transcript/src/zed.rs": 1
+  "crates/transcript/src/vscode.rs": 1
  },
  "S1": {
   "database/ddl/function/dojo/file_metric_rows.ddl": 1,

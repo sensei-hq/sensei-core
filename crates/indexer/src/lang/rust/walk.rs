@@ -13,6 +13,7 @@ use tree_sitter::Node;
 use super::super::common::{Miss, considered, named};
 use super::super::{Home, Source};
 use super::MODULE;
+use super::is_builtin_type;
 use super::types::{element_type, extracted_type, simple_type_name};
 use super::types::{type_path, type_segment};
 use crate::resolve::{root_of, rooted_against};
@@ -464,6 +465,17 @@ impl<'a> Walk<'a> {
             matches!(&import.binds, Binding::Name(bound) if bound == ty)
                 && matches!(import.origin, ImportOrigin::External { .. })
         })
+    }
+
+    /// Whether `ty` names a type Rust puts in scope for free — a prelude type
+    /// or a primitive — that this file states no home for. The prelude arrives
+    /// with nothing written, so [`Walk::imported_from_a_library`] cannot see
+    /// it, yet `impl From<Thing> for String` is about the standard library's
+    /// `String` all the same, and an owner minted from it is invented (R4).
+    /// A file that declares or package-imports its own `String` states a home
+    /// ([`Home::Stated`]) and keeps its owner.
+    fn builtin_type_without_a_home(&self, ty: &str) -> bool {
+        is_builtin_type(ty) && !matches!(self.home_of(ty), Home::Stated { .. })
     }
 
     /// The module a package-rooted GLOB brings names in from, when this file
@@ -1747,7 +1759,10 @@ impl<'a> Walk<'a> {
         // OurTrait for TheirType` keeps its methods in our module (above), but
         // `TheirType` lives in their package, so an owner spelled in ours is a
         // type no declaration mints (R4). Its members are owned by nobody.
-        if self.imported_from_a_library(&ty) {
+        // A BUILTIN SELF TYPE is the same shape by another road: `impl
+        // From<Thing> for String` names the standard library's `String`,
+        // which no import wrote down and no declaration here mints.
+        if self.imported_from_a_library(&ty) || self.builtin_type_without_a_home(&ty) {
             self.children(node, &inner);
             return;
         }

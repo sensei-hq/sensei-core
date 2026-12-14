@@ -68,7 +68,9 @@ fn edge_kind_of(kind: RefKind) -> Option<&'static str> {
         RefKind::Reads | RefKind::Writes | RefKind::Constructs | RefKind::TypeUse => {
             Some("references")
         }
-        RefKind::Imports => None,
+        // A mention is prose naming a symbol, not a code edge — excluded
+        // from the calls/references measurement exactly as imports are.
+        RefKind::Imports | RefKind::Mentions => None,
     }
 }
 

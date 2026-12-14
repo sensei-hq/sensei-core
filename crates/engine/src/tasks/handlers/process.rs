@@ -2658,6 +2658,22 @@ mod tests {
         let (compute_id_before, compute_comm_before): (uuid::Uuid, Option<i32>) = sqlx_core::query_as::query_as(
             "SELECT id, community_id FROM sensei.nodes WHERE folder_id=$1 AND kind='function'::sensei.node_kind AND name='compute'")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
+        async fn community_members(
+            ctx: &TaskContext,
+            fid: uuid::Uuid,
+            comm: Option<i32>,
+        ) -> std::collections::BTreeSet<uuid::Uuid> {
+            let rows: Vec<(uuid::Uuid,)> = sqlx_core::query_as::query_as(
+                "SELECT id FROM sensei.nodes WHERE folder_id=$1 AND community_id=$2",
+            )
+            .bind(fid)
+            .bind(comm)
+            .fetch_all(ctx.pg().pool())
+            .await
+            .unwrap();
+            rows.into_iter().map(|(id,)| id).collect()
+        }
+        let members_before = community_members(&ctx, fid, compute_comm_before).await;
         let design = repo.join("docs/design.md");
         let mut doc = std::fs::read_to_string(&design).unwrap();
         doc.push_str("\n## Extra\n\nAdded section.\n");
@@ -2675,7 +2691,18 @@ mod tests {
             compute_id_after, compute_id_before,
             "an unrelated code node keeps its EXACT id across a scoped doc edit (upsert-then-prune)"
         );
-        assert_eq!(compute_comm_after, compute_comm_before, "and keeps its community_id");
+        // Community MEMBERSHIP, not the rank id: ids 1..k re-derive wholesale
+        // each detect (ranked by min member), so a new community ahead of
+        // compute's group shifts its id without touching its members. Under
+        // Leiden the added section split the section group in two, moving
+        // compute 3 -> 4 with {compute, helper, lib} intact (core #16).
+        // Same-tree exact-id determinism is pinned by
+        // processing_order_invariant below.
+        assert_eq!(
+            community_members(&ctx, fid, compute_comm_after).await,
+            members_before,
+            "and keeps its community membership across a scoped doc edit"
+        );
         // Still no duplicate edges after the incremental edit.
         let (dup2,): (i64,) = sqlx_core::query_as::query_as(
             "SELECT count(*) FROM (SELECT kind, count(*) c, count(DISTINCT (source_id,target_id,target_name,target_file)) d FROM sensei.edges WHERE folder_id=$1 GROUP BY kind) t WHERE c <> d")
@@ -3187,15 +3214,19 @@ mod tests {
             "the top-level H1 nests under the doc/file node"
         );
 
-        // level lives in props; identity carries a NULL line (line-independent).
+        // level lives in props; the heading line is carried, identity is the path.
         let (level, line_start_col): (Option<i32>, Option<i32>) = sqlx_core::query_as::query_as(
             "SELECT (props->>'level')::int, line_start FROM sensei.nodes
               WHERE folder_id=$1 AND kind='section'::sensei.node_kind AND name='Design > Auth > Refresh'")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
         assert_eq!(level, Some(3), "H3 level stamped in props");
         assert_eq!(
-            line_start_col, None,
-            "identity line_start is NULL (line-independent section identity)"
+            line_start_col,
+            Some(9),
+            "the section's line_start is its heading line (v2 identity is the FQN, \
+             line-independent by construction — the v1 NULL was the natural-key \
+             workaround and cannot survive the v2 round trip, which reads the \
+             span back from this column)"
         );
 
         // Capture Refresh's id, then re-index with the heading MOVED down (extra
@@ -3228,7 +3259,10 @@ mod tests {
             "a moved heading keeps its id (line-independent identity)"
         );
 
-        // Remove the Refresh heading → it is pruned (no stale section).
+        // Remove the Refresh heading → it is released. v2 demotes a released
+        // symbol to an unresolved stub (kind `unknown`, no file) rather than
+        // deleting the row — the one rule for every kind, so inbound edges
+        // survive averted; the v1 hard prune is gone with the natural key.
         std::fs::write(
             &file,
             "# Design\n\nIntro.\n\n## Auth\n\nAuth overview.\n\n## Storage\n\nStorage overview.\n",
@@ -3236,9 +3270,9 @@ mod tests {
         .unwrap();
         process_file(&ctx, &task).await.unwrap();
         let (refresh_gone,): (i64,) = sqlx_core::query_as::query_as(
-            "SELECT count(*) FROM sensei.nodes WHERE folder_id=$1 AND name='Design > Auth > Refresh'")
+            "SELECT count(*) FROM sensei.nodes WHERE folder_id=$1 AND name='Design > Auth > Refresh' AND resolved")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
-        assert_eq!(refresh_gone, 0, "a removed heading is pruned");
+        assert_eq!(refresh_gone, 0, "a removed heading leaves no resolved section");
 
         ctx.pg().remove_watch_root(&rid).await.ok();
     }
@@ -3367,6 +3401,129 @@ mod tests {
             "SELECT count(*) FROM sensei.nodes WHERE folder_id=$1 AND kind='rationale'::sensei.node_kind")
             .bind(fid).fetch_one(ctx.pg().pool()).await.unwrap();
         assert_eq!(cnt3, 0, "a removed rationale marker is pruned");
+
+        ctx.pg().remove_watch_root(&rid).await.ok();
+    }
+
+    /// #29: a schema reference written before its target is described cannot
+    /// be placed (no `schema_entities` row to point at) and was dropped. The
+    /// inferred (ORM) batch writes Orders → Customers first; the stated (dbd)
+    /// batch describing Customers lands later; the terminal barrier settles
+    /// the pending reference. A reference to a never-described table is
+    /// reported pending, never guessed into a row.
+    #[tokio::test]
+    async fn an_out_of_order_fk_resolves_at_the_terminal_barrier() {
+        use sensei_model::model::code_graph::facts::{
+            Naming, SchemaFact, SchemaKind, SchemaRef, SchemaSource,
+        };
+
+        let ctx = make_ctx().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("repo")).unwrap();
+        let (rid, fid, repo_path) = seed_indexing_repo(&ctx, root, "fk_resolver").await;
+
+        let identity = |name: &str| {
+            sensei_indexer::lang::sql::facts::object_identity("fk_resolver", "dbo", name)
+                .expect("fixture identity")
+        };
+        let fact = |name: &str, refs: Vec<SchemaRef>| SchemaFact {
+            fqn: identity(name),
+            kind: SchemaKind::Table,
+            db_schema: "dbo".into(),
+            source: SchemaSource::Prisma,
+            naming: Naming::Convention,
+            note: None,
+            note_md: None,
+            columns: Vec::new(),
+            indexes: Vec::new(),
+            refs,
+            enum_values: Vec::new(),
+        };
+        let fk = |column: &str, to: &str| SchemaRef {
+            from_column: column.into(),
+            to: identity(to),
+            to_column: "Id".into(),
+            on_delete: None,
+        };
+        let refs_of = |name: &str| {
+            let pool = ctx.pg().pool().clone();
+            let name = name.to_string();
+            async move {
+                let (n,): (i64,) = sqlx_core::query_as::query_as(
+                    "SELECT count(*) FROM sensei.schema_refs sr \
+                       JOIN sensei.nodes n ON n.id = sr.from_node_id \
+                      WHERE n.folder_id = $1 AND n.name = $2",
+                )
+                .bind(fid)
+                .bind(&name)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                n
+            }
+        };
+        let barrier = || {
+            let ctx = &ctx;
+            let repo_path = repo_path.clone();
+            async move {
+                let task = Task::new(TaskKind::DetectCommunities, &repo_path, "");
+                crate::tasks::handlers::community::detect_communities(ctx, &task).await.unwrap();
+            }
+        };
+
+        // The inferred batch lands first: Orders exists, Customers does not.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Prisma,
+            package: "fk_resolver".into(),
+        };
+        let written = crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Orders", vec![fk("CustomerId", "Customers")])],
+        )
+        .await
+        .unwrap();
+        assert_eq!(written.unplaced_refs.len(), 1, "unplaced at write time");
+        barrier().await;
+        assert_eq!(refs_of("Orders").await, 0, "nothing to point at yet");
+
+        // The stated batch describing Customers lands; the barrier settles it.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Dbd,
+            package: "fk_resolver".into(),
+        };
+        crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Customers", Vec::new())],
+        )
+        .await
+        .unwrap();
+        barrier().await;
+        assert_eq!(
+            refs_of("Orders").await,
+            1,
+            "the barrier settled the out-of-order FK against the repo-scope store"
+        );
+
+        // A reference to a never-described table stays unplaced.
+        let scope = crate::tasks::code_index::persist::BatchScope {
+            source: SchemaSource::Prisma,
+            package: "fk_resolver".into(),
+        };
+        crate::tasks::code_index::persist::write_schema(
+            ctx.pg(),
+            &fid,
+            &scope,
+            &[fact("Orphan", vec![fk("GhostId", "Missing")])],
+        )
+        .await
+        .unwrap();
+        barrier().await;
+        assert_eq!(refs_of("Orphan").await, 0, "never guessed into a row");
 
         ctx.pg().remove_watch_root(&rid).await.ok();
     }

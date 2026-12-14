@@ -122,8 +122,10 @@ fn inline_tests_begin(text: &str, language: Language) -> Option<u32> {
         | Language::Php
         | Language::C
         // SQL has no test framework and no in-file marker. A `tests/` path is
-        // the only signal, and the path rule already has it.
-        | Language::Sql => {
+        // the only signal, and the path rule already has it. Markdown is the
+        // same: a document declares no tests in-file.
+        | Language::Sql
+        | Language::Markdown => {
             return None;
         }
     };

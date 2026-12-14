@@ -669,8 +669,25 @@ async fn a_name_two_ecosystems_share_is_named_by_ecosystem() {
             .unwrap(),
         );
     }
-    let said = s.library_id_for(&name).await.unwrap_err();
-    assert!(said.contains("cargo") && said.contains("npm") && said.contains("cargo:"), "{said}");
+    // Typed ambiguity (#44): the variant carries sorted ecosystems, and
+    // its String form is exactly the message callers have always seen.
+    let err = s.library_id_for(&name).await.unwrap_err();
+    assert_eq!(
+        err,
+        crate::pg_store::LibraryLookupError::Ambiguous {
+            name: name.clone(),
+            ecosystems: vec!["cargo".into(), "npm".into()],
+        }
+    );
+    assert_eq!(
+        String::from(err),
+        format!("'{name}' is a library in cargo, npm — name one, as cargo:{name}")
+    );
+    // The read wrappers propagate the same typed refusal.
+    assert!(matches!(
+        s.get_library_pages(&name, None).await.unwrap_err(),
+        crate::pg_store::LibraryLookupError::Ambiguous { .. }
+    ));
     assert_eq!(s.library_id_for(&format!("npm:{name}")).await.unwrap(), Some(ids[1]));
     assert_eq!(s.library_id_for(&ids[0].to_string()).await.unwrap(), Some(ids[0]));
     assert_eq!(s.library_id_for("pypi:_test:no-such").await.unwrap(), None);

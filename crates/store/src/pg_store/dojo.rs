@@ -659,16 +659,23 @@ impl PgStore {
     }
 
     /// Update a connection's sync status. Returns `false` if unknown.
+    /// `heartbeat` stamps `last_heartbeat_at` in the same UPDATE (#582):
+    /// the sync cycle sets it on plan acceptance and leaves it standing
+    /// on refusal, so it always names the last successful contact.
     pub async fn set_dojo_sync_status(
         &self,
         id: &uuid::Uuid,
         sync_status: &str,
+        heartbeat: bool,
     ) -> Result<bool, String> {
         let res = sqlx_core::query::query(
-            "UPDATE sensei.dojo_memberships SET sync_status = $2, updated_at = now() WHERE id = $1",
+            "UPDATE sensei.dojo_memberships SET sync_status = $2, \
+                last_heartbeat_at = CASE WHEN $3 THEN now() ELSE last_heartbeat_at END, \
+                updated_at = now() WHERE id = $1",
         )
         .bind(id)
         .bind(sync_status)
+        .bind(heartbeat)
         .execute(&self.pool)
         .await
         .map_err(|e| e.to_string())?;

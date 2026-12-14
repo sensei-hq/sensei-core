@@ -799,13 +799,44 @@ pub async fn process_git_folder(ctx: &TaskContext, task: &Task) -> Result<u32, S
     // The workspace, resolved and ATTACHED — a repository with no membership is
     // invisible to every workspace surface (UI, list_workspaces, metrics), and
     // nothing downstream repairs it.
+    //
+    // #14: this reconcile runs every ~300s, so it must record SCAN-derived
+    // membership — via set_folder_workspace it would stamp a `manual` row
+    // on every tick and a frontmatter flip could then never be reconciled
+    // away. The role prop write keeps today's exact shape; the membership
+    // goes through the atomic reconcile. The two writes are independent:
+    // each failure warns and continues, and the reconcile runs even if the
+    // props write fails (membership is the correctness-critical write).
     let (workspace_uuid, _created) =
         crate::tasks::code_index::workspace::resolve_workspace(ctx.pg(), repo_abs, &name).await?;
-    if repository_id.is_some()
-        && let Err(e) =
-            ctx.pg().set_folder_workspace(&folder_id, &workspace_uuid, "root", None).await
-    {
-        tracing::warn!(folder_id = %folder_id, error = %e, "process_git_folder: set_folder_workspace failed");
+    if let Some(rid) = repository_id {
+        if let Err(e) = ctx
+            .pg()
+            .set_folder_props(&folder_id, &serde_json::json!({"role": "root", "label": null}))
+            .await
+        {
+            tracing::warn!(folder_id = %folder_id, error = %e, "process_git_folder: set_folder_props failed");
+        }
+        match ctx.pg().reconcile_scan_membership_for_folder(&folder_id, &workspace_uuid).await {
+            Ok(removed) => {
+                let mut errors = Vec::new();
+                for ws in removed {
+                    crate::tasks::code_index::pipeline::report_emptied_workspace(
+                        ctx.pg(),
+                        &ws,
+                        &rid,
+                        &mut errors,
+                    )
+                    .await;
+                }
+                for e in errors {
+                    tracing::warn!(folder_id = %folder_id, error = %e, "process_git_folder: emptied-workspace report failed");
+                }
+            }
+            Err(e) => {
+                tracing::warn!(folder_id = %folder_id, error = %e, "process_git_folder: reconcile_scan_membership_for_folder failed");
+            }
+        }
     }
 
     // AND ITS HISTORY (#224). Enqueued rather than run inline: a first walk
@@ -1615,13 +1646,17 @@ mod scan_tests {
         let task = Task::new(TaskKind::ProcessGitFolder, &repo.to_string_lossy(), "");
         let written = super::process_git_folder(&ctx, &task).await.unwrap();
 
-        // Both sources AND the unsupported README get a row; the manifest does not.
+        // Every source file gets a row; the manifest does not.
         assert_eq!(written, 3, "src/main.rs, src/lib.rs and README.md");
 
-        // The unparsed set is the SUPPORTED files only — README carries
-        // `unsupported_format`, so the gate will never fan out a task for it.
+        // The unparsed set is the SUPPORTED files only — and the README is
+        // one now (markdown flipped to the indexer in #17), so the gate fans
+        // out a task for it like any other source.
         let unparsed = ctx.pg().list_unparsed_files(&fid).await.unwrap();
-        assert_eq!(unparsed, vec!["src/lib.rs".to_string(), "src/main.rs".to_string()]);
+        assert_eq!(
+            unparsed,
+            vec!["README.md".to_string(), "src/lib.rs".to_string(), "src/main.rs".to_string()]
+        );
 
         // A workspace is attached — without it the folder is invisible to every
         // workspace surface, and nothing downstream repairs it.

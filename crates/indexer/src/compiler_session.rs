@@ -22,6 +22,32 @@ use crate::lang::{self, Source, TypeHomes};
 /// How long one compile may take before it is abandoned. A bounded wait: a
 /// compiler that never returns must not hold every file task of its project.
 const COMPILE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// The time left before `deadline`, or the named-budget error once it has
+/// passed (#587: one deadline for the whole compile, so the inner runs
+/// can never outspend the task budget that owns them).
+fn budget_remaining(deadline: std::time::Instant) -> Result<std::time::Duration, String> {
+    deadline.checked_duration_since(std::time::Instant::now()).ok_or_else(|| {
+        format!(
+            "compile budget exhausted: the shared {}s budget passed before this step ran",
+            COMPILE_TIMEOUT.as_secs()
+        )
+    })
+}
+
+/// Removes one config's temp outputs on drop (#592) — including when the
+/// compile future is abandoned, which is exactly when they accumulated.
+struct TempCompileFiles {
+    config: std::path::PathBuf,
+    output: std::path::PathBuf,
+}
+
+impl Drop for TempCompileFiles {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.config);
+        let _ = std::fs::remove_file(&self.output);
+    }
+}
 /// At most this many compiler subprocesses at once, across every engine,
 /// repo, and scan: each is a whole compiler's memory and CPU, and an
 /// uncapped storm (five ts-drivers, load 31) starves the file workers.
@@ -165,8 +191,9 @@ impl CompilerSessions {
         engine: &'static dyn CompilerEngine,
         package_dir: &Path,
     ) -> Result<Arc<Project>, String> {
-        let root = self.locate_root(engine, package_dir).await?;
-        self.compile_root(engine, &root).await
+        let deadline = std::time::Instant::now() + COMPILE_TIMEOUT;
+        let root = self.locate_root(engine, package_dir, deadline).await?;
+        self.compile_root(engine, &root, deadline).await
     }
 
     /// Compile the projects `packages` belong to: every package located first,
@@ -178,11 +205,13 @@ impl CompilerSessions {
         &self,
         packages: Vec<(&'static dyn CompilerEngine, PathBuf)>,
     ) -> Vec<(PathBuf, Result<Arc<Project>, String>)> {
+        // One deadline for every locate and compile under this call (#587).
+        let deadline = std::time::Instant::now() + COMPILE_TIMEOUT;
         let mut out = Vec::new();
         let mut projects: std::collections::BTreeMap<Key, &'static dyn CompilerEngine> =
             std::collections::BTreeMap::new();
         for (engine, dir) in packages {
-            match self.locate_root(engine, &dir).await {
+            match self.locate_root(engine, &dir, deadline).await {
                 Ok(root) => {
                     projects.entry((engine.manifest(), (*root).clone())).or_insert(engine);
                 }
@@ -190,7 +219,7 @@ impl CompilerSessions {
             }
         }
         for ((_, root), engine) in projects {
-            let compiled = self.compile_root(engine, &root).await;
+            let compiled = self.compile_root(engine, &root, deadline).await;
             out.push((root, compiled));
         }
         out
@@ -202,10 +231,12 @@ impl CompilerSessions {
         &self,
         engine: &'static dyn CompilerEngine,
         package_dir: &Path,
+        deadline: std::time::Instant,
     ) -> Result<Arc<PathBuf>, String> {
         // Asked afresh each time: a package can move into another workspace.
         let located = async {
-            let out = run(&engine.locate(&package_dir.to_string_lossy()), LOCATE_TIMEOUT).await?;
+            let timeout = LOCATE_TIMEOUT.min(budget_remaining(deadline)?);
+            let out = run(&engine.locate(&package_dir.to_string_lossy()), timeout).await?;
             engine
                 .project_root(&out)
                 .map(|r| Arc::new(canonical(Path::new(&r))))
@@ -224,6 +255,7 @@ impl CompilerSessions {
         &self,
         engine: &'static dyn CompilerEngine,
         root: &Path,
+        deadline: std::time::Instant,
     ) -> Result<Arc<Project>, String> {
         let before = source_files(root, engine.sources()).await?;
         let fingerprint = digest(&before);
@@ -232,7 +264,7 @@ impl CompilerSessions {
         let project = cell
             .get_or_init(|| async {
                 let _turn = turn.lock().await;
-                compile(engine, root, &fingerprint, &before).await
+                compile(engine, root, &fingerprint, &before, deadline).await
             })
             .await
             .clone()?;
@@ -426,6 +458,7 @@ async fn compile(
     root: &Path,
     fingerprint: &str,
     before: &BTreeMap<String, String>,
+    deadline: std::time::Instant,
 ) -> Result<Arc<Project>, String> {
     let key = (engine.manifest().to_string(), canonical(root), fingerprint.to_string());
     let cell = inflight()
@@ -436,7 +469,7 @@ async fn compile(
         .clone();
     let got = cell
         .get_or_init(|| async {
-            compile_inner(engine, root, fingerprint, before).await.map(Arc::new)
+            compile_inner(engine, root, fingerprint, before, deadline).await.map(Arc::new)
         })
         .await
         .clone()?;
@@ -459,6 +492,7 @@ async fn compile_inner(
     root: &Path,
     fingerprint: &str,
     before: &BTreeMap<String, String>,
+    deadline: std::time::Instant,
 ) -> Result<Project, String> {
     let _permit = permits().acquire().await.map_err(|_| "compile permits closed".to_string())?;
     let out_dir = std::env::temp_dir().join("sensei-compiler");
@@ -478,6 +512,7 @@ async fn compile_inner(
         &engine.locate_compiler(&root_str),
         engine.compiler_on_path(),
         path_var.as_deref(),
+        deadline,
     )
     .await?;
     let compiler = compiler.trim();
@@ -489,17 +524,20 @@ async fn compile_inner(
     let mut merged: Option<CompilerIndex> = None;
     for (n, text) in engine.configs().iter().enumerate() {
         let config = out_dir.join(format!("{name}.{n}.config.json"));
+        let output = out_dir.join(format!("{name}.{n}.scip"));
+        // Armed before the write so every exit — error, parse failure, or
+        // the future being dropped by the executor — removes both files.
+        let _temp_files = TempCompileFiles { config: config.clone(), output: output.clone() };
         tokio::fs::write(&config, text)
             .await
             .map_err(|e| format!("cannot write the compiler's configuration {config:?}: {e}"))?;
-        let output = out_dir.join(format!("{name}.{n}.scip"));
         let invocation = engine.compile(
             compiler,
             &root_str,
             &output.to_string_lossy(),
             &config.to_string_lossy(),
         );
-        run(&invocation, COMPILE_TIMEOUT).await?;
+        run(&invocation, COMPILE_TIMEOUT.min(budget_remaining(deadline)?)).await?;
         let bytes = tokio::fs::read(&output)
             .await
             .map_err(|e| format!("compiler wrote no index at {output:?}: {e}"))?;
@@ -560,8 +598,10 @@ async fn resolve_compiler(
     locate: &Invocation,
     on_path: Option<&str>,
     path_var: Option<&std::ffi::OsStr>,
+    deadline: std::time::Instant,
 ) -> Result<String, String> {
-    match run(locate, LOCATE_TIMEOUT).await {
+    let timeout = LOCATE_TIMEOUT.min(budget_remaining(deadline)?);
+    match run(locate, timeout).await {
         Ok(out) => Ok(out),
         Err(located) => on_path
             .and_then(|name| find_on_path(name, path_var))
@@ -716,7 +756,15 @@ mod tests {
         let dir = bin_dir("rust-analyzer");
         let path = std::env::join_paths([dir.path()]).unwrap();
         assert_eq!(
-            resolve_compiler(&echo, Some("rust-analyzer"), Some(&path)).await.unwrap().trim(),
+            resolve_compiler(
+                &echo,
+                Some("rust-analyzer"),
+                Some(&path),
+                std::time::Instant::now() + COMPILE_TIMEOUT
+            )
+            .await
+            .unwrap()
+            .trim(),
             "/opt/ra"
         );
     }
@@ -729,6 +777,7 @@ mod tests {
             &locate("definitely-not-rustup-xyz"),
             Some("rust-analyzer"),
             Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
         )
         .await;
         assert_eq!(got, Ok(dir.path().join("rust-analyzer").to_string_lossy().into_owned()));
@@ -738,11 +787,21 @@ mod tests {
     async fn with_no_fallback_the_locators_error_stands() {
         let dir = bin_dir("rust-analyzer");
         let path = std::env::join_paths([dir.path()]).unwrap();
-        let none = resolve_compiler(&locate("definitely-not-rustup-xyz"), None, Some(&path)).await;
+        let none = resolve_compiler(
+            &locate("definitely-not-rustup-xyz"),
+            None,
+            Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(none.as_ref().is_err_and(|e| e.contains("definitely-not-rustup-xyz")), "{none:?}");
-        let absent =
-            resolve_compiler(&locate("definitely-not-rustup-xyz"), Some("nope-xyz"), Some(&path))
-                .await;
+        let absent = resolve_compiler(
+            &locate("definitely-not-rustup-xyz"),
+            Some("nope-xyz"),
+            Some(&path),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
         assert!(
             absent.as_ref().is_err_and(|e| e.contains("definitely-not-rustup-xyz")),
             "{absent:?}"
@@ -901,6 +960,222 @@ mod tests {
         fn target(&self, _: &str, _: &CompilerIndex, _: &dyn Declarations) -> Result<Fqn, Reason> {
             Err(Reason::SymbolUnnamed)
         }
+    }
+
+    /// A scripted engine: `compile()` runs `script` (shell text with
+    /// `{output}` substituted) after logging the run to `counter`.
+    struct Scripted {
+        counter: std::path::PathBuf,
+        script: &'static str,
+        configs: &'static [&'static str],
+    }
+    impl CompilerEngine for Scripted {
+        fn manifest(&self) -> &'static str {
+            "Cargo.toml"
+        }
+        fn locate(&self, package_dir: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec!["-c".into(), format!("echo {package_dir}/Cargo.toml")],
+                cwd: package_dir.into(),
+            }
+        }
+        fn project_root(&self, located: &str) -> Option<String> {
+            located.trim().strip_suffix("/Cargo.toml").map(String::from)
+        }
+        fn locate_compiler(&self, root: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec!["-c".into(), "echo sh".into()],
+                cwd: root.into(),
+            }
+        }
+        fn sources(&self) -> &'static [&'static str] {
+            &["rs", "toml", "lock"]
+        }
+        fn configs(&self) -> &'static [&'static str] {
+            self.configs
+        }
+        fn compile(&self, _compiler: &str, root: &str, output: &str, _config: &str) -> Invocation {
+            Invocation {
+                program: "sh".into(),
+                args: vec![
+                    "-c".into(),
+                    format!(
+                        "echo run >> '{c}'; {s}",
+                        c = self.counter.display(),
+                        s = self.script.replace("{output}", output)
+                    ),
+                ],
+                cwd: root.into(),
+            }
+        }
+        fn target(&self, _: &str, _: &CompilerIndex, _: &dyn Declarations) -> Result<Fqn, Reason> {
+            Err(Reason::SymbolUnnamed)
+        }
+    }
+
+    /// The temp files one root's compiles left in the shared folder.
+    fn compiler_temp_leftovers(root: &Path) -> Vec<String> {
+        let dir = std::env::temp_dir().join("sensei-compiler");
+        let prefix: String = root
+            .to_string_lossy()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                n.starts_with(&prefix).then_some(n)
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn scripted_root() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = canonical(dir.path());
+        std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        (dir, root)
+    }
+
+    /// **A COMPILE LEAVES NO TEMP FILES BEHIND (#592).** The `.scip` and
+    /// `.config.json` outputs under the shared temp folder are read back
+    /// into memory; keeping them grew that folder to gigabytes.
+    #[tokio::test]
+    async fn a_successful_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: ": > '{output}'",
+            configs: &["{}", "{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint592ok",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
+        assert!(got.is_ok(), "compile failed: {:?}", got.err());
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    #[tokio::test]
+    async fn a_failed_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "echo x > '{output}'; exit 3",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint592fail",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
+        assert!(got.is_err(), "compile unexpectedly ok");
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    #[tokio::test]
+    async fn a_garbage_index_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "printf 'not-a-scip-index' > '{output}'",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let _ = compile_inner(
+            engine,
+            &root,
+            "fingerprint592garbage",
+            &std::collections::BTreeMap::new(),
+            std::time::Instant::now() + COMPILE_TIMEOUT,
+        )
+        .await;
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    /// **ABANDONMENT IS AN EXIT TOO (#592).** When the executor's budget
+    /// fires it drops the compile future; cleanup must still happen.
+    #[tokio::test]
+    async fn an_abandoned_compile_leaves_no_temp_files() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: elsewhere.path().join("runs.txt"),
+            script: "echo x > '{output}'; sleep 5",
+            configs: &["{}"],
+        }));
+        let before = compiler_temp_leftovers(&root);
+        let owned = root.clone();
+        let handle = tokio::spawn(async move {
+            compile_inner(
+                engine,
+                &owned,
+                "fingerprint592drop",
+                &std::collections::BTreeMap::new(),
+                std::time::Instant::now() + COMPILE_TIMEOUT,
+            )
+            .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        handle.abort();
+        let _ = handle.await;
+        assert_eq!(compiler_temp_leftovers(&root), before, "temp files left behind");
+    }
+
+    /// **ONE DEADLINE FOR THE WHOLE COMPILE (#587).** Three configs must
+    /// not each get a fresh 1800s while the owning task's budget is
+    /// 1800s total: the inner budget must be the shared remainder.
+    #[test]
+    fn an_expired_deadline_names_the_shared_budget() {
+        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let err = budget_remaining(past).unwrap_err();
+        assert!(err.contains("budget"), "{err}");
+        let left = budget_remaining(std::time::Instant::now() + COMPILE_TIMEOUT).unwrap();
+        assert!(
+            left <= COMPILE_TIMEOUT && left > COMPILE_TIMEOUT - std::time::Duration::from_secs(5),
+            "{left:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_expired_deadline_spawns_no_compiler() {
+        let (_dir, root) = scripted_root();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let counter = elsewhere.path().join("runs.txt");
+        let engine: &'static Scripted = Box::leak(Box::new(Scripted {
+            counter: counter.clone(),
+            script: ": > '{output}'",
+            configs: &["{}", "{}"],
+        }));
+        let past = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let got = compile_inner(
+            engine,
+            &root,
+            "fingerprint587",
+            &std::collections::BTreeMap::new(),
+            past,
+        )
+        .await;
+        let err = got.err().expect("expired deadline fails");
+        assert!(err.contains("budget"), "{err}");
+        assert!(!counter.exists(), "no compiler subprocess ran: {err}");
     }
 
     /// **A COMPILE IS KEYED BY WHAT IT COMPILES, NOT BY WHO ASKS.** Gates fire

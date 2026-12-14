@@ -196,18 +196,17 @@ pub async fn set_orgs(
 }
 
 /// Update a connection's sync status (validated). Returns `false` if unknown.
-///
-/// Forward seam: its first non-test caller is the C5 heartbeat/sync-status
-/// derivation — allowed until then (the underlying `set_dojo_sync_status` is
-/// exercised by the pg_store CRUD roundtrip test).
-#[allow(dead_code)]
+/// `heartbeat` stamps `last_heartbeat_at`: the sync cycle passes it on
+/// plan acceptance (#582); refusals pass false so the last good
+/// heartbeat stands.
 pub async fn set_sync_status(
     pg: &PgStore,
     membership_id: &uuid::Uuid,
     status: &str,
+    heartbeat: bool,
 ) -> Result<bool, String> {
     require_member_of(status, &SYNC_STATUSES, "sync_status")?;
-    pg.set_dojo_sync_status(membership_id, status).await
+    pg.set_dojo_sync_status(membership_id, status, heartbeat).await
 }
 
 /// A SUGGESTED workspace→Dōjō binding for the About-panel confirm chip (the

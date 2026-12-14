@@ -1438,9 +1438,9 @@ Table "sensei"."dojo_memberships" {
   "role" text [not null, default: 'contributor']
   "authenticated_via" text [not null, default: 'device_code']
   "attribution_default" text [not null, default: 'named']
-  "sync_status" text [not null, default: 'authenticating', note: 'Intended: last-known connection health (healthy | stale | error | authenticating), derived on the daemon side from last_heartbeat_at. NOT IMPLEMENTED — the producer does not exist. Nothing writes last_heartbeat_at anywhere in the codebase, and the only sync_status setter (dojo::memberships::set_sync_status) is dead code with no callers, so every row is stuck at the \'authenticating\' literal written once when the sync joins it. Treat this column as a designed seam, not as data.']
+  "sync_status" text [not null, default: 'authenticating', note: 'Last-known connection health (healthy | error | authenticating), written by the daemon sync cycle (#582): healthy when the dōjō accepts the persona\'s sync plan (or answers with an empty offer), error when the credential itself is refused at any stage — a same-cycle refusal overwrites a healthy stamp. Transient failures (unreachable dōjō, unreadable credential, partial push) write nothing, so the last settled status stands; rows start at authenticating on join. No read-side stale derivation exists yet — healthy stays healthy until the next cycle settles it.']
   "last_seq" bigint [not null, default: 0]
-  "last_heartbeat_at" timestamptz [note: 'Intended: the last successful federation heartbeat, driving the sync_status derivation. HAS NO WRITER. There is no heartbeat endpoint and no UPDATE against this column anywhere — daemon, dojo or app. The only real heartbeat in the system is activity.runs.heartbeat_at, which is run liveness and never touches memberships. Always NULL today.']
+  "last_heartbeat_at" timestamptz [note: 'When the persona\'s sync plan was last accepted by the dōjō (#582): stamped by the same UPDATE that sets sync_status=healthy, and left untouched by refusals and transient failures, so it always names the last successful contact. NULL until the first accepted plan. (activity.runs.heartbeat_at is run liveness and never touches memberships.)']
   "enabled" boolean [not null, default: true]
   "created_at" timestamptz [not null, default: `now()`]
   "updated_at" timestamptz [not null, default: `now()`]
@@ -2110,11 +2110,6 @@ Table "staging"."fallback_chains" {
   "is_active" boolean [default: true]
   "sequence" int [default: 0]
   "modified_at" timestamptz [not null, default: `now()`]
-}
-
-Table "staging"."finding_classes" {
-  "code" text [not null]
-  "label" text [not null]
 }
 
 Table "staging"."intake_guide" {
@@ -3027,9 +3022,14 @@ Table "sensei"."repositories_in_workspaces" {
   "workspace_id" uuid [pk, not null, note: 'The workspace this repository belongs to. CASCADE on delete: membership is a\nstatement about a workspace that exists, so deleting the workspace removes the\nclaim rather than leaving a row pointing at nothing.\n\nA repository may appear here more than once, under different workspaces — that is\nthe point of the table. See the table comment for why a column on `repositories`\ncould not express it.']
   "repository_id" uuid [pk, not null, note: 'The CANONICAL repository (keyed on remote), not a checkout. Two checkouts of one remote share this id, which is precisely why a workspace cannot be stored on the repository row itself.']
   "created_at" timestamptz [not null, default: `now()`, note: 'When the membership was recorded. NOT when the repository was scanned and not\nwhen the workspace was created — a repository can be scanned long before anyone\nassigns it, and a workspace can exist with no repositories at all.\n\nCarried so a membership that appeared without anyone intending it can be told\napart from one that was always there. The 2026-09-30 backfill and a user edit\nare otherwise indistinguishable.']
+  "source" text [not null, default: 'manual', note: 'Provenance of the membership: \'scan\' when the code scan derived it (README\nfrontmatter workspace: or folder name) and \'manual\' when a user assigned it.\nA rescan that derives a different workspace removes this repository\'s scan\nrows for the old workspace but never a manual row — so a hand assignment\nsurvives a frontmatter flip, and a scan link never downgrades a manual row.\n\nThe default is \'manual\' deliberately: rows that predate this column have\nunprovable origin, and auto-removal must never eat a membership we cannot\nprove the scan derived. Such legacy rows are never flipped away by a rescan;\nthey persist until explicitly unlinked.']
 
   indexes {
     repository_id [name: 'repositories_in_workspaces_repository_id_idx']
+  }
+
+  checks {
+    `source IN ('scan', 'manual')`
   }
 
   Note: '''Workspace ↔ repository membership — the ONE place it lives, replacing

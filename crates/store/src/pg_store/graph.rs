@@ -774,6 +774,8 @@ impl PgStore {
     /// Resolves ONLY when the file declares exactly one module: inline
     /// submodules make the file's identity ambiguous, and picking one would
     /// publish a guess — the same sole rule as `sole_definition_id_by_name`.
+    /// A `.svelte` file's identity is its component symbol (`Function` kind
+    /// at the `·mod` FQN, #26), matched by suffix alongside modules.
     pub async fn module_node_id_by_file(
         &self,
         folder_id: &uuid::Uuid,
@@ -783,7 +785,7 @@ impl PgStore {
             "SELECT n.id FROM sensei.nodes n
                JOIN sensei.node_paths np ON np.node_id = n.id
               WHERE n.folder_id = $1 AND np.file_path = $2
-                AND n.kind = 'module'::sensei.node_kind
+                AND (n.kind = 'module'::sensei.node_kind OR n.fqn LIKE '%·mod')
               LIMIT 2",
         )
         .bind(folder_id)
@@ -828,6 +830,19 @@ impl PgStore {
         // LIMIT 2 is the whole trick: one row is unambiguous, two means ambiguous
         // and we stop counting — no full scan just to learn "more than one".
         Ok(if rows.len() == 1 { Some(rows[0].0) } else { None })
+    }
+
+    /// The fqn a node id carries, for a writer that resolved a target by a
+    /// lookup and must now hand the merge machinery an identity rather than
+    /// an id — a doc mention settled onto a sole definition is the caller.
+    pub async fn fqn_by_node_id(&self, node_id: &uuid::Uuid) -> Result<Option<String>, String> {
+        let row: Option<(Option<String>,)> =
+            sqlx_core::query_as::query_as("SELECT fqn FROM sensei.nodes WHERE id = $1")
+                .bind(node_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|e| format!("fqn_by_node_id: {e}"))?;
+        Ok(row.and_then(|(fqn,)| fqn))
     }
 
     /// Get-or-create a node by its fully-qualified name (SCIP/LSIF moniker model).

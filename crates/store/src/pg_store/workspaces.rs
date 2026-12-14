@@ -660,14 +660,21 @@ impl PgStore {
         // survive the merge). Derived tables are left for CASCADE to trim.
         // `folders` is NOT in this list any more: a folder carries no workspace
         // (#211), so moving the corpus means moving the REPOSITORY memberships.
-        // `ON CONFLICT DO NOTHING` because the target may already own a
-        // repository the source also claimed — a merge is a union, not a move,
-        // and the source's rows are then deleted with the workspace by CASCADE.
+        // A merge is a union, not a move — the target may already own a
+        // repository the source also claimed, and the source's rows are then
+        // deleted with the workspace by CASCADE. Provenance rides along
+        // (#14): carried rows keep their `source`, and on conflict manual
+        // wins from either side, so a hand assignment merged into a target
+        // where the scan also claimed the repo stays un-flippable.
         sqlx_core::query::query(
-            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id)
-             SELECT $2, pr.repository_id FROM sensei.repositories_in_workspaces pr
+            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source)
+             SELECT $2, pr.repository_id, pr.source FROM sensei.repositories_in_workspaces pr
               WHERE pr.workspace_id = $1
-             ON CONFLICT DO NOTHING",
+             ON CONFLICT (workspace_id, repository_id)
+             DO UPDATE SET source = CASE
+               WHEN EXCLUDED.source = 'manual'
+                 OR sensei.repositories_in_workspaces.source = 'manual'
+               THEN 'manual' ELSE 'scan' END",
         )
         .bind(source)
         .bind(target)
@@ -915,6 +922,20 @@ impl PgStore {
             .map_err(|e| e.to_string())?;
             let mut moving = vec![*rid];
             moving.extend(followers[i].iter().copied());
+            // Capture provenance BEFORE the DELETE below removes the rows
+            // (#14): a moved membership keeps its `source` in its new
+            // workspace. A repository with no row here (not expected —
+            // `moving` is derived from the junction) falls back to the
+            // column default, manual.
+            let carried: Vec<(uuid::Uuid, String)> = sqlx_core::query_as::query_as(
+                "SELECT repository_id, source FROM sensei.repositories_in_workspaces \
+                  WHERE workspace_id = $1 AND repository_id = ANY($2::uuid[])",
+            )
+            .bind(ws)
+            .bind(&moving)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
             // Move (never copy) this workspace's claim on those repositories;
             // other workspaces' claims on the same repos are untouched.
             sqlx_core::query::query(
@@ -925,11 +946,23 @@ impl PgStore {
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
+            let sources: Vec<String> = moving
+                .iter()
+                .map(|rid| {
+                    carried
+                        .iter()
+                        .find(|(id, _)| id == rid)
+                        .map(|(_, source)| source.clone())
+                        .unwrap_or_else(|| "manual".to_string())
+                })
+                .collect();
             sqlx_core::query::query(
-                "INSERT INTO sensei.repositories_in_workspaces(workspace_id, repository_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING",
+                "INSERT INTO sensei.repositories_in_workspaces(workspace_id, repository_id, source) \
+                 SELECT $1, r, s FROM unnest($2::uuid[], $3::text[]) AS t(r, s) ON CONFLICT DO NOTHING",
             )
             .bind(new_id)
             .bind(&moving)
+            .bind(&sources)
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;

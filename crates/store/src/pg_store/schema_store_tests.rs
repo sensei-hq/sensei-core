@@ -369,3 +369,194 @@ async fn a_described_stub_survives_the_orphan_gc() {
         .await
         .ok();
 }
+
+/// #29: a reference written before its target exists is recorded pending,
+/// then settled by the post-scan resolver in the SAME folder only. A
+/// same-FQN object in another folder must never be guessed onto.
+///
+/// Mutations that must break this: dropping the pending insert (the ref is
+/// lost again), dropping the folder predicate in the resolver (the other
+/// folder's customers resolves the first pass), or clearing pendings without
+/// clearing on rewrite (duplicate refs below).
+#[tokio::test]
+async fn a_pending_ref_resolves_in_its_folder_once_its_target_is_described() {
+    use sensei_model::model::code_graph::facts::{
+        FkAction, Language, Naming, SchemaFact, SchemaKind, SchemaRef, SchemaSource,
+    };
+    use sensei_model::model::code_graph::fqn::{self, Form, Reach};
+
+    let pg = PgStore::test_store().await;
+    let tag = uuid::Uuid::new_v4();
+    let package = format!("ss{tag}");
+    let fqn = |name: &str| {
+        fqn::define(&Form::Item {
+            lang: Language::Sql,
+            package: &package,
+            module: "app",
+            name,
+            reach: Reach::Item,
+        })
+        .expect("fixture fqn")
+    };
+    let (customers_fqn, orders_fqn, missing_fqn) =
+        (fqn("customers"), fqn("orders"), fqn("missing"));
+
+    async fn seed(
+        pg: &PgStore,
+        tag: &str,
+        name: &str,
+        fqn: &str,
+    ) -> (uuid::Uuid, uuid::Uuid, uuid::Uuid) {
+        let root = format!("/_test/schema-pending/{tag}/{name}");
+        let root_id = pg.add_watch_root(&root, name, &serde_json::json!([])).await.unwrap();
+        let folder = pg.upsert_repo(&root_id, &format!("{name}-{tag}"), &root).await.unwrap();
+        let def = FqnDef {
+            file_path: "ddl/table/app/orders.ddl",
+            signature: None,
+            line_start: Some(1),
+            line_end: Some(9),
+            is_exported: true,
+            parent_id: None,
+        };
+        let node = pg
+            .seed_node_by_fqn(&folder, fqn, "struct", name, Some("sql"), Some(def))
+            .await
+            .unwrap();
+        (root_id, folder, node)
+    }
+
+    let (root_a, folder_a, orders) =
+        seed(&pg, &tag.to_string(), "orders", orders_fqn.as_str()).await;
+    let (root_b, _folder_b, customers_b) =
+        seed(&pg, &tag.to_string(), "customers-b", customers_fqn.as_str()).await;
+
+    // The second customers lives in folder A but is not described yet.
+    let def = FqnDef {
+        file_path: "ddl/table/app/customers.ddl",
+        signature: None,
+        line_start: Some(1),
+        line_end: Some(5),
+        is_exported: true,
+        parent_id: None,
+    };
+    let customers = pg
+        .seed_node_by_fqn(
+            &folder_a,
+            customers_fqn.as_str(),
+            "struct",
+            "customers",
+            Some("sql"),
+            Some(def),
+        )
+        .await
+        .unwrap();
+
+    sqlx_core::query::query(
+        "INSERT INTO sensei.schema_entities (node_id, kind, db_schema, source, naming)
+         VALUES ($1, 'table', 'app', 'dbd', 'stated')
+         ON CONFLICT (node_id) DO NOTHING",
+    )
+    .bind(customers_b)
+    .execute(pg.pool())
+    .await
+    .unwrap();
+
+    let fact =
+        |name_fqn: sensei_model::model::code_graph::facts::Fqn, refs: Vec<SchemaRef>| SchemaFact {
+            fqn: name_fqn,
+            kind: SchemaKind::Table,
+            db_schema: "app".into(),
+            source: SchemaSource::Prisma,
+            naming: Naming::Stated,
+            note: None,
+            note_md: None,
+            columns: Vec::new(),
+            indexes: Vec::new(),
+            refs,
+            enum_values: Vec::new(),
+        };
+    let orders_fact = fact(
+        orders_fqn.clone(),
+        vec![SchemaRef {
+            from_column: "customer_id".into(),
+            to: customers_fqn.clone(),
+            to_column: "id".into(),
+            on_delete: Some(FkAction::Cascade),
+        }],
+    );
+
+    let pending_count = |node: uuid::Uuid| {
+        let pg = pg.clone();
+        async move {
+            let (n,): (i64,) = sqlx_core::query_as::query_as(
+                "SELECT count(*) FROM sensei.schema_pending_refs WHERE from_node_id = $1",
+            )
+            .bind(node)
+            .fetch_one(pg.pool())
+            .await
+            .unwrap();
+            n
+        }
+    };
+
+    let unplaced =
+        pg.replace_schema_detail(&folder_a, &[(orders, &orders_fact)], &[]).await.unwrap();
+    assert_eq!(unplaced.len(), 1, "the FK is unplaced at write time");
+    assert_eq!(pending_count(orders).await, 1, "the miss is recorded, not dropped");
+    assert_eq!(count(&pg, "schema_refs", orders).await, 0);
+
+    let first = pg.resolve_pending_refs(&folder_a).await.unwrap();
+    assert_eq!(first.resolved, 0, "another folder's customers must not settle it");
+    assert_eq!(first.remaining.len(), 1);
+    assert_eq!(pending_count(orders).await, 1);
+
+    let customers_fact = fact(customers_fqn.clone(), Vec::new());
+    let unplaced =
+        pg.replace_schema_detail(&folder_a, &[(customers, &customers_fact)], &[]).await.unwrap();
+    assert!(unplaced.is_empty());
+
+    let second = pg.resolve_pending_refs(&folder_a).await.unwrap();
+    assert_eq!(second.resolved, 1);
+    assert!(second.remaining.is_empty());
+    assert_eq!(count(&pg, "schema_refs", orders).await, 1);
+    assert_eq!(pending_count(orders).await, 0);
+
+    let again = pg.resolve_pending_refs(&folder_a).await.unwrap();
+    assert_eq!(again.resolved, 0, "resolving twice places nothing twice");
+    assert_eq!(count(&pg, "schema_refs", orders).await, 1);
+
+    // Rewriting the referencing object replaces, never duplicates.
+    let unplaced =
+        pg.replace_schema_detail(&folder_a, &[(orders, &orders_fact)], &[]).await.unwrap();
+    assert!(unplaced.is_empty(), "the target exists now, so the rewrite places directly");
+    assert_eq!(count(&pg, "schema_refs", orders).await, 1);
+    assert_eq!(pending_count(orders).await, 0);
+
+    // A never-described target stays pending and is reported.
+    let orphan_fact = fact(
+        orders_fqn.clone(),
+        vec![SchemaRef {
+            from_column: "ghost_id".into(),
+            to: missing_fqn.clone(),
+            to_column: "id".into(),
+            on_delete: None,
+        }],
+    );
+    let unplaced =
+        pg.replace_schema_detail(&folder_a, &[(orders, &orphan_fact)], &[]).await.unwrap();
+    assert_eq!(unplaced.len(), 1);
+    assert_eq!(count(&pg, "schema_refs", orders).await, 0, "the rewrite replaced the old ref");
+    let third = pg.resolve_pending_refs(&folder_a).await.unwrap();
+    assert_eq!(third.resolved, 0);
+    assert_eq!(third.remaining.len(), 1);
+    assert_eq!(third.remaining[0].to, missing_fqn.as_str());
+    assert_eq!(pending_count(orders).await, 1);
+
+    for root in [root_a, root_b] {
+        sqlx_core::query::query("DELETE FROM sensei.folders_to_watch WHERE id = $1")
+            .bind(root)
+            .execute(pg.pool())
+            .await
+            .ok();
+    }
+}

@@ -79,6 +79,9 @@ set search_path to sensei, extensions;
 --      matters, and a deactivation on a retired metric is noise.
 --   2. `deactivated`        — every consuming dōjō switched it off. A CHOICE, so
 --      it outranks progress: "behind" would invite fixing something deliberate.
+--   2b. `not_watched`      — no folder under any watch root: no scanned checkout
+--      exists, so nothing can compute. Absent input outranks every coverage
+--      reading; a `paused` root still counts as watched (content retained).
 --   3. `never_computed`     — no VALUE has ever been written for this pair.
 --   4. `no_day_cursor`      — it has run, but its group keeps no watermark.
 --   5. `walked`             — commit cadence, cursor held.
@@ -91,6 +94,7 @@ create or replace view metric_status
     as
 with repo as (
     select r.id, r.repo_key, r.name
+         , exists (select 1 from sensei.folders f where f.repository_id = r.id) as watched
       from sensei.repositories r
 ), computed as (
     -- Has this (repository × metric) EVER produced a value? The question
@@ -144,6 +148,7 @@ select repo.id                          as repository_id
          when m.effective_until is not null
               and m.effective_until <= current_date      then 'retired'
          when d.metric_key is not null                   then 'deactivated'
+         when not repo.watched                           then 'not_watched'
          -- The CURSOR is asked first, and values only decide the no-cursor case.
          --
          -- Both halves of that were measured. Keying "never" on the watermark

@@ -25,6 +25,7 @@ create table if not exists repositories_in_workspaces (
   workspace_id  uuid        not null references sensei.workspaces(id)     on delete cascade
 , repository_id uuid        not null references sensei.repositories(id) on delete cascade
 , created_at    timestamptz not null default now()
+, source        text        not null default 'manual' check (source in ('scan', 'manual'))
 , primary key (workspace_id, repository_id)
 );
 
@@ -73,3 +74,15 @@ are otherwise indistinguishable.';
 
 comment on column repositories_in_workspaces.repository_id is
 'The CANONICAL repository (keyed on remote), not a checkout. Two checkouts of one remote share this id, which is precisely why a workspace cannot be stored on the repository row itself.';
+
+comment on column repositories_in_workspaces.source is
+'Provenance of the membership: ''scan'' when the code scan derived it (README
+frontmatter workspace: or folder name) and ''manual'' when a user assigned it.
+A rescan that derives a different workspace removes this repository''s scan
+rows for the old workspace but never a manual row — so a hand assignment
+survives a frontmatter flip, and a scan link never downgrades a manual row.
+
+The default is ''manual'' deliberately: rows that predate this column have
+unprovable origin, and auto-removal must never eat a membership we cannot
+prove the scan derived. Such legacy rows are never flipped away by a rescan;
+they persist until explicitly unlinked.';

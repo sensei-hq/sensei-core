@@ -194,6 +194,31 @@ pub async fn scan_and_write_structure(
     summary
 }
 
+/// #14: a scan reconcile that took a repository out of a workspace may have
+/// emptied it. The scan never deletes workspace rows — the discovery reaper
+/// (`prune_empty_workspaces`, scan_root) owns deletion on its grace — but an
+/// emptied workspace is REPORTED so it does not linger unnoticed: a promoted
+/// workspace (renamed, or carrying sessions/memories) is never reaped and
+/// needs a human. A count failure is recorded like any other scan error.
+pub(crate) async fn report_emptied_workspace(
+    pg: &PgStore,
+    workspace_id: &uuid::Uuid,
+    repository_id: &uuid::Uuid,
+    errors: &mut Vec<String>,
+) {
+    match pg.workspace_membership_count(workspace_id).await {
+        Ok(0) => tracing::warn!(
+            workspace_id = %workspace_id,
+            repository_id = %repository_id,
+            "scan removed the last scan-derived membership; workspace left empty \
+             (discovery workspaces are reaped by prune_empty_workspaces; \
+             promoted ones need a human)"
+        ),
+        Ok(_) => {}
+        Err(e) => errors.push(format!("workspace_membership_count: {e}")),
+    }
+}
+
 async fn write_one_repo(
     pg: &PgStore,
     root: &std::path::Path,
@@ -272,10 +297,25 @@ async fn write_one_repo(
     // there, and a repository scanned after it resolved to NO workspace: the inner
     // join found nothing and the repo's rows vanished from every migrated view,
     // as an empty result indistinguishable from a genuinely empty one.
-    if let (Some(rid), Some(pid)) = (out.repository_id, workspace_id)
-        && let Err(e) = pg.link_workspace_repository(&pid, &rid).await
-    {
-        out.errors.push(format!("link_workspace_repository: {e}"));
+    //
+    // #14: the write is a RECONCILE, not a bare link. The row lands with
+    // `source = 'scan'` and this repository's other scan-derived rows are
+    // removed in the same transaction — so when the README's `workspace:`
+    // declaration flips A → B, the rescan takes the repo out of A instead
+    // of leaving it in both. Manual rows (hand assignments) are untouched.
+    // (`set_folder_workspace` above is no longer quite caller-less —
+    // `repo_scan`'s reconcile used it for its role prop; that path now
+    // writes props + reconcile separately, leaving the manual link to the
+    // senseid user path and tests.)
+    if let (Some(rid), Some(pid)) = (out.repository_id, workspace_id) {
+        match pg.reconcile_scan_membership_for_repository(&rid, &pid).await {
+            Ok(removed) => {
+                for ws in removed {
+                    report_emptied_workspace(pg, &ws, &rid, &mut out.errors).await;
+                }
+            }
+            Err(e) => out.errors.push(format!("reconcile_scan_membership: {e}")),
+        }
     }
 
     // ── Stage 2 ──────────────────────────────────────────────────────────
@@ -1804,6 +1844,62 @@ mod corpus {
         .await
         .expect("count");
         assert_eq!(minted, 0, "no workspace named after the folder");
+    }
+
+    /// #14: rescanning after the README's `workspace:` flips A → B must take
+    /// the repository OUT of A (its membership there was scan-derived),
+    /// leaving only B — while the A workspace ROW itself persists (the scan
+    /// reports emptied workspaces; it never deletes them — the discovery
+    /// reaper owns deletion, on its grace).
+    ///
+    /// Mutation that must break this test: drop the
+    /// `reconcile_scan_membership_for_repository` call from `write_one_repo`.
+    #[tokio::test]
+    async fn a_rescan_after_workspace_flip_leaves_only_the_new_workspace() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let tag = uuid::Uuid::new_v4().simple().to_string();
+        let folder = format!("flip{tag}");
+        let (ws_a, ws_b) = (format!("flipa{tag}"), format!("flipb{tag}"));
+        let repo = tmp.path().join(&folder);
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: {ws_a}\n---\n# f\n"))
+            .unwrap();
+
+        let root_id = resolve_watch_root(&pg, tmp.path()).await;
+        let first = scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+        let written = first.repos.iter().find(|r| r.repository_id.is_some()).expect("repo written");
+        let repository_id = written.repository_id.expect("repository row");
+
+        // The flip: same repo, new declaration, rescan.
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: {ws_b}\n---\n# f\n"))
+            .unwrap();
+        let _second =
+            scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+
+        let linked: Vec<String> = sqlx_core::query_scalar::query_scalar(
+            "SELECT p.name FROM sensei.repositories_in_workspaces pr
+               JOIN sensei.workspaces p ON p.id = pr.workspace_id
+              WHERE pr.repository_id = $1 ORDER BY p.name",
+        )
+        .bind(repository_id)
+        .fetch_all(pg.pool())
+        .await
+        .expect("read junction");
+        assert_eq!(
+            linked,
+            vec![ws_b.clone()],
+            "after the flip the repo is only in B — the scan-derived A membership must be gone"
+        );
+
+        let a_rows: i64 = sqlx_core::query_scalar::query_scalar(
+            "SELECT count(*) FROM sensei.workspaces WHERE name = $1",
+        )
+        .bind(&ws_a)
+        .fetch_one(pg.pool())
+        .await
+        .expect("count A");
+        assert_eq!(a_rows, 1, "the scan never deletes the emptied workspace row");
     }
 
     /// cargo test -p senseid --lib tasks::code_index::pipeline::corpus -- --ignored --nocapture

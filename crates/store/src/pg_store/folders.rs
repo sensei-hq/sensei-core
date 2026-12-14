@@ -24,6 +24,27 @@ pub const BARRIER_MTIME: i64 = 0;
 /// matching a fabricated fingerprint (R4).
 pub const BARRIER_HASH: &str = "";
 
+/// Provenance of a `sensei.repositories_in_workspaces` row (#14): whether the
+/// code scan derived the membership (README `workspace:` frontmatter or the
+/// folder name) or a user assigned it. The distinction is load-bearing — a
+/// rescan whose derived workspace changed removes the repo's previous
+/// scan-derived rows but never a manual one, and a scan link never
+/// downgrades a manual row it happens to re-derive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceMembershipSource {
+    Scan,
+    Manual,
+}
+
+impl WorkspaceMembershipSource {
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            Self::Scan => "scan",
+            Self::Manual => "manual",
+        }
+    }
+}
+
 /// A resolved repo anchor for an absolute path (spec 2026-08-18): the durable repo a
 /// session/transcript attaches to — the nearest repo-kind ancestor (git/subtree/
 /// standalone-workspace-root), alias-aware, deepest+live wins.
@@ -437,27 +458,60 @@ impl PgStore {
         self.link_workspace_repository_for_folder(folder_id, workspace_id).await
     }
 
-    /// Record that `repository_id` belongs to `workspace_id` — THE primitive, and
-    /// the only statement that writes `sensei.repositories_in_workspaces`.
+    /// Record that `repository_id` belongs to `workspace_id`, with provenance.
     ///
-    /// Both membership paths go through here: the scan path, which has the two
-    /// ids in hand the moment it creates them, and the user-edit path via
-    /// [`Self::set_folder_workspace`]. Idempotent, so a rescan costs nothing.
+    /// The upsert rule is the whole design (#14):
+    /// - a **scan** link inserts a `scan` row and changes nothing on
+    ///   conflict — a manual row is never downgraded by a rescan that
+    ///   happens to re-derive the same workspace;
+    /// - a **manual** link inserts a `manual` row and, on conflict with a
+    ///   `scan` row, *upgrades* it to `manual` — a hand assignment protects
+    ///   the membership from later scan flips.
+    ///
+    /// Idempotent either way, so a rescan with no change costs one INSERT.
+    pub async fn link_workspace_repository_with_source(
+        &self,
+        workspace_id: &uuid::Uuid,
+        repository_id: &uuid::Uuid,
+        source: WorkspaceMembershipSource,
+    ) -> Result<(), String> {
+        let sql = match source {
+            WorkspaceMembershipSource::Scan => {
+                "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source) \
+                 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"
+            }
+            WorkspaceMembershipSource::Manual => {
+                "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source) \
+                 VALUES ($1, $2, $3) \
+                 ON CONFLICT (workspace_id, repository_id) \
+                 DO UPDATE SET source = EXCLUDED.source"
+            }
+        };
+        sqlx_core::query::query(sql)
+            .bind(workspace_id)
+            .bind(repository_id)
+            .bind(source.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Record that `repository_id` belongs to `workspace_id` — the manual
+    /// form of [`Self::link_workspace_repository_with_source`]. Kept as the
+    /// entry point for user-path and fixture callers; the scan paths use
+    /// [`Self::reconcile_scan_membership_for_repository`] instead.
     pub async fn link_workspace_repository(
         &self,
         workspace_id: &uuid::Uuid,
         repository_id: &uuid::Uuid,
     ) -> Result<(), String> {
-        sqlx_core::query::query(
-            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id) \
-             VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        self.link_workspace_repository_with_source(
+            workspace_id,
+            repository_id,
+            WorkspaceMembershipSource::Manual,
         )
-        .bind(workspace_id)
-        .bind(repository_id)
-        .execute(&self.pool)
         .await
-        .map_err(|e| e.to_string())?;
-        Ok(())
     }
 
     /// Record that the repository owning `folder_id` belongs to `workspace_id`.
@@ -476,11 +530,15 @@ impl PgStore {
         folder_id: &uuid::Uuid,
         workspace_id: &uuid::Uuid,
     ) -> Result<(), String> {
+        // The manual form (see link_workspace_repository_with_source): a
+        // user assignment upgrades a scan-derived row to manual so a later
+        // scan flip cannot take it away (#14).
         let res = sqlx_core::query::query(
-            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id) \
-             SELECT $2, f.repository_id FROM sensei.folders f \
+            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source) \
+             SELECT $2, f.repository_id, 'manual' FROM sensei.folders f \
               WHERE f.id = $1 AND f.repository_id IS NOT NULL \
-             ON CONFLICT DO NOTHING",
+             ON CONFLICT (workspace_id, repository_id) \
+             DO UPDATE SET source = 'manual'",
         )
         .bind(folder_id)
         .bind(workspace_id)
@@ -512,6 +570,134 @@ impl PgStore {
             }
         }
         Ok(())
+    }
+
+    /// Reconcile a repository's scan-derived membership to `keep_workspace_id`
+    /// in ONE transaction (#14): insert the scan row for the kept workspace,
+    /// then delete this repository's `scan` rows for every OTHER workspace.
+    /// Returns the workspace ids the repository was removed from (possibly
+    /// empty — a no-change rescan).
+    ///
+    /// Atomic because the two statements as separate calls can interleave
+    /// across concurrent scans (pipeline vs. the repo_scan reconcile, or two
+    /// checkouts of one canonical repo) and transiently delete the repo to
+    /// zero memberships. Manual rows are never touched: multi-workspace
+    /// membership a user created by hand survives any flip.
+    pub async fn reconcile_scan_membership_for_repository(
+        &self,
+        repository_id: &uuid::Uuid,
+        keep_workspace_id: &uuid::Uuid,
+    ) -> Result<Vec<uuid::Uuid>, String> {
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+
+        sqlx_core::query::query(
+            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source) \
+             VALUES ($1, $2, 'scan') ON CONFLICT DO NOTHING",
+        )
+        .bind(keep_workspace_id)
+        .bind(repository_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        let removed: Vec<(uuid::Uuid,)> = sqlx_core::query_as::query_as(
+            "DELETE FROM sensei.repositories_in_workspaces \
+              WHERE repository_id = $1 AND source = 'scan' AND workspace_id <> $2 \
+              RETURNING workspace_id",
+        )
+        .bind(repository_id)
+        .bind(keep_workspace_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(removed.into_iter().map(|(w,)| w).collect())
+    }
+
+    /// Folder form of [`Self::reconcile_scan_membership_for_repository`]:
+    /// resolves the folder's repository first. A folder carrying no
+    /// repository reconciles nothing (empty vec — the miss stays a miss,
+    /// same posture as the folder link).
+    pub async fn reconcile_scan_membership_for_folder(
+        &self,
+        folder_id: &uuid::Uuid,
+        keep_workspace_id: &uuid::Uuid,
+    ) -> Result<Vec<uuid::Uuid>, String> {
+        let repository_id: Option<uuid::Uuid> = sqlx_core::query_scalar::query_scalar(
+            "SELECT repository_id FROM sensei.folders WHERE id = $1",
+        )
+        .bind(folder_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .flatten();
+        match repository_id {
+            Some(rid) => {
+                self.reconcile_scan_membership_for_repository(&rid, keep_workspace_id).await
+            }
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Remove the `(workspace_id, repository_id)` membership row. Returns
+    /// whether a row was actually removed — the paired primitive to
+    /// [`Self::link_workspace_repository`], for user-initiated removal
+    /// (sensei #36's DELETE handler). Ignores `source`: it is only called
+    /// from an explicit user action.
+    pub async fn unlink_workspace_repository(
+        &self,
+        workspace_id: &uuid::Uuid,
+        repository_id: &uuid::Uuid,
+    ) -> Result<bool, String> {
+        let res = sqlx_core::query::query(
+            "DELETE FROM sensei.repositories_in_workspaces \
+              WHERE workspace_id = $1 AND repository_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(repository_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    /// Folder form of [`Self::unlink_workspace_repository`]: resolves the
+    /// folder's repository the same way the folder link does. A folder
+    /// carrying no repository — or no membership in the workspace —
+    /// unlinks nothing (`false`).
+    pub async fn unlink_workspace_repository_for_folder(
+        &self,
+        folder_id: &uuid::Uuid,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<bool, String> {
+        let res = sqlx_core::query::query(
+            "DELETE FROM sensei.repositories_in_workspaces \
+              WHERE workspace_id = $1 AND repository_id = ( \
+                SELECT repository_id FROM sensei.folders WHERE id = $2)",
+        )
+        .bind(workspace_id)
+        .bind(folder_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    /// How many repositories the junction says belong to `workspace_id`.
+    /// The count the empty-workspace report in the scan paths keys on.
+    pub async fn workspace_membership_count(
+        &self,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<i64, String> {
+        let (n,): (i64,) = sqlx_core::query_as::query_as(
+            "SELECT count(*) FROM sensei.repositories_in_workspaces WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(n)
     }
 
     /// Update only the `role` column on a folder. Used by the Workspaces

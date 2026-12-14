@@ -31,6 +31,10 @@ pub static JAVASCRIPT: Descriptor =
     Descriptor { name: "javascript", extensions: &[".js", ".jsx", ".mjs", ".cjs"] };
 pub static SVELTE: Descriptor = Descriptor { name: "svelte", extensions: &[".svelte"] };
 pub static VUE: Descriptor = Descriptor { name: "vue", extensions: &[".vue"] };
+/// `.mdx` shares the markdown adapter: an MDX file's prose is markdown with
+/// components the walk does not read, and its headings and mentions are the
+/// same facts.
+pub static MARKDOWN: Descriptor = Descriptor { name: "markdown", extensions: &[".md", ".mdx"] };
 
 /// Every adapter's descriptor, in the order `indexer::lang::all_adapters` lists
 /// the adapters.
@@ -47,6 +51,7 @@ pub static DESCRIPTORS: &[&Descriptor] = &[
     &JAVASCRIPT,
     &SVELTE,
     &VUE,
+    &MARKDOWN,
 ];
 
 /// The descriptor whose adapter claims `ext` (WITH the leading dot), if any.

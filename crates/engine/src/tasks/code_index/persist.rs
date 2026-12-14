@@ -582,14 +582,46 @@ fn node_columns_of(row: &SymbolRow) -> NodeColumns {
         is_exported: *visibility == Visibility::Public,
         is_test: *is_test,
         docstring: docstring.clone(),
-        props: serde_json::json!({
-            "symbol_kind": symbol_kind_label(*kind),
-            "visibility": visibility_props(visibility),
-            "declared_type": declared_type_prop(declared_type),
-            "params": params_prop(params),
-            "span_columns": [span.start_col, span.end_col],
-        }),
+        props: doc_props(kind, visibility, declared_type, params, span, docstring),
     }
+}
+
+/// The props a node is filed under: the five every kind carries, plus the
+/// two a document's kinds add. A section's `level` prop is the v1 doc
+/// writes' heading level — the tree reads it — and the markdown adapter
+/// carries the level in the span's start column (a heading line has no
+/// meaningful column), so it is read back from there. `preview` and `marker`
+/// ride the docstring, which is the one free-text field a symbol has; the
+/// props are where readers look, so they are stamped from it here rather
+/// than making the adapter reach into storage shapes.
+fn doc_props(
+    kind: &SymbolKind,
+    visibility: &Visibility,
+    declared_type: &DeclaredType,
+    params: &[Param],
+    span: &Span,
+    docstring: &Option<String>,
+) -> serde_json::Value {
+    let mut props = serde_json::json!({
+        "symbol_kind": symbol_kind_label(*kind),
+        "visibility": visibility_props(visibility),
+        "declared_type": declared_type_prop(declared_type),
+        "params": params_prop(params),
+        "span_columns": [span.start_col, span.end_col],
+    });
+    match kind {
+        SymbolKind::Section => {
+            props["level"] = serde_json::json!(span.start_col);
+            props["preview"] =
+                docstring.as_ref().map_or(serde_json::Value::Null, |d| serde_json::json!(d));
+        }
+        SymbolKind::Rationale => {
+            props["marker"] =
+                docstring.as_ref().map_or(serde_json::Value::Null, |d| serde_json::json!(d));
+        }
+        _ => {}
+    }
+    props
 }
 
 /// A line number as the column type holds it.
@@ -628,6 +660,11 @@ fn node_kind_label(kind: SymbolKind) -> &'static str {
         SymbolKind::Macro => "function",
         SymbolKind::Field => "field",
         SymbolKind::Property => "property",
+        // The enum already carries all three (the D3 doc writes used them),
+        // so filing the markdown adapter's kinds needs no widening.
+        SymbolKind::Doc => "doc",
+        SymbolKind::Section => "section",
+        SymbolKind::Rationale => "rationale",
     }
 }
 
@@ -651,6 +688,9 @@ fn symbol_kind_label(kind: SymbolKind) -> &'static str {
         SymbolKind::Macro => "macro",
         SymbolKind::Field => "field",
         SymbolKind::Property => "property",
+        SymbolKind::Doc => "doc",
+        SymbolKind::Section => "section",
+        SymbolKind::Rationale => "rationale",
     }
 }
 
@@ -678,6 +718,9 @@ fn node_kind_holds(label: &str) -> Option<&'static [SymbolKind]> {
         "module" => &[SymbolKind::Module],
         "field" => &[SymbolKind::Field],
         "property" => &[SymbolKind::Property],
+        "doc" => &[SymbolKind::Doc],
+        "section" => &[SymbolKind::Section],
+        "rationale" => &[SymbolKind::Rationale],
         _ => return None,
     })
 }
@@ -712,6 +755,9 @@ fn symbol_kind_from_label(label: &str) -> Option<SymbolKind> {
         "macro" => SymbolKind::Macro,
         "field" => SymbolKind::Field,
         "property" => SymbolKind::Property,
+        "doc" => SymbolKind::Doc,
+        "section" => SymbolKind::Section,
+        "rationale" => SymbolKind::Rationale,
         _ => return None,
     })
 }
@@ -883,6 +929,11 @@ fn reference_edge_kind(kind: RefKind) -> &'static str {
         // asks, and folding it in with reads and writes would make the answer
         // unrecoverable from the edge kind.
         RefKind::Imports => "imports",
+        // Prose naming a symbol is a `references` edge — the D3 doc writes'
+        // contract ("doc section references a symbol or file"). The exact
+        // kind rides the per-occurrence prop (`ref_kind_label`), so nothing
+        // is lost and `calls` keeps meaning calls alone.
+        RefKind::Mentions => "references",
     }
 }
 
@@ -992,6 +1043,7 @@ fn ref_kind_label(kind: RefKind) -> &'static str {
         RefKind::TypeUse => "type_use",
         RefKind::MacroInvokes => "macro_invokes",
         RefKind::Imports => "imports",
+        RefKind::Mentions => "mentions",
     }
 }
 
@@ -1004,6 +1056,7 @@ fn ref_kind_from_label(label: &str) -> Option<RefKind> {
         "type_use" => RefKind::TypeUse,
         "macro_invokes" => RefKind::MacroInvokes,
         "imports" => RefKind::Imports,
+        "mentions" => RefKind::Mentions,
         _ => return None,
     })
 }
@@ -1309,6 +1362,66 @@ pub struct EdgeCollision {
 ///
 /// Symbols first, so an edge whose source or target is declared in this file
 /// lands on the real node rather than on a stub of it.
+/// What a mention's name settles to, asked of the graph as written.
+#[derive(Debug, Clone)]
+enum MentionVerdict {
+    /// Nothing decides it: the edge stays a named unresolved mention.
+    Keep,
+    /// A file reference naming no indexed file — dropped (see [`write`]).
+    Drop,
+    /// The identity the mention landed on.
+    Proven(String),
+}
+
+/// Whether an edge row is nothing but prose mentions of one name — the only
+/// rows the writer settles by lookup. Grouping already merged every
+/// occurrence of the name into this row, so the check is over the row, not
+/// the references.
+fn is_mentions_row(row: &EdgeRow) -> bool {
+    matches!(row.target, TargetKey::Named(_))
+        && row
+            .occurrences
+            .iter()
+            .all(|o| matches!(o, Occurrence::Use { kind: RefKind::Mentions, .. }))
+}
+
+/// Settle one mention name. An external URL is a fact about the doc and
+/// stays named; a path lands on its file's module node or drops; a bare name
+/// lands only on a SOLE definition — ambiguous or absent both stay named,
+/// because picking one of several would publish a guess as a fact.
+async fn mention_verdict(
+    store: &PgStore,
+    folder_id: &uuid::Uuid,
+    name: &str,
+    cache: &mut HashMap<String, MentionVerdict>,
+) -> Result<MentionVerdict, String> {
+    if let Some(verdict) = cache.get(name) {
+        return Ok(verdict.clone());
+    }
+    let proven = |id: uuid::Uuid| async move {
+        store
+            .fqn_by_node_id(&id)
+            .await?
+            .map(MentionVerdict::Proven)
+            .ok_or_else(|| format!("node {id} carries no fqn to resolve a mention onto"))
+    };
+    let verdict = if name.contains("://") {
+        MentionVerdict::Keep
+    } else if name.contains('/') {
+        match store.module_node_id_by_file(folder_id, name).await? {
+            Some(id) => proven(id).await?,
+            None => MentionVerdict::Drop,
+        }
+    } else {
+        match store.sole_definition_id_by_name(folder_id, name).await? {
+            Some(id) => proven(id).await?,
+            None => MentionVerdict::Keep,
+        }
+    };
+    cache.insert(name.to_string(), verdict.clone());
+    Ok(verdict)
+}
+
 pub async fn write(
     store: &PgStore,
     folder_id: &uuid::Uuid,
@@ -1349,7 +1462,33 @@ pub async fn write(
     // is the one way an occurrence list can still be lost — see [`EdgeCollision`].
     let mut merged: HashMap<uuid::Uuid, String> = HashMap::new();
 
-    for row in edge_rows_of(facts, &file_identity(facts)?) {
+    // A mention settles against the graph AS WRITTEN, which is why the
+    // lookups live here and not in the ladder: prose names a bare word or a
+    // repo-relative path, and neither is an identity the walk could mint —
+    // only the store knows which definition is sole and which file's module
+    // node a path lands on. Cached per name: a doc that mentions one symbol
+    // forty times asks once.
+    let mut mention_cache: HashMap<String, MentionVerdict> = HashMap::new();
+    for mut row in edge_rows_of(facts, &file_identity(facts)?) {
+        if is_mentions_row(&row) {
+            let TargetKey::Named(name) = &row.target else { unreachable!("checked above") };
+            let name = name.clone();
+            match mention_verdict(store, folder_id, &name, &mut mention_cache).await? {
+                // A file reference naming no indexed file is a broken link:
+                // a fact about the doc, not evidence the file exists — and a
+                // mention that resolved to nothing is dropped, never stubbed.
+                MentionVerdict::Drop => continue,
+                MentionVerdict::Keep => {}
+                MentionVerdict::Proven(fqn) => {
+                    row.target = TargetKey::Proven(fqn);
+                    for occurrence in &mut row.occurrences {
+                        if let Occurrence::Use { outcome, .. } = occurrence {
+                            *outcome = Outcome::Proven { via: Rung::SettledByScope };
+                        }
+                    }
+                }
+            }
+        }
         let source_id = node_for(store, folder_id, &mut known, &row.source, language).await?;
         let props = edge_props(&row);
         let target = target_ref_of(&row.target)?;

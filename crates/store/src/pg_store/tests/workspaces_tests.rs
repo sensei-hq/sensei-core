@@ -1502,3 +1502,255 @@ async fn the_community_refresh_skips_a_checkout_unchanged_since_its_last_detecti
     drop_folder(&s, &checkout).await;
     s.delete_workspace(&ws).await.ok();
 }
+
+// ── Membership provenance + scan reconciliation (#14) ─────────────────────
+
+/// Memberships of one repository as (workspace_id, source) pairs.
+async fn memberships_of(s: &PgStore, repo: &uuid::Uuid) -> Vec<(uuid::Uuid, String)> {
+    sqlx_core::query_as::query_as(
+        "SELECT workspace_id, source FROM sensei.repositories_in_workspaces \
+         WHERE repository_id = $1 ORDER BY workspace_id",
+    )
+    .bind(repo)
+    .fetch_all(s.pool())
+    .await
+    .unwrap()
+}
+
+/// Two bare workspaces + one repository-bearing folder, linked to NOTHING.
+/// `create_test_workspace_and_folder` is deliberately not used: it
+/// pre-links via `set_folder_workspace` (a manual row), which would poison
+/// the provenance assertions below.
+async fn membership_fixtures(
+    s: &PgStore,
+    tag: &str,
+) -> (uuid::Uuid, uuid::Uuid, uuid::Uuid, uuid::Uuid) {
+    let a = s.create_workspace(&format!("memb-{tag}-a"), None, None).await.unwrap();
+    let b = s.create_workspace(&format!("memb-{tag}-b"), None, None).await.unwrap();
+    let (folder, repo) = create_test_repo_folder(
+        s,
+        &format!("memb{tag}"),
+        &format!("/_test/memb-{tag}/repo"),
+        &format!("test/memb-{tag}"),
+        "git",
+    )
+    .await;
+    (a, b, folder, repo)
+}
+
+async fn drop_membership_fixtures(s: &PgStore, folder: &uuid::Uuid, workspaces: &[uuid::Uuid]) {
+    drop_folder(s, folder).await;
+    for w in workspaces {
+        s.delete_workspace(w).await.ok();
+    }
+}
+
+#[tokio::test]
+async fn scan_reconcile_flip_leaves_only_the_new_workspace() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &a).await.unwrap();
+    assert!(removed.is_empty(), "first scan removes nothing: {removed:?}");
+    assert_eq!(memberships_of(&s, &repo).await, vec![(a, "scan".to_string())]);
+
+    // The flip A → B: A is taken away, B remains, and the caller is told.
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
+    assert_eq!(removed, vec![a], "flip reports the workspace it removed the repo from");
+    assert_eq!(memberships_of(&s, &repo).await, vec![(b, "scan".to_string())]);
+    assert_eq!(s.workspace_membership_count(&a).await.unwrap(), 0);
+    assert_eq!(s.workspace_membership_count(&b).await.unwrap(), 1);
+
+    // The folder form (repo_scan path) reconciles identically.
+    let removed = s.reconcile_scan_membership_for_folder(&folder, &a).await.unwrap();
+    assert_eq!(removed, vec![b]);
+    assert_eq!(memberships_of(&s, &repo).await, vec![(a, "scan".to_string())]);
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn manual_membership_survives_scan_flip() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    s.link_workspace_repository(&a, &repo).await.unwrap(); // manual
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
+    assert!(removed.is_empty(), "a manual membership is never reconciled away");
+
+    let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];
+    expected.sort();
+    assert_eq!(memberships_of(&s, &repo).await, expected);
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn manual_link_upgrades_scan_row_so_it_survives_flip() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    s.reconcile_scan_membership_for_repository(&repo, &a).await.unwrap(); // scan row
+    s.link_workspace_repository(&a, &repo).await.unwrap(); // manual upgrade
+
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
+    assert!(removed.is_empty(), "the upgraded row must not flip away: {removed:?}");
+
+    let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];
+    expected.sort();
+    assert_eq!(memberships_of(&s, &repo).await, expected);
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn scan_link_never_downgrades_manual_row() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    s.link_workspace_repository(&a, &repo).await.unwrap(); // manual
+    s.link_workspace_repository_with_source(&a, &repo, WorkspaceMembershipSource::Scan)
+        .await
+        .unwrap(); // must NOT downgrade
+
+    let removed = s.reconcile_scan_membership_for_repository(&repo, &b).await.unwrap();
+    assert!(removed.is_empty(), "downgraded-to-scan row would have flipped: {removed:?}");
+
+    let mut expected = vec![(a, "manual".to_string()), (b, "scan".to_string())];
+    expected.sort();
+    assert_eq!(memberships_of(&s, &repo).await, expected);
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn unlink_workspace_repository_reports_what_it_removed() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    s.link_workspace_repository(&a, &repo).await.unwrap();
+    assert!(s.unlink_workspace_repository(&a, &repo).await.unwrap(), "first unlink removes");
+    assert!(memberships_of(&s, &repo).await.is_empty(), "row is gone");
+    assert!(
+        !s.unlink_workspace_repository(&a, &repo).await.unwrap(),
+        "second unlink finds nothing and says so"
+    );
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn unlink_for_folder_resolves_and_misses_cleanly() {
+    let s = pg_store().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let (a, b, folder, repo) = membership_fixtures(&s, &tag).await;
+
+    s.link_workspace_repository_for_folder(&folder, &a).await.unwrap();
+    assert_eq!(memberships_of(&s, &repo).await, vec![(a, "manual".to_string())]);
+    assert!(s.unlink_workspace_repository_for_folder(&folder, &a).await.unwrap());
+    assert!(memberships_of(&s, &repo).await.is_empty());
+    assert!(!s.unlink_workspace_repository_for_folder(&folder, &a).await.unwrap());
+
+    // A folder carrying no repository unlinks nothing — false, not an error.
+    let stray = create_test_folder_unattributed(&s, &format!("memb-{tag}-stray")).await;
+    assert!(!s.unlink_workspace_repository_for_folder(&stray, &a).await.unwrap());
+    drop_folder(&s, &stray).await;
+
+    drop_membership_fixtures(&s, &folder, &[a, b]).await;
+}
+
+#[tokio::test]
+async fn merge_and_split_carry_membership_source() {
+    let s = pg_store().await;
+    let uniq = uuid::Uuid::new_v4().simple().to_string();
+
+    // ── Merge half: carried rows keep source; a pair on both sides with
+    // either side manual resolves to manual.
+    let src = s.create_workspace(&format!("memb-{uniq}-src"), None, None).await.unwrap();
+    let tgt = s.create_workspace(&format!("memb-{uniq}-tgt"), None, None).await.unwrap();
+    let (f1, r1) = create_test_repo_folder(
+        &s,
+        &format!("memb{uniq}one"),
+        &format!("/_test/memb-{uniq}/one"),
+        &format!("test/memb-{uniq}/one"),
+        "git",
+    )
+    .await;
+    let (f2, r2) = create_test_repo_folder(
+        &s,
+        &format!("memb{uniq}two"),
+        &format!("/_test/memb-{uniq}/two"),
+        &format!("test/memb-{uniq}/two"),
+        "git",
+    )
+    .await;
+    // r1: manual in src, scan in tgt (conflict → manual must win).
+    s.link_workspace_repository(&src, &r1).await.unwrap();
+    s.link_workspace_repository_with_source(&tgt, &r1, WorkspaceMembershipSource::Scan)
+        .await
+        .unwrap();
+    // r2: scan in src only (carries across as scan).
+    s.link_workspace_repository_with_source(&src, &r2, WorkspaceMembershipSource::Scan)
+        .await
+        .unwrap();
+
+    s.merge_workspaces(&src, &tgt).await.unwrap();
+
+    let mut got = memberships_of(&s, &r1).await;
+    got.retain(|(w, _)| *w == tgt);
+    assert_eq!(got, vec![(tgt, "manual".to_string())], "merge conflict: manual wins");
+    assert_eq!(
+        memberships_of(&s, &r2).await,
+        vec![(tgt, "scan".to_string())],
+        "carried scan row keeps its source"
+    );
+    drop_folder(&s, &f1).await;
+    drop_folder(&s, &f2).await;
+    s.delete_workspace(&tgt).await.ok();
+
+    // ── Split half: a same-name merged workspace (two repos, one scan +
+    // one manual row) heals into two workspaces; sources ride along.
+    let mname = format!("mgsrc-{uniq}");
+    let mw = s.create_workspace(&mname, None, None).await.unwrap();
+    let (fa, ra) = create_test_repo_folder(
+        &s,
+        &mname,
+        &format!("/_test/memb-{uniq}/sa/site"),
+        &format!("test/memb-{uniq}/sa"),
+        "git",
+    )
+    .await;
+    let (fb, rb) = create_test_repo_folder(
+        &s,
+        &mname,
+        &format!("/_test/memb-{uniq}/sb/site"),
+        &format!("test/memb-{uniq}/sb"),
+        "git",
+    )
+    .await;
+    s.link_workspace_repository_with_source(&mw, &ra, WorkspaceMembershipSource::Scan)
+        .await
+        .unwrap();
+    s.link_workspace_repository(&mw, &rb).await.unwrap(); // manual
+
+    s.heal_merged_workspaces().await.unwrap();
+
+    let ma = memberships_of(&s, &ra).await;
+    let mb = memberships_of(&s, &rb).await;
+    assert_eq!(ma.len(), 1, "scan repo ends in exactly one workspace: {ma:?}");
+    assert_eq!(ma[0].1, "scan", "split row keeps the scan source");
+    assert_eq!(mb.len(), 1, "manual repo ends in exactly one workspace: {mb:?}");
+    assert_eq!(mb[0].1, "manual", "split row keeps the manual source");
+    assert_ne!(ma[0].0, mb[0].0, "the heal split them into distinct workspaces");
+
+    drop_folder(&s, &fa).await;
+    drop_folder(&s, &fb).await;
+    s.delete_workspace(&ma[0].0).await.ok();
+    s.delete_workspace(&mb[0].0).await.ok();
+    s.delete_workspace(&mw).await.ok();
+}

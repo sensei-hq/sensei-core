@@ -562,6 +562,7 @@ pub mod delivery;
 mod dojo;
 mod extensions;
 pub mod folders;
+pub use folders::WorkspaceMembershipSource;
 mod git_history;
 mod governance;
 mod graph;
@@ -593,12 +594,13 @@ mod orm_reads;
 mod pruner;
 mod schema_store;
 pub use call_sites::{CallSiteColumns, StoredCallSite};
+pub use library::LibraryLookupError;
 pub use logs::Abandonments;
 pub use neighbourhood::NeighbourNode;
 pub use pruner::PruneReport;
 #[cfg(any(test, feature = "test-support"))]
 pub use schema_store::StoredSchemaRef;
-pub use schema_store::{StoredDep, StoredSchemaEntity, UnplacedRef};
+pub use schema_store::{PendingRefResolution, StoredDep, StoredSchemaEntity, UnplacedRef};
 mod patterns;
 pub mod personas;
 /// Named outside this module because THREE callers now share it — the scheduled

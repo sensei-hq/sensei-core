@@ -27,7 +27,9 @@
 use super::javascript;
 use super::{LanguageAdapter, ReadError, Source, TypeHomes};
 use crate::resolve::Grammar;
-use sensei_model::model::code_graph::facts::{FileFacts, Fqn, Language};
+use sensei_model::model::code_graph::facts::{
+    DeclaredType, FileFacts, Fqn, Language, Symbol, SymbolKind, Visibility,
+};
 use sensei_model::model::code_graph::fqn::FqnError;
 
 /// Svelte, as the registry sees it. It DELEGATES to TypeScript rather than
@@ -88,11 +90,24 @@ pub fn read(source: &Source<'_>, types: &TypeHomes) -> Result<FileFacts, ReadErr
         from.clone(),
         javascript::Markup::Svelte,
     )?;
-    // A component is a module like any other file. See `common::file_module`.
+    // The component declares ITSELF (#26): a findable Function named by the
+    // file, Public because a component is exported by being the file. The
+    // FQN keeps its mod suffix (Reach::Mod) — deliberate: resolution keys
+    // on FQN strings, and the kind flip is what search reads. Kind-only
+    // parity with `common::file_module` (no params, Unstated type).
     let its_own = from.clone();
     found.symbols.insert(
         0,
-        super::common::file_module(from, javascript::module_name_of(source.module), source.text),
+        Symbol {
+            fqn: from,
+            kind: SymbolKind::Function,
+            name: javascript::module_name_of(source.module).to_string(),
+            span: super::common::whole_file(source.text),
+            visibility: Visibility::Public,
+            docstring: None,
+            declared_type: DeclaredType::Unstated,
+            params: Vec::new(),
+        },
     );
     let entered = super::common::import_references(Language::TypeScript, &found.imports, &its_own);
     found.references.extend(entered);
@@ -278,6 +293,8 @@ mod tests {
 
     /// A component with no script is a component, not a failed read: its markup
     /// is still use sites, and `Ok` with no symbols is the honest answer.
+    /// The component declares ITSELF as a findable Function (#26) — a file
+    /// that declares no node has nothing an import can point at.
     #[test]
     fn a_component_with_no_script_declares_only_itself() {
         let facts = facts("<p>{title}</p>\n");
@@ -285,13 +302,34 @@ mod tests {
             facts.symbols.iter().map(|s| s.fqn.as_str()).collect::<Vec<&str>>(),
             vec!["typescript·pkg·lib·Comp·mod"],
             "a component with no script declares nothing OF ITS OWN — but it is still a \
-             module, and a file that declares no node has nothing an import can point at"
+             component, and a file that declares no node has nothing an import can point at"
         );
         assert_eq!(
             facts.symbols[0].kind,
-            sensei_model::model::code_graph::facts::SymbolKind::Module
+            sensei_model::model::code_graph::facts::SymbolKind::Function
+        );
+        assert_eq!(
+            facts.symbols[0].visibility,
+            sensei_model::model::code_graph::facts::Visibility::Public
         );
         assert_eq!(facts.language, Language::TypeScript);
+    }
+
+    /// With a script present the component symbol still leads, findable by
+    /// name and kind, and the script's own symbols follow (#26).
+    #[test]
+    fn a_component_with_a_script_leads_with_itself() {
+        let facts = facts("<script>\nfunction go() {}\n</script>\n<p>{go()}</p>\n");
+        assert_eq!(facts.symbols[0].name, "Comp");
+        assert_eq!(
+            facts.symbols[0].kind,
+            sensei_model::model::code_graph::facts::SymbolKind::Function
+        );
+        assert!(
+            facts.symbols.iter().any(|s| s.name == "go"),
+            "script symbols still declared: {:?}",
+            facts.symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>()
+        );
     }
 
     /// The style block is CSS. Reading it as script would produce a tree full

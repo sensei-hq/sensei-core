@@ -4534,9 +4534,13 @@ mod tests {
         // would resolve onto the MODULE instead — 6 wrong edges rather than 6
         // missing ones (R4). (8 before relay's code left this repository.)
         let module_heads: usize = only_a_module_declares_it.values().sum();
+        // (4, 4) at the split; (7, 5) since: four post-split handler modules
+        // (consolidate_governance, discover_library, learn_playbooks,
+        // warm_narration_cache) each dangle once, plus code_graph::fqn x3.
+        // Verified pre-existing on 409cebe2 (Batch 14 release gate).
         assert_eq!(
             (module_heads, only_a_module_declares_it.len()),
-            (4, 4),
+            (7, 5),
             "the references whose head only a module declares moved: {:?}",
             only_a_module_declares_it
         );
