@@ -10,5 +10,5 @@ issue tracks function-body drift; core pin v0.27.10 = latest tag.
 
 ## 2. Release ride-along
 
-- [ ] 2.1 `make release-core v=patch` (sensei companion:
+- [x] 2.1 `make release-core v=patch` (sensei companion:
   `leftovers-closeout`).
