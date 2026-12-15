@@ -13,8 +13,8 @@
     "P4 release (T9, human)",
     "P5 shell (T10-T12)"
   ],
-  "current_phase": "P1 core signals",
-  "current_task": "phase-1 review (whole slice T1-T3)",
+  "current_phase": "P2 core figures",
+  "current_task": "T4",
   "completed": [
     "T1",
     "T2",
@@ -28,7 +28,7 @@
     "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value — probed for not_private. Needs a user decision / separate fix.",
     "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split."
   ],
-  "next_command": "/sensei:review over T1-T3 (phase 1 whole slice), then /sensei:build T4",
+  "next_command": "/sensei:build T4 (version guard: SessionSignals.version_current; phase keys not_derived while a linked session's mark is below v3)",
   "commits": {
     "spec_fix": "5e15d276",
     "T1_red": "bb60eca7",
@@ -45,5 +45,8 @@
   ],
   "carry_forward": [
     "T5: P3's 'a tie goes to the marker' must compare `at` and prefer phase_marker over spec_edit/code_edit, not take the first candidate in signal order (derive_signals' stable sort leaves a same-ts spec_edit before the marker; real case: session 568ec3c4, ts 1794300490451, events 9630/9633/9641). Red test: spec_edit then /sensei:plan prompt at one ts -> P source marker, evidence /sensei:plan."
-  ]
+  ],
+  "phase_gates": {
+    "P1": "pass 2026-12-14 (review: 0 critical/high in code; 1 HIGH + 2 MEDIUM doc findings fixed in 6bea8b1e; LOWs recorded)"
+  }
 }
