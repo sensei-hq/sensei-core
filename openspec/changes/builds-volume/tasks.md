@@ -14,6 +14,23 @@ surfacing follows in sensei once the report exists.
   + `builds_reclaim` scheduler tick, spawned beside the other
   pruners in senseid.
 
+## 0A. Phase 2 — silent link-on-register + repair (active)
+
+Consent resolved 2026-12-14 (bfda6378, c8b64b3f): onboarding approves
+volume creation once; linking/repair then silent; opt-out is the
+existing watch-root exclusion configuration.
+
+- [ ] 0A.1 Red: link semantics (real target moves + symlink +
+  CACHEDIR.TAG; no-target workspace links directly; existing
+  non-empty volume folder set aside `.stale-<ts>` on repair;
+  tracked/other-link/excluded untouched; failed move leaves local
+  target) + `link_candidates` filter (exclusions, volume-internal).
+- [ ] 0A.2 `apply_link`/`link_candidates` in `builds_volume.rs`
+  (script parity with `link-build-dir`) + `builds_link` scheduler
+  tick (config root, missing-volume no-op, fail-closed exclusions
+  per root), spawned beside `builds_reclaim` in senseid; schedule
+  rows seeded for both builds ticks.
+
 ## 1. Red tests first
 
 - [x] 1.1 `folder_name` mirrors link-build-dir (inside and

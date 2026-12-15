@@ -54,3 +54,47 @@ be operator-configurable (`builds_volume.keep_days`,
 
 - **WHEN** the tick runs and the volume holds an idle stale copy
 - **THEN** the copy is removed and the pass reports it cleaned
+
+### Requirement: Silent link-on-register and repair
+
+Once the builds volume exists (the daemon SHALL NOT create it —
+creation is the approved onboarding setup step), the daemon SHALL
+silently link every discovered unlinked workspace and repair broken
+links by the same move, leaving linked (missing folder recreated),
+other-symlink, git-tracked, volume-internal, and
+exclusion-opted-out workspaces untouched. There is no daemon-side
+consent list: exclusions are the user's existing ignore
+configuration. Failures are recorded per workspace, never stop the
+pass, and a failed move leaves a working local `target/`.
+
+#### Scenario: new workspace links silently
+
+- **WHEN** a discovered workspace holds a real `target/` directory
+  and the volume exists
+- **THEN** `target/` is a symlink to its volume folder holding the
+  moved contents and a `CACHEDIR.TAG`, and the link is hidden from
+  git via `.git/info/exclude`
+
+#### Scenario: workspace without a target yet links directly
+
+- **WHEN** a discovered workspace has no `target/` at all
+- **THEN** its volume folder is created with a `CACHEDIR.TAG` and
+  `target/` symlinks to it
+
+#### Scenario: repair after a stray cargo clean
+
+- **WHEN** a previously linked workspace's symlink is gone and a real
+  local `target/` exists again beside a non-empty volume folder
+- **THEN** the volume folder is set aside as `.stale-<ts>`, the local
+  `target/` moves onto the volume, and the symlink is restored
+
+#### Scenario: opted-out and left-alone workspaces stay untouched
+
+- **WHEN** a workspace sits under a watch-root exclusion prefix, its
+  `target/` is git-tracked, or it symlinks elsewhere
+- **THEN** the pass does not move or replace anything for it
+
+#### Scenario: missing volume is a no-op
+
+- **WHEN** the configured volume root does not exist
+- **THEN** the pass changes nothing on disk
