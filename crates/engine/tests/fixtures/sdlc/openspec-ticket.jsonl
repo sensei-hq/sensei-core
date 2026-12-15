@@ -137,8 +137,8 @@
 {"id": 137, "ts": 1796900387893, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t66"}
 {"id": 138, "ts": 1796900395670, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t67"}
 {"id": 139, "ts": 1796900408467, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t67"}
-{"id": 140, "ts": 1796900408492, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21.sh"}
-{"id": 141, "ts": 1796900408547, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21.sh", "response_type": "create"}
+{"id": 140, "ts": 1796900408492, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21/n22/n23/n24/n25/n26.sh"}
+{"id": 141, "ts": 1796900408547, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21/n22/n23/n24/n25/n26.sh", "response_type": "create"}
 {"id": 142, "ts": 1796900408567, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t69"}
 {"id": 143, "ts": 1796900410789, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t69"}
 {"id": 144, "ts": 1796900410811, "event_type": "UserPromptSubmit", "prompt": "<task-notification>x</task-notification>"}

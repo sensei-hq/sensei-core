@@ -125,6 +125,8 @@ pub struct Numerators {
     pub build_fail: Option<i64>,
     pub recovery_ms_sum: Option<i64>,
     pub recovery_n: Option<i64>,
+    /// Phase milliseconds (ticket-phase-inference P6): local, for P5's invariant;
+    /// not on the dōjō wire, which `dojo::delivery` lists explicitly.
     pub analyze_ms: Option<i64>,
     pub plan_ms: Option<i64>,
     pub execute_ms: Option<i64>,
