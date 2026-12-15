@@ -79,3 +79,33 @@ impl Assistant for McpFileAssistant {
         remove_sensei_from_json(&self.config_path(), self.mcp_key)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Claude Desktop keeps its subscription session in its own config
+    // (`oauth:tokenCache*`); the generic file assistant must see it or
+    // every subscription transition for claude-desktop refuses.
+    #[test]
+    fn claude_desktop_subscription_probe_reads_token_cache_presence() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.json");
+        assert!(!claude_desktop_subscription_present_at(&config), "absent file, no login");
+
+        std::fs::write(&config, r#"{"locale":"en"}"#).unwrap();
+        assert!(!claude_desktop_subscription_present_at(&config), "launched but never signed in");
+
+        std::fs::write(&config, r#"{"oauth:tokenCache":""}"#).unwrap();
+        assert!(!claude_desktop_subscription_present_at(&config), "empty cache is no credential");
+
+        std::fs::write(&config, r#"{"oauth:tokenCache":"opaque"}"#).unwrap();
+        assert!(claude_desktop_subscription_present_at(&config), "signed-in token cache");
+
+        std::fs::write(&config, r#"{"oauth:tokenCacheV2":"opaque"}"#).unwrap();
+        assert!(claude_desktop_subscription_present_at(&config), "v2 token cache");
+
+        std::fs::write(&config, "not json").unwrap();
+        assert!(!claude_desktop_subscription_present_at(&config), "malformed reads as no login");
+    }
+}
