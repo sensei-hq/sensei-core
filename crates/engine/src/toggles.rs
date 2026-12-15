@@ -374,6 +374,7 @@ const MODULE_ROUTES: &[(&str, &str)] = &[
     ("/api/learnings", "learnings-knowledge"),
     ("/api/consolidation", "learnings-knowledge"),
     ("/api/metrics", "metrics-impact"),
+    ("/api/cost/report", "metrics-impact"),
     ("/api/impact", "metrics-impact"),
     ("/api/verdicts", "metrics-impact"),
     ("/api/reason-codes", "metrics-impact"),
