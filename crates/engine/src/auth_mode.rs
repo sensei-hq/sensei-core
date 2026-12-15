@@ -183,6 +183,59 @@ pub async fn transition_auth_mode(
     }
 }
 
+/// One environment edit a spawn must make for the child to bill the
+/// configured credential kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnvEdit {
+    Set(String, String),
+    Remove(String),
+}
+
+impl EnvEdit {
+    /// Apply this edit to a child process about to spawn.
+    pub fn apply(&self, cmd: &mut std::process::Command) {
+        match self {
+            Self::Set(name, value) => {
+                cmd.env(name, value);
+            }
+            Self::Remove(name) => {
+                cmd.env_remove(name);
+            }
+        }
+    }
+}
+
+/// The spawn environment for one assistant process, as a pure function
+/// of (provider API-key variables, configured mode, resolved
+/// credential): `subscription` removes the provider variables so the
+/// CLI's own login applies — a resolved credential never leaks in;
+/// `api_key` sets the primary variable from the resolved credential,
+/// and a missing/blank credential refuses BEFORE any process starts,
+/// naming the remedy. An adapter declaring no variables (file-based
+/// credential, e.g. muse) is unaffected in either mode. Mode is
+/// authoritative: no silent fallback across kinds.
+pub fn spawn_env_edits(
+    vars: &[&str],
+    mode: AuthMode,
+    credential: Option<&str>,
+) -> Result<Vec<EnvEdit>, String> {
+    match mode {
+        AuthMode::Subscription => {
+            Ok(vars.iter().map(|v| EnvEdit::Remove((*v).to_string())).collect())
+        }
+        AuthMode::ApiKey => {
+            let Some(primary) = vars.first() else { return Ok(Vec::new()) };
+            match credential.map(str::trim).filter(|k| !k.is_empty()) {
+                Some(key) => Ok(vec![EnvEdit::Set(primary.to_string(), key.to_string())]),
+                None => Err(format!(
+                    "no api_key credential resolves for {primary} — set {primary} or store \
+                     the key for this router, then retry"
+                )),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,8 +245,9 @@ mod tests {
 
     #[test]
     fn subscription_spawn_strips_provider_key_vars() {
-        let edits = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::Subscription, Some("sk-live"))
-            .unwrap();
+        let edits =
+            spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::Subscription, Some("sk-live"))
+                .unwrap();
         assert_eq!(edits, vec![EnvEdit::Remove("ANTHROPIC_API_KEY".to_string())]);
         // A resolved credential never leaks into a subscription spawn:
         // no silent fallback across kinds in either direction.
@@ -203,11 +257,9 @@ mod tests {
 
     #[test]
     fn api_key_spawn_injects_resolved_key_under_primary_var() {
-        let edits = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::ApiKey, Some("sk-1")).unwrap();
-        assert_eq!(
-            edits,
-            vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-1".to_string())]
-        );
+        let edits =
+            spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::ApiKey, Some("sk-1")).unwrap();
+        assert_eq!(edits, vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-1".to_string())]);
     }
 
     #[test]
@@ -229,15 +281,12 @@ mod tests {
 
     #[test]
     fn spawn_env_for_resolves_adapter_vars_and_rejects_unknown() {
-        let edits = crate::assistants::spawn_env_for("claude-code", AuthMode::Subscription, None)
-            .unwrap();
+        let edits =
+            crate::assistants::spawn_env_for("claude-code", AuthMode::Subscription, None).unwrap();
         assert_eq!(edits, vec![EnvEdit::Remove("ANTHROPIC_API_KEY".to_string())]);
         let edits = crate::assistants::spawn_env_for("claude-code", AuthMode::ApiKey, Some("sk-2"))
             .unwrap();
-        assert_eq!(
-            edits,
-            vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-2".to_string())]
-        );
+        assert_eq!(edits, vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-2".to_string())]);
         let err = crate::assistants::spawn_env_for("no-such", AuthMode::ApiKey, Some("sk"))
             .expect_err("unknown assistant has no spawn env");
         assert!(err.contains("no-such"), "{err}");
@@ -248,13 +297,23 @@ mod tests {
         let mut cmd = std::process::Command::new("true");
         cmd.env("ANTHROPIC_API_KEY", "stale");
         EnvEdit::Remove("ANTHROPIC_API_KEY".to_string()).apply(&mut cmd);
-        let envs: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))).collect();
+        let envs: Vec<_> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))
+            })
+            .collect();
         assert!(
             envs.iter().any(|(k, v)| k == "ANTHROPIC_API_KEY" && v.is_none()),
             "the stale key is removed for the child: {envs:?}"
         );
         EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "fresh".to_string()).apply(&mut cmd);
-        let envs: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))).collect();
+        let envs: Vec<_> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))
+            })
+            .collect();
         assert!(
             envs.iter().any(|(k, v)| k == "ANTHROPIC_API_KEY" && v.as_deref() == Some("fresh")),
             "the resolved key reaches the child: {envs:?}"

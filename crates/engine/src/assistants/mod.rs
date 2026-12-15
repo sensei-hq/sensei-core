@@ -214,6 +214,25 @@ pub fn auth_target_resolvable(
     Some(resolvable)
 }
 
+/// The spawn-environment edits for spawning assistant `assistant_id`
+/// in `mode` with `credential` (the resolved api-key credential,
+/// `None` in subscription mode): the adapter's provider variables
+/// resolved by id, then [`spawn_env_edits`](crate::auth_mode::spawn_env_edits).
+/// Unknown ids refuse by name.
+pub fn spawn_env_for(
+    assistant_id: &str,
+    mode: crate::auth_mode::AuthMode,
+    credential: Option<&str>,
+) -> Result<Vec<crate::auth_mode::EnvEdit>, String> {
+    let all = all_assistants();
+    let assistant = all
+        .iter()
+        .find(|a| a.id() == assistant_id)
+        .ok_or_else(|| format!("unknown assistant {assistant_id}"))?;
+    crate::auth_mode::spawn_env_edits(assistant.provider_env_vars(), mode, credential)
+        .map_err(|why| format!("{assistant_id}: {why}"))
+}
+
 pub fn auth_statuses(
     modes: &std::collections::HashMap<String, crate::auth_mode::AuthMode>,
     env_present: &dyn Fn(&str) -> bool,
