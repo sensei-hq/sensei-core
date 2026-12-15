@@ -86,6 +86,78 @@ async fn an_enum_an_older_release_created_gains_the_values_this_release_added() 
     assert!(values.contains("decision"), "model_capability after the upgrade: {values}");
 }
 
+// Issue #33: the four `apply/before` enum hooks add their value before the
+// reconcile runs, and the reconcile's own planned `ADD VALUE` (no
+// `IF NOT EXISTS`) then fails on databases predating the value. One test
+// per hooked enum, each starting from the type without its hooked value.
+#[tokio::test]
+#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+async fn a_tracker_kind_without_gitlab_or_github_gains_both_on_upgrade() {
+    let db = Scratch::new("tracker_kind");
+    let backups = tempfile::tempdir().unwrap();
+    psql(&db.0, "create schema sensei; create type sensei.tracker_kind as enum ('jira')");
+
+    sensei_foundation::database::deploy_to(&db.url(), &design_dir(), backups.path())
+        .await
+        .expect("an upgrade deploys over the older database");
+
+    let values = psql(&db.0, "select enum_range(null::sensei.tracker_kind)::text");
+    assert_eq!(values, "{jira,gitlab,github}", "tracker_kind after the upgrade: {values}");
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+async fn a_writeback_status_without_not_private_gains_it_on_upgrade() {
+    let db = Scratch::new("writeback");
+    let backups = tempfile::tempdir().unwrap();
+    psql(
+        &db.0,
+        "create schema sensei; create type sensei.tracker_writeback_status as enum \
+           ('ok', 'forbidden', 'field_invalid', 'comment_removed', 'not_found', \
+            'rate_limited', 'error')",
+    );
+
+    sensei_foundation::database::deploy_to(&db.url(), &design_dir(), backups.path())
+        .await
+        .expect("an upgrade deploys over the older database");
+
+    let values = psql(&db.0, "select enum_range(null::sensei.tracker_writeback_status)::text");
+    assert!(values.ends_with("not_private}"), "tracker_writeback_status after: {values}");
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres — rust.yml runs these with --ignored"]
+async fn a_task_kind_without_classify_turn_intent_gains_it_on_upgrade() {
+    let db = Scratch::new("task_kind");
+    let backups = tempfile::tempdir().unwrap();
+    psql(
+        &db.0,
+        "create schema sensei; create type sensei.task_execution_kind as enum \
+           ('scan_root', 'scan_git_history', 'process_git_folder', 'process_folder', \
+            'process_file', 'process_manifest', 'process_repo_files', 'compile_projects', \
+            'build_core', 'delete_file', 'delete_folder', 'branch_switch', 'extract_deps', \
+            'embed_nodes', 'detect_communities', 'resolve_libs', 'import_lib', \
+            'index_library', 'index_library_page', 'ingest_captures', 'ingest_capture', \
+            'finalize_transcript_wave', 'analyze_workspace', 'analyze_session_process', \
+            'reconcile_repo_metadata', 'compute_workspace_metrics', 'compute_group_metrics', \
+            'compute_health', 'backfill_coverage', 'measure_verdicts', \
+            'classify_pending_verdicts', 'aggregate_corrections', 'aggregate_tool_insights', \
+            'consolidate_governance', 'warm_narration_cache', 'learn_playbooks', \
+            'scan_doc_drift', 'publish_relay_segments', 'advance_run', 'publish_run', \
+            'tracker_discover', 'discover_library', 'measure_complexity', \
+            'build_connections', 'resolve_edges', 'plan_metric_days', 'compute_metrics', \
+            'reconcile_identity', 'backfill_transcripts', 'backfill_transcript_file', \
+            'import_dbd_schema', 'derive_orm_schema')",
+    );
+
+    sensei_foundation::database::deploy_to(&db.url(), &design_dir(), backups.path())
+        .await
+        .expect("an upgrade deploys over the older database");
+
+    let values = psql(&db.0, "select enum_range(null::sensei.task_execution_kind)::text");
+    assert!(values.ends_with("classify_turn_intent}"), "task_execution_kind after: {values}");
+}
+
 #[tokio::test]
 #[ignore = "needs Postgres — rust.yml runs these with --ignored"]
 async fn a_fresh_install_from_the_schema_inside_the_binary_gets_the_whole_schema_and_its_seed() {
