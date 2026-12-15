@@ -99,3 +99,36 @@ jobs:
             mkdir -p ~/.local/share/keyrings
             printf "\n" | gnome-keyring-daemon --daemonize --unlock --components=secrets
             cargo test -p sensei-engine --lib gateway_keys'
+
+  # Issue #33: the upgrade-deploy tests need Postgres and are #[ignore]d out
+  # of the fast suite; this job is where they actually run, so an upgrade
+  # regression (e.g. an enum hook double-adding a value) fails CI red.
+  deploy-upgrade:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sensei_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0 # v2
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Upgrade-deploy tests against Postgres
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sensei_test
+        run: cargo test -p sensei-foundation --test deploy_upgrade -- --ignored
