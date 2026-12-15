@@ -321,6 +321,36 @@ mod tests {
     }
 
     #[test]
+    fn family_mode_requires_member_agreement() {
+        use std::collections::HashMap;
+        let modes: HashMap<String, AuthMode> =
+            [("claude-code".to_string(), AuthMode::Subscription)].into_iter().collect();
+        // One member: its mode.
+        assert_eq!(family_mode(&modes, &["claude-code".to_string()]), AuthMode::Subscription);
+        // Unset members abstain: one member's explicit mode is the
+        // family's, or the common case (claude-code set, its sibling
+        // unset) could never read as subscription.
+        assert_eq!(
+            family_mode(&modes, &["claude-code".to_string(), "claude-desktop".to_string()]),
+            AuthMode::Subscription
+        );
+        // Explicitly split members conflict — the default kind, never a guess.
+        let split_modes: HashMap<String, AuthMode> = [
+            ("claude-code".to_string(), AuthMode::Subscription),
+            ("claude-desktop".to_string(), AuthMode::ApiKey),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            family_mode(&split_modes, &["claude-code".to_string(), "claude-desktop".to_string()]),
+            AuthMode::ApiKey
+        );
+        // No members: the default.
+        assert_eq!(family_mode(&modes, &[]), AuthMode::ApiKey);
+        assert_eq!(family_mode(&modes, &["muse".to_string()]), AuthMode::ApiKey);
+    }
+
+    #[test]
     fn db_values_parse_and_round_trip() {
         assert_eq!(AuthMode::parse_db("api_key"), Some(AuthMode::ApiKey));
         assert_eq!(AuthMode::parse_db("subscription"), Some(AuthMode::Subscription));

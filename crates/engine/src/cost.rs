@@ -206,6 +206,45 @@ mod tests {
         assert!((thirty - 200.0).abs() < 3.0, "≈ one month's fee, got {thirty}");
     }
 
+    // ── Split by credential kind (openspec assistant-auth-modes) ───
+
+    #[test]
+    fn mixed_install_split_prices_only_the_subscription_side() {
+        use crate::auth_mode::AuthMode;
+
+        let surfaces = vec![
+            ("claude".to_string(), AuthMode::Subscription, 1000),
+            ("muse".to_string(), AuthMode::ApiKey, 500),
+        ];
+        let split = split_cost_by_kind(&surfaces, Some(&max20()), 30);
+        assert_eq!(split.subscription_tokens, 1000);
+        assert_eq!(split.api_key_tokens, 500);
+        // The subscription side carries the plan's window fee; the
+        // api-key side carries tokens only — no money figure exists
+        // for it anywhere in the split.
+        let allocated = split.subscription_allocated.expect("plan priced for subscription side");
+        assert!((allocated - max20().window_cost(30)).abs() < 1e-9, "{allocated}");
+        assert_eq!(split.surfaces.len(), 2);
+        let claude = split.surfaces.iter().find(|s| s.surface == "claude").unwrap();
+        assert_eq!(claude.mode, AuthMode::Subscription);
+        assert_eq!(claude.tokens, 1000);
+    }
+
+    #[test]
+    fn unconfigured_plan_allocates_nothing_and_api_key_never_prices() {
+        use crate::auth_mode::AuthMode;
+
+        let surfaces = vec![("claude".to_string(), AuthMode::Subscription, 10)];
+        let split = split_cost_by_kind(&surfaces, None, 30);
+        assert_eq!(split.subscription_allocated, None, "no plan, no fabricated figure");
+
+        let api_only = vec![("muse".to_string(), AuthMode::ApiKey, 10)];
+        let split = split_cost_by_kind(&api_only, Some(&max20()), 30);
+        assert_eq!(split.subscription_allocated, None, "no subscription surface, no allocation");
+        assert_eq!(split.api_key_tokens, 10);
+        assert_eq!(split.subscription_tokens, 0);
+    }
+
     /// Session API cost C3: the seeded list is Anthropic's published one
     /// (platform.claude.com/docs/en/about-claude/pricing, read 2026-10-23).
     #[test]
