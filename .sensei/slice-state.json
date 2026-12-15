@@ -14,22 +14,23 @@
     "P5 shell (T10-T12)"
   ],
   "current_phase": "P2 core figures",
-  "current_task": "T5",
+  "current_task": "P2 whole-slice review, then T6",
   "completed": [
     "T1",
     "T2",
     "T3",
-    "T4"
+    "T4",
+    "T5"
   ],
   "claims_rerun": "2026-12-14 at build start: all hold; line drift only (SIGNAL_FIGURES ticket.rs:130, loop :208). reason_codes.jsonl rows use '\": \"' spacing.",
   "decomposition_T1": "stages.rs: Phase{Plan,Execute}+as_str; StageMarker; STAGE_MARKERS; skill_stage(skill)->Option<(Phase,&'static str)> (equal or ends ':'+entry); command_stage(cmd)->Option<(Phase,&'static str)> (ASCII case-insensitive equality)",
   "gate_status": "pass",
   "open_questions": [],
   "known_broken": [
-    "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value — probed for not_private. Needs a user decision / separate fix.",
+    "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value \u2014 probed for not_private. Needs a user decision / separate fix.",
     "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split."
   ],
-  "next_command": "/sensei:build T5 (boundaries, capping, minutes, null table, TicketSdlc fields, fixtures)",
+  "next_command": "P2 whole-slice review (T4-T5: e83f1335..cbb75472), then /sensei:build T6",
   "commits": {
     "spec_fix": "5e15d276",
     "T1_red": "bb60eca7",
@@ -38,17 +39,23 @@
     "spec_T3": "82796f9b",
     "T3_red": "2612443f",
     "spec_T4": "e83f1335",
-    "T4_red": "6fa0ce87"
+    "T4_red": "6fa0ce87",
+    "spec_T5": "0bc40207",
+    "T5_red": "b191ab12",
+    "T5": "2352b8e6",
+    "T5_gate3": "cbb75472"
   },
   "amendments": [
     "T1 pre-implementation audit (2026-12-14): P2 gained opsx:* skill forms (a command run via the Skill tool is <namespace>:<command>, C40), openspec-update-change + /opsx:update + /openspec-update-change (C41), and an Overrides row for the full-name/':'+entry match rule. sensei-muse stays a follow-up: it targets a different host (.muse-plugin).",
     "T2 (2026-12-14): no apply/before hook for the enum append; the daemon's reconcile appends it, and a hook makes the upgrade fail (C44). new deploy_upgrade test a_session_signal_kind_an_older_release_created_gains_the_phase_kinds, run by hand (no CI runs --ignored, C43). Carry to T7: tracker_metric append also needs NO hook; add a tracker_metric deploy_upgrade test (34 previous labels); P7 now says no hook.",
     "T3 (2026-12-14): gate 3's E is the IDE-prefixed /openspec-apply-change marker at 16:22:47.783 (C45), not code_edit 16:23:15; P8 example note corrected. T5's fixture test must assert that.",
     "Phase-1 review (2026-12-14): P9 widened (S2 rule table, projection sentence, S6 'derivation must be current', blueprint B9 + amends list); gate 14 names the real test; P7 says no hook for tracker_metric. design.yaml's 'dbd never adds a value' comment and the not_private hook guard test are #33's.",
-    "T4 audit (2026-12-15): version_current is derive_version = DERIVE_VERSION (not >=; matches the pass's <>); gate 10 / Not changed allow version_current: true in the two exhaustive SessionSignals literals; doc comments gain the phase-figure exception. T5 must override phase keys inside compute()'s parent-blocked early return (engine ticket.rs:200-208)."
+    "T4 audit (2026-12-15): version_current is derive_version = DERIVE_VERSION (not >=; matches the pass's <>); gate 10 / Not changed allow version_current: true in the two exhaustive SessionSignals literals; doc comments gain the phase-figure exception. T5 must override phase keys inside compute()'s parent-blocked early return (engine ticket.rs:200-208).",
+    "T5 audit (2026-12-15, 2 reviewers, 1 HIGH 2 MEDIUM 3 LOW, all spec): gate 10 allows fixture A's Numerators literal; gate 8's awaits_derivation/whole-ticket-hold parts are T7's; gate 3/C32 name threshold 15 and the 19:00:43-19:01:00 tail slice (analyze 207317, plan 143617, execute 525815, worked 876749); stale = not at DERIVE_VERSION; stale override applied after compute()'s blocked early return; T6 adds a no-P-no-E input to every_reason_is_a_registered_code.",
+    "T5 fixture (2026-12-15, user decision): the leak guard allows .jsonl in crates/engine/tests/fixtures/sdlc/ under the transcript corpus's control: scripts/anonymize-signal-events.py generates it, a .meta.json sha256 is checked by the gate-3 test. Raw capture stays out of the repo."
   ],
   "carry_forward": [
-    "T5: P3's 'a tie goes to the marker' must compare `at` and prefer phase_marker over spec_edit/code_edit, not take the first candidate in signal order (derive_signals' stable sort leaves a same-ts spec_edit before the marker; real case: session 568ec3c4, ts 1794300490451, events 9630/9633/9641). Red test: spec_edit then /sensei:plan prompt at one ts -> P source marker, evidence /sensei:plan."
+    "T6: add current(vec![sig(Prompt,0), slice(0,1,None)]) to every_reason_is_a_registered_code with the phase_not_reached registration."
   ],
   "phase_gates": {
     "P1": "pass 2026-12-14 (review: 0 critical/high in code; 1 HIGH + 2 MEDIUM doc findings fixed in 6bea8b1e; LOWs recorded)"
