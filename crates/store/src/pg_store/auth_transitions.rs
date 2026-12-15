@@ -41,6 +41,18 @@ fn transition_row(t: AuthTransitionTuple) -> AuthTransitionRow {
 const TRANSITION_COLUMNS: &str = "id, surface_kind, surface_id, from_mode::text, \
      to_mode::text, actor, reason, created_at::text";
 
+/// One decided transition to persist, bundled: persistence functions
+/// take at most four positional parameters (architecture rule), and the
+/// six fields here are one fact, not six arguments.
+pub struct AuthTransitionWrite<'a> {
+    pub surface_kind: &'a str,
+    pub surface_id: &'a str,
+    pub from_mode: &'a str,
+    pub to_mode: &'a str,
+    pub actor: &'a str,
+    pub reason: Option<&'a str>,
+}
+
 impl PgStore {
     /// A router's current `authentication_type` (`api_key` / `subscription`
     /// / `none`), or `None` when no router has that name.
@@ -61,13 +73,10 @@ impl PgStore {
     /// naming it; nothing is written.
     pub async fn apply_auth_transition(
         &self,
-        surface_kind: &str,
-        surface_id: &str,
-        from_mode: &str,
-        to_mode: &str,
-        actor: &str,
-        reason: Option<&str>,
+        write: AuthTransitionWrite<'_>,
     ) -> Result<AuthTransitionRow, String> {
+        let AuthTransitionWrite { surface_kind, surface_id, from_mode, to_mode, actor, reason } =
+            write;
         let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
         match surface_kind {
             "router" => {

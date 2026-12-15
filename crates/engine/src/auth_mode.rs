@@ -164,14 +164,14 @@ pub async fn transition_auth_mode(
         TransitionDecision::Refuse(why) => Ok(TransitionOutcome::Refused(why)),
         TransitionDecision::Commit { from, to } => {
             let row = pg
-                .apply_auth_transition(
-                    surface.kind_str(),
-                    surface.id(),
-                    from.as_db(),
-                    to.as_db(),
+                .apply_auth_transition(sensei_store::pg_store::AuthTransitionWrite {
+                    surface_kind: surface.kind_str(),
+                    surface_id: surface.id(),
+                    from_mode: from.as_db(),
+                    to_mode: to.as_db(),
                     actor,
                     reason,
-                )
+                })
                 .await?;
             Ok(TransitionOutcome::Committed {
                 from,

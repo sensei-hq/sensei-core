@@ -594,7 +594,7 @@ mod neighbourhood;
 mod orm_reads;
 mod pruner;
 mod schema_store;
-pub use auth_transitions::{AUTH_MODES_CONFIG_KEY, AuthTransitionRow};
+pub use auth_transitions::{AUTH_MODES_CONFIG_KEY, AuthTransitionRow, AuthTransitionWrite};
 pub use call_sites::{CallSiteColumns, StoredCallSite};
 pub use library::LibraryLookupError;
 pub use logs::Abandonments;

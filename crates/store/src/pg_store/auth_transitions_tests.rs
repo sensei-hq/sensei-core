@@ -28,14 +28,14 @@ async fn apply_router_transition_flips_column_and_appends_history() {
     seed_router(&s, &name).await;
 
     let row = s
-        .apply_auth_transition(
-            "router",
-            &name,
-            "api_key",
-            "subscription",
-            "user",
-            Some("switched to subscription"),
-        )
+        .apply_auth_transition(AuthTransitionWrite {
+            surface_kind: "router",
+            surface_id: &name,
+            from_mode: "api_key",
+            to_mode: "subscription",
+            actor: "user",
+            reason: Some("switched to subscription"),
+        })
         .await
         .unwrap();
     assert_eq!(row.from_mode, "api_key");
@@ -62,9 +62,16 @@ async fn apply_assistant_transition_merges_config_preserving_siblings() {
     let b = format!("asst_{}", uuid::Uuid::new_v4());
     s.set_config("assistants.auth_modes", &format!(r#"{{"{b}":"subscription"}}"#)).await.unwrap();
 
-    s.apply_auth_transition("assistant", &a, "api_key", "subscription", "user", None)
-        .await
-        .unwrap();
+    s.apply_auth_transition(AuthTransitionWrite {
+        surface_kind: "assistant",
+        surface_id: &a,
+        from_mode: "api_key",
+        to_mode: "subscription",
+        actor: "user",
+        reason: None,
+    })
+    .await
+    .unwrap();
 
     let raw = s.get_config("assistants.auth_modes").await.unwrap().unwrap();
     let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
@@ -85,7 +92,14 @@ async fn malformed_modes_config_refuses_the_merge_and_writes_nothing() {
     s.set_config("assistants.auth_modes", "not json").await.unwrap();
 
     let err = s
-        .apply_auth_transition("assistant", &a, "api_key", "subscription", "user", None)
+        .apply_auth_transition(AuthTransitionWrite {
+            surface_kind: "assistant",
+            surface_id: &a,
+            from_mode: "api_key",
+            to_mode: "subscription",
+            actor: "user",
+            reason: None,
+        })
         .await
         .unwrap_err();
     assert!(err.contains("malformed"), "names the malformed config: {err}");
@@ -104,7 +118,14 @@ async fn transition_on_unknown_router_errors_and_writes_nothing() {
     let s = PgStore::test_store().await;
     let name = format!("missing_{}", uuid::Uuid::new_v4());
     let err = s
-        .apply_auth_transition("router", &name, "api_key", "subscription", "user", None)
+        .apply_auth_transition(AuthTransitionWrite {
+            surface_kind: "router",
+            surface_id: &name,
+            from_mode: "api_key",
+            to_mode: "subscription",
+            actor: "user",
+            reason: None,
+        })
         .await
         .unwrap_err();
     assert!(err.contains(&name), "names the unknown router: {err}");
