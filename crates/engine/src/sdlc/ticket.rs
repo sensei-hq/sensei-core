@@ -1714,7 +1714,92 @@ mod tests {
             sig(SpecEdit, 1),
             mark("execute:/sensei:build", 31),
         ]);
-        assert_eq!(strip(figures(&[fixture_a()])), strip(figures(&[with])));
+        let (before, after) = (figures(&[fixture_a()]), figures(&[with]));
+        let old = |n: Numerators| Numerators {
+            analyze_ms: None,
+            plan_ms: None,
+            execute_ms: None,
+            review_ms: None,
+            ..n
+        };
+        assert_eq!(old(before.numerators), old(after.numerators));
+        assert_eq!(strip(before), strip(after));
+    }
+
+    /// P3: the earlier candidate wins; a marker only wins a tie. A spec written by
+    /// hand before the framework command is planning.
+    #[test]
+    fn an_earlier_inferring_signal_beats_a_later_marker() {
+        let t = figures(&[current(vec![
+            slice(0, 20, None),
+            sig(SpecEdit, 2),
+            mark("plan:/sensei:plan", 5),
+            sig(CodeEdit, 8),
+            mark("execute:/sensei:build", 12),
+        ])]);
+        assert_eq!(bounds(&t)[1], ("plan", 2 * MIN, "inferred", "spec_edit"));
+        assert_eq!(bounds(&t)[2], ("execute", 8 * MIN, "inferred", "code_edit"));
+        partitions_worked_time(&t);
+    }
+
+    /// P4's cap on execute is a guard: review starts at a PR or push at or after
+    /// the first code edit, so a push before it starts nothing.
+    #[test]
+    fn a_push_before_the_first_code_edit_starts_no_review() {
+        let t = figures(&[current(vec![
+            slice(0, 20, None),
+            sig(Pushed, 5),
+            sig(CodeEdit, 10),
+            sig(Pushed, 15),
+        ])]);
+        assert_eq!(
+            bounds(&t)[1..],
+            [
+                ("execute", 10 * MIN, "inferred", "code_edit"),
+                ("review", 15 * MIN, "inferred", "pushed"),
+            ]
+        );
+        partitions_worked_time(&t);
+    }
+
+    /// Every hook-event fixture is generated, with a `.meta.json` whose sha256 still
+    /// matches: the control the leak guard's carve-out for this folder relies on.
+    #[test]
+    fn sdlc_fixtures_carry_provenance() {
+        use sha2::{Digest, Sha256};
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdlc");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).expect("the fixture folder") {
+            let f = entry.unwrap().path();
+            if f.is_dir() {
+                panic!("{} is a folder; fixtures sit directly in {}", f.display(), dir.display());
+            }
+            if f.extension().is_none_or(|x| x != "jsonl") {
+                continue;
+            }
+            seen += 1;
+            let meta_path = f.with_extension("meta.json");
+            let meta: serde_json::Value = std::fs::read_to_string(&meta_path)
+                .map(|m| serde_json::from_str(&m).expect("meta is JSON"))
+                .unwrap_or_else(|_| {
+                    panic!("{} has no .meta.json; regenerate it with scripts/anonymize-signal-events.py", f.display())
+                });
+            for key in ["case", "anonymiser_version", "fixture_sha256"] {
+                assert!(
+                    meta[key].as_str().is_some_and(|v| !v.is_empty()),
+                    "{} lacks {key}",
+                    meta_path.display()
+                );
+            }
+            let body = std::fs::read(&f).unwrap();
+            assert_eq!(
+                meta["fixture_sha256"].as_str(),
+                Some(format!("{:x}", Sha256::digest(&body)).as_str()),
+                "{} was edited after it was generated; regenerate it instead",
+                f.display()
+            );
+        }
+        assert!(seen > 0, "no fixtures in {}", dir.display());
     }
 
     #[test]

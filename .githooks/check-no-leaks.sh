@@ -300,6 +300,18 @@ self_test() {
   fail=0
   scan_paths 'crates/senseid/src/transcripts/session.jsonl' 2>/dev/null
   [ $fail -eq 1 ] && { pass=$((pass+1)); echo "  ok    transcript elsewhere blocked"; } || echo "  FAIL  transcript elsewhere blocked"; t=$((t+1))
+  # The SDLC hook-event fixtures: one folder, never below it, and only with their
+  # generated `.meta.json` in the same commit.
+  sdlc=crates/engine/tests/fixtures/sdlc
+  fail=0
+  scan_paths "$(printf '%s\n' "$sdlc/a.jsonl" "$sdlc/a.meta.json")" 2>/dev/null
+  [ $fail -eq 0 ] && { pass=$((pass+1)); echo "  ok    sdlc fixture with meta allowed"; } || echo "  FAIL  sdlc fixture with meta allowed"; t=$((t+1))
+  fail=0
+  scan_paths "$sdlc/a.jsonl" 2>/dev/null
+  [ $fail -eq 1 ] && { pass=$((pass+1)); echo "  ok    sdlc fixture without meta blocked"; } || echo "  FAIL  sdlc fixture without meta blocked"; t=$((t+1))
+  fail=0
+  scan_paths "$(printf '%s\n' "$sdlc/raw/a.jsonl" "$sdlc/raw/a.meta.json")" 2>/dev/null
+  [ $fail -eq 1 ] && { pass=$((pass+1)); echo "  ok    sdlc subfolder blocked"; } || echo "  FAIL  sdlc subfolder blocked"; t=$((t+1))
   # #213: the line a hit is reported on is the line it is ON. A hunk header
   # `+5` means the first added line IS line 5; counting before use said 6.
   fail=0; t=$((t+1))
