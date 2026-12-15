@@ -2539,6 +2539,69 @@ mod pass_tests {
         assert_eq!(f.status_of("10001").await.as_deref(), Some("ok"));
     }
 
+    /// A mark below the running `DERIVE_VERSION` is not version-current, while its
+    /// signals stay `current` for every existing figure (spec ticket-phase-inference P6;
+    /// B9). Only the running version counts, as for the pass's re-selection. A session
+    /// with no mark is neither.
+    #[tokio::test]
+    async fn a_mark_below_the_derive_version_is_not_version_current() {
+        use sensei_model::model::sdlc::signals::DERIVE_VERSION;
+        use sensei_model::model::sdlc::ticket::SessionSignals;
+        let f = fixture([Some("A1"), None, None]).await;
+        crate::tasks::session_signals::pass(&f.pg, chrono::Utc::now().timestamp_millis(), 10_000)
+            .await
+            .unwrap();
+        let ids: Vec<uuid::Uuid> = sqlx_core::query_scalar::query_scalar(
+            "SELECT id FROM activity.sessions WHERE repo_folder_id = $1 ORDER BY id",
+        )
+        .bind(f.repo)
+        .fetch_all(f.pg.pool())
+        .await
+        .unwrap();
+        assert!(!ids.is_empty());
+        let hash = f.pg.command_catalogue().await.unwrap().hash;
+        let flags = |rows: Vec<(uuid::Uuid, SessionSignals)>| {
+            rows.into_iter().map(|(_, s)| (s.current, s.version_current)).collect::<Vec<_>>()
+        };
+
+        let fresh = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(fresh), vec![(true, true); ids.len()], "derived at the running version");
+
+        sqlx_core::query::query(
+            "UPDATE activity.session_signal_marks SET derive_version = $2 WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .bind(DERIVE_VERSION - 1)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let stale = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(stale), vec![(true, false); ids.len()], "stale version, still current");
+
+        // A newer release's mark after a downgrade: the pass re-derives it (`<>`), so
+        // it is not version-current either.
+        sqlx_core::query::query(
+            "UPDATE activity.session_signal_marks SET derive_version = $2 WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .bind(DERIVE_VERSION + 1)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let newer = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(newer), vec![(true, false); ids.len()], "newer version, still current");
+
+        sqlx_core::query::query(
+            "DELETE FROM activity.session_signal_marks WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let unmarked = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(unmarked), vec![(false, false); ids.len()], "never derived");
+    }
+
     /// A9: a derivation that failed on its current inputs is not waited on: the
     /// field gets its null, and the ticket is not held back for ever.
     #[tokio::test]
