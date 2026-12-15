@@ -15,18 +15,21 @@ pub const DEFAULT_ROOT: &str = "/Volumes/Builds";
 /// default. (The daemon's `builds_volume.root` setting is the
 /// runtime twin; setup happens before/independent of a daemon DB.)
 pub fn configured_root() -> PathBuf {
-    PathBuf::new()
+    match std::env::var("BUILD_VOLUME") {
+        Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+        _ => PathBuf::from(DEFAULT_ROOT),
+    }
 }
 
 /// Whether the volume root exists as a directory.
-pub fn exists(_root: &Path) -> bool {
-    false
+pub fn exists(root: &Path) -> bool {
+    root.is_dir()
 }
 
 /// The volume name `diskutil` should create for `root` (its final
 /// component, e.g. `Builds` for `/Volumes/Builds`).
-pub fn volume_name(_root: &Path) -> Option<String> {
-    None
+pub fn volume_name(root: &Path) -> Option<String> {
+    root.file_name().map(|n| n.to_string_lossy().to_string())
 }
 
 /// The boot volume's APFS container, from `diskutil info /`.
@@ -40,15 +43,43 @@ pub struct BootContainer {
 
 /// Parse `diskutil info /` output into the boot container. Pure so
 /// the shape is pinned by fixtures, not by a live disk.
-pub fn parse_boot_container(_info: &str) -> Option<BootContainer> {
-    None
+pub fn parse_boot_container(info: &str) -> Option<BootContainer> {
+    let mut container: Option<String> = None;
+    let mut free_bytes: Option<u64> = None;
+    for line in info.lines() {
+        let Some((key, value)) = line.split_once(':') else { continue };
+        match key.trim() {
+            "APFS Container" => {
+                let token = value.split_whitespace().next();
+                container = token.map(str::to_string);
+            }
+            "Container Free Space" => {
+                // `76.2 GB (76194676736 Bytes) (...)` — the exact
+                // byte count sits in the first parentheses.
+                if let Some(start) = value.find('(') {
+                    let rest = &value[start + 1..];
+                    if let Some(end) = rest.find(" Bytes)") {
+                        free_bytes = rest[..end].trim().parse::<u64>().ok();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    container.map(|container| BootContainer { container, free_bytes })
 }
 
 /// The `diskutil` arguments that create a pool-shared APFS volume
 /// (no `-reserve`: the volume grows into the container like the
 /// hand-made one the scripts assume).
-pub fn create_argv(_container: &str, _name: &str) -> Vec<String> {
-    Vec::new()
+pub fn create_argv(container: &str, name: &str) -> Vec<String> {
+    vec![
+        "apfs".to_string(),
+        "addVolume".to_string(),
+        container.to_string(),
+        "APFS".to_string(),
+        name.to_string(),
+    ]
 }
 
 /// Identify the boot volume's container by asking diskutil.
