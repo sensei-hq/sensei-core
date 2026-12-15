@@ -26,6 +26,19 @@ pub struct McpFileAssistant {
     pub home_paths: &'static [&'static str],
 }
 
+/// Whether Claude Desktop's config carries a subscription session:
+/// a non-empty OAuth token cache. Presence only — the credential
+/// value is never read out, logged, or returned. A launched-but-
+/// signed-out install has neither key (or empty values) and reads as
+/// no login, exactly like an absent file.
+fn claude_desktop_subscription_present_at(config_path: &std::path::Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(config_path) else { return false };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    ["oauth:tokenCache", "oauth:tokenCacheV2"]
+        .iter()
+        .any(|key| value.get(*key).and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty()))
+}
+
 impl Assistant for McpFileAssistant {
     fn id(&self) -> &str {
         self.id
@@ -38,6 +51,19 @@ impl Assistant for McpFileAssistant {
     }
     fn config_path(&self) -> PathBuf {
         home().join(self.config_rel)
+    }
+
+    /// Claude Desktop signs in with its own subscription session,
+    /// kept in the app's config beside the MCP file — the one generic
+    /// file assistant whose host app carries a detectable login.
+    /// Every other file assistant keeps the no-probe default.
+    fn subscription_login_present(&self) -> bool {
+        match self.id {
+            "claude-desktop" => claude_desktop_subscription_present_at(
+                &home().join("Library/Application Support/Claude/config.json"),
+            ),
+            _ => false,
+        }
     }
 
     fn detect(&self) -> bool {
