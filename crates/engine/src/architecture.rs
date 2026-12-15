@@ -34,6 +34,7 @@ pub enum Layer {
 pub const LAYERS: &[(&str, Layer)] = &[
     // Model, pure logic and shared utilities.
     ("architecture", Layer::Model),
+    ("builds_volume", Layer::Model),
     ("code_tree", Layer::Model),
     ("cost", Layer::Model),
     ("engine_boot", Layer::Model),
