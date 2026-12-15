@@ -21,7 +21,8 @@ pub const TEXT_TAIL_BYTES: i64 = 65_536;
 
 /// The derivation code's version, stored on every mark: a mark below it is derived
 /// again (blueprint B9). Bump it when a change must reach sessions already derived.
-pub const DERIVE_VERSION: i32 = 2;
+/// Version 3: Bash writes and `sed -i` task ticks derive (#31).
+pub const DERIVE_VERSION: i32 = 3;
 
 /// The tools that write a file: a `PostToolUse` of one is a completed edit.
 pub const EDIT_TOOLS: &[&str] = &["Edit", "MultiEdit", "Write", "NotebookEdit"];
@@ -245,6 +246,23 @@ pub fn derive_signals(
                     if command.contains("git push") {
                         push(&mut out, SignalKind::Pushed, e.ts, None, None);
                     }
+                    // Work done through Bash (#31): a `sed -i` flipping a
+                    // checkbox ticked tasks, and heredocs / `sed -i` /
+                    // `tee` / python writes edited code — invisible to
+                    // the Edit/Write-only reads above.
+                    for path in bash_task_tick_paths(command) {
+                        push(&mut out, SignalKind::TaskTick, e.ts, None, Some(path));
+                    }
+                    for path in bash_written_code_paths(command) {
+                        push(&mut out, SignalKind::CodeEdit, e.ts, None, None);
+                        let credited = open_reviews.iter_mut().find_map(|(tokens, fixed)| {
+                            let token = tokens.iter().find(|t| names(&path, t))?;
+                            fixed.insert(path.clone()).then(|| token.clone())
+                        });
+                        if let Some(token) = credited {
+                            push(&mut out, SignalKind::ReviewFix, e.ts, None, Some(token));
+                        }
+                    }
                 }
             }
             ("PreToolUse", "Bash") => {
@@ -396,6 +414,192 @@ fn ticked(e: &SignalEvent, path: &str) -> Vec<String> {
         .filter(|t| unchecked.contains(t))
         .map(str::to_string)
         .collect()
+}
+
+/// The `tasks.md` paths a Bash command ticked tasks in: a `sed -i` whose
+/// script flips a checkbox (`- [ ]` → `- [x]`, backslash-escaped or not).
+/// One tick per invocation per file — the command alone cannot say how
+/// many lines the pattern matched, and inventing a count would fabricate
+/// the figure D7 reads (#31).
+fn bash_task_tick_paths(command: &str) -> Vec<String> {
+    sed_inplace_segments(command)
+        .filter(|(script, _)| {
+            let unescaped: String = script.chars().filter(|c| *c != '\\').collect();
+            unescaped.contains("[ ]") && (unescaped.contains("[x]") || unescaped.contains("[X]"))
+        })
+        .flat_map(|(_, files)| files.into_iter().filter(|t| t.ends_with("tasks.md")))
+        .collect()
+}
+
+/// Code paths a successful Bash command wrote (#31): `sed -i` targets,
+/// redirect targets (`>`, `>>`, heredocs), `tee` targets, and literal
+/// python `open(path, "w…")` writes — filtered to code files outside
+/// scratch space. Reads, `/tmp` writes and failures never reach here.
+fn bash_written_code_paths(command: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut push = |p: String| {
+        if is_code(&p) && !p.starts_with("/tmp/") && !p.starts_with("/dev/") && !seen.contains(&p) {
+            seen.push(p);
+        }
+    };
+    for (_, files) in sed_inplace_segments(command) {
+        for p in files {
+            push(p);
+        }
+    }
+    for p in redirect_targets(command) {
+        push(p);
+    }
+    for p in tee_targets(command) {
+        push(p);
+    }
+    for p in python_write_targets(command) {
+        push(p);
+    }
+    seen
+}
+
+/// `(script, file targets)` of every in-place `sed` in a command.
+fn sed_inplace_segments(command: &str) -> impl Iterator<Item = (String, Vec<String>)> + '_ {
+    command.split([';', '\n']).flat_map(|part| part.split("&&")).filter_map(|seg| {
+        let tokens = shell_words(seg);
+        if tokens.first().map(String::as_str) != Some("sed") {
+            return None;
+        }
+        let inplace = tokens.iter().any(|t| {
+            t == "--in-place"
+                || (t.starts_with('-')
+                    && !t.starts_with("--")
+                    && t[1..].chars().all(|c| c.is_ascii_alphabetic())
+                    && t.contains('i'))
+        });
+        if !inplace {
+            return None;
+        }
+        // First non-flag token after `sed` itself is the script; the rest are files.
+        let script_at = tokens[1..].iter().position(|t| !t.starts_with('-'))? + 1;
+        Some((tokens[script_at].clone(), tokens[script_at + 1..].to_vec()))
+    })
+}
+
+/// Redirect (`>`/`>>`) targets that look like paths (a dot or a slash),
+/// so comparisons in heredoc bodies (`a > b`) never read as writes.
+fn redirect_targets(command: &str) -> Vec<String> {
+    let bytes = command.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'>' && (i == 0 || !matches!(bytes[i - 1], b'-' | b'=' | b'>' | b'<')) {
+            let mut j = i + 1;
+            if j < bytes.len() && bytes[j] == b'>' {
+                j += 1;
+            }
+            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() {
+                let start = j;
+                let quote = matches!(bytes[j], b'"' | b'\'');
+                if quote {
+                    j += 1;
+                }
+                while j < bytes.len()
+                    && !(bytes[j] as char).is_whitespace()
+                    && !matches!(bytes[j], b';' | b'|' | b'&')
+                    && !(quote && bytes[j] == bytes[start])
+                {
+                    j += 1;
+                }
+                let mut tok = command[start + usize::from(quote)..j].to_string();
+                if quote && tok.ends_with(['"', '\'']) {
+                    tok.pop();
+                }
+                if tok.contains('.') || tok.contains('/') {
+                    out.push(tok);
+                }
+                i = j;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// `tee` targets in a command (flags skipped; a segment ends at `|`/`;`).
+fn tee_targets(command: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for seg in command.split([';', '|', '\n']) {
+        let tokens = shell_words(seg.split("&&").next().unwrap_or(seg));
+        for (at, tok) in tokens.iter().enumerate() {
+            if tok == "tee" {
+                out.extend(tokens[at + 1..].iter().filter(|t| !t.starts_with('-')).cloned());
+            }
+        }
+    }
+    out
+}
+
+/// Literal python write targets: `open("path", "w")` (modes containing
+/// `w`, `a`, `x`, or `+`). Variable paths and read opens never count.
+fn python_write_targets(command: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = command;
+    while let Some(at) = rest.find("open(") {
+        let after = &rest[at + 5..];
+        let Some(path) = quoted_at(after.trim_start()) else { break };
+        let tail = after.trim_start();
+        // after the path literal: optional mode argument
+        let mode_at = tail[path.len() + 2..].find(',');
+        if let Some(comma) = mode_at
+            && let Some(mode) = quoted_at(tail[path.len() + 2 + comma + 1..].trim_start())
+            && mode.chars().any(|c| matches!(c, 'w' | 'a' | 'x' | '+'))
+        {
+            out.push(path);
+        }
+        rest = &rest[at + 5..];
+    }
+    out
+}
+
+/// The string of a leading single/double-quoted literal, if the text
+/// starts with one.
+fn quoted_at(text: &str) -> Option<String> {
+    let q = text.chars().next()?;
+    if q != '"' && q != '\'' {
+        return None;
+    }
+    let end = text[1..].find(q)? + 1;
+    Some(text[1..end].to_string())
+}
+
+/// Whitespace tokens with quotes removed (quoted spans stay one token).
+fn shell_words(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in text.chars() {
+        match quote {
+            Some(q) => {
+                if c == q {
+                    quote = None;
+                } else {
+                    cur.push(c);
+                }
+            }
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            None => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
 }
 
 /// A Markdown task line's text, when its box is checked (`checked`) or not.
@@ -716,6 +920,7 @@ mod tests {
 
     /// A change to what counts as code must reach sessions already derived, so it
     /// bumps [`DERIVE_VERSION`] (B9). Version 2: SDD framework and `.kiro` folders (#392).
+    /// Version 3: Bash writes and `sed -i` task ticks derive (#31).
     #[test]
     fn the_code_rule_is_the_derive_version_s() {
         let probes = [
@@ -735,7 +940,7 @@ mod tests {
         assert_eq!(
             (DERIVE_VERSION, not_code),
             (
-                2,
+                3,
                 vec![
                     "/r/openspec/a.ts",
                     "/r/.specify/a.sh",
@@ -808,6 +1013,47 @@ mod tests {
                 "/r/openspec/changes/x/tasks.md: b",
                 "plan:t9"
             ]
+        );
+    }
+
+    // Issue #31: work done through Bash was invisible — OpenSpec's apply
+    // step ticks tasks with `sed -i`, and code lands via heredocs and
+    // python writes. Both must surface, with no credit for reads,
+    // failures, or scratch writes.
+    #[test]
+    fn bash_sed_task_ticks_count() {
+        let sed_tick =
+            "sed -i -E 's/^- \\[ \\] (1\\.[1-5] )/- [x] \\1/' openspec/changes/x/tasks.md";
+        let s = derive(&[
+            bash(1, 0, true, sed_tick, ""),
+            bash(2, 1, false, sed_tick, "sed: permission denied"),
+            bash(3, 2, true, "sed -E 's/^- \\[ \\] a/- [x] a/' openspec/changes/x/tasks.md", ""),
+            bash(4, 3, true, "sed -i 's/^- \\[ \\] a/- [x] a/' README.md", ""),
+        ]);
+        let ticks: Vec<_> =
+            s.iter().filter(|s| s.kind == TaskTick).map(|s| s.reference.clone().unwrap()).collect();
+        assert_eq!(ticks.len(), 1, "only the successful in-place tasks.md tick: {ticks:?}");
+        assert!(ticks[0].contains("tasks.md"), "{ticks:?}");
+    }
+
+    #[test]
+    fn bash_writes_to_code_paths_count_as_code_edits() {
+        let s = derive(&[
+            bash(1, 0, true, "cat > pyproject.toml <<'EOF'\n[project]\nEOF", ""),
+            bash(2, 1, true, "sed -i 's/old/new/' src/lib.rs", ""),
+            bash(3, 2, true, "python3 - <<'PY'\nopen('src/main.py', 'w').write('x')\nPY", ""),
+            bash(4, 3, true, "echo done | tee notes/run.log", ""),
+            bash(5, 4, true, "cat src/lib.rs", ""),
+            bash(6, 5, true, "cat > /tmp/scratch.rs <<'EOF'\nfn x() {}\nEOF", ""),
+            bash(7, 6, false, "cat > src/failed.rs <<'EOF'\nfn x() {}\nEOF", "disk full"),
+            bash(8, 7, true, "grep -n 'open(' src/main.py; ls src/", ""),
+        ]);
+        let edits: Vec<i64> =
+            s.iter().filter(|s| s.kind == CodeEdit).map(|s| (s.at - T0) / MIN).collect();
+        assert_eq!(
+            edits,
+            [0, 1, 2, 3],
+            "heredoc, sed -i, python write, tee — not reads, /tmp, or failures"
         );
     }
 
