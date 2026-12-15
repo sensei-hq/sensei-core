@@ -452,6 +452,20 @@ mod front_end_dirs_tests {
     }
 
     #[test]
+    fn sibling_front_ends_of_the_split_layout_are_the_corpus() {
+        // Post-split: core root is sensei-core/, the front ends live in
+        // the sibling sensei/ and dojo/ checkouts under one parent.
+        let base = tempfile::tempdir().unwrap();
+        let core = base.path().join("sensei-core");
+        std::fs::create_dir(&core).unwrap();
+        let app = base.path().join("sensei").join("app");
+        let dojo = base.path().join("dojo").join("dojo");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&dojo).unwrap();
+        assert_eq!(front_end_dirs(None, &core).unwrap(), vec![app, dojo]);
+    }
+
+    #[test]
     fn with_neither_the_corpus_is_an_error_naming_the_variable() {
         let root = tempfile::tempdir().unwrap();
         let err = front_end_dirs(None, root.path()).unwrap_err();
