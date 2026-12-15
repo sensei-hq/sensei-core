@@ -1,0 +1,159 @@
+{"id": 1, "ts": 1796886032830, "event_type": "SessionStart"}
+{"id": 2, "ts": 1796886057585, "event_type": "UserPromptSubmit", "prompt": "<ide_opened_file>a file</ide_opened_file>\n/openspec-explore x"}
+{"id": 3, "ts": 1796886061152, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t1", "command": "openspec list"}
+{"id": 4, "ts": 1796886067427, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t2"}
+{"id": 5, "ts": 1796886068442, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t2"}
+{"id": 6, "ts": 1796886071302, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t3"}
+{"id": 7, "ts": 1796886071419, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t3"}
+{"id": 8, "ts": 1796886075603, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t4"}
+{"id": 9, "ts": 1796886075718, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t4"}
+{"id": 10, "ts": 1796886080089, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t5"}
+{"id": 11, "ts": 1796886080157, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t5"}
+{"id": 12, "ts": 1796886106924, "event_type": "Stop"}
+{"id": 13, "ts": 1796886108011, "event_type": "SubagentStop"}
+{"id": 14, "ts": 1796886230999, "event_type": "UserPromptSubmit", "prompt": "prompt text"}
+{"id": 15, "ts": 1796886240147, "event_type": "PreToolUse", "tool_name": "Skill", "tool_use_id": "t6", "skill": "openspec-ff-change"}
+{"id": 16, "ts": 1796886240192, "event_type": "PostToolUse", "tool_name": "Skill", "tool_use_id": "t6", "skill": "openspec-ff-change"}
+{"id": 17, "ts": 1796886242312, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t7", "command": "openspec new change"}
+{"id": 18, "ts": 1796886253757, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t7", "command": "openspec new change"}
+{"id": 19, "ts": 1796886268731, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t8", "path": "openspec/changes/n1/proposal.md"}
+{"id": 20, "ts": 1796886268785, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t8", "path": "openspec/changes/n1/proposal.md", "response_type": "create"}
+{"id": 21, "ts": 1796886268809, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t9", "command": "openspec show"}
+{"id": 22, "ts": 1796886270065, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t9", "command": "openspec show"}
+{"id": 23, "ts": 1796886278248, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t10", "path": "openspec/changes/n1/specs/n2/spec.md"}
+{"id": 24, "ts": 1796886296335, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t10", "path": "openspec/changes/n1/specs/n2/spec.md", "response_type": "create"}
+{"id": 25, "ts": 1796886296361, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t11", "path": "openspec/changes/n1/specs/n3/spec.md"}
+{"id": 26, "ts": 1796886296414, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t11", "path": "openspec/changes/n1/specs/n3/spec.md", "response_type": "create"}
+{"id": 27, "ts": 1796886296437, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t12", "path": "openspec/changes/n1/specs/n4/spec.md"}
+{"id": 28, "ts": 1796886296485, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t12", "path": "openspec/changes/n1/specs/n4/spec.md", "response_type": "create"}
+{"id": 29, "ts": 1796886296510, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t13", "path": "openspec/changes/n1/specs/n5/spec.md"}
+{"id": 30, "ts": 1796886296562, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t13", "path": "openspec/changes/n1/specs/n5/spec.md", "response_type": "create"}
+{"id": 31, "ts": 1796886303191, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t14"}
+{"id": 32, "ts": 1796886303416, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t14"}
+{"id": 33, "ts": 1796886306749, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t15"}
+{"id": 34, "ts": 1796886309991, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t16"}
+{"id": 35, "ts": 1796886310246, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t16"}
+{"id": 36, "ts": 1796886345111, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t17", "path": "openspec/changes/n1/design.md"}
+{"id": 37, "ts": 1796886345167, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t17", "path": "openspec/changes/n1/design.md", "response_type": "create"}
+{"id": 38, "ts": 1796886352614, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t18"}
+{"id": 39, "ts": 1796886352712, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t18"}
+{"id": 40, "ts": 1796886370057, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t19", "path": "openspec/changes/n1/tasks.md"}
+{"id": 41, "ts": 1796886371350, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t19", "path": "openspec/changes/n1/tasks.md", "response_type": "create"}
+{"id": 42, "ts": 1796886371373, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t20", "command": "openspec validate"}
+{"id": 43, "ts": 1796886374652, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t20", "command": "openspec validate"}
+{"id": 44, "ts": 1796886382621, "event_type": "Stop"}
+{"id": 45, "ts": 1796886383764, "event_type": "SubagentStop"}
+{"id": 46, "ts": 1796899967783, "event_type": "UserPromptSubmit", "prompt": "<ide_opened_file>a file</ide_opened_file>\n/openspec-apply-change x"}
+{"id": 47, "ts": 1796899972500, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t21", "command": "openspec instructions apply"}
+{"id": 48, "ts": 1796899975787, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t21", "command": "openspec instructions apply"}
+{"id": 49, "ts": 1796899980940, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t22"}
+{"id": 50, "ts": 1796899984739, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t22"}
+{"id": 51, "ts": 1796899990956, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t23", "path": "src/n6/n7.py"}
+{"id": 52, "ts": 1796899995081, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t23", "path": "src/n6/n7.py", "response_type": "create"}
+{"id": 53, "ts": 1796899995105, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t24", "path": "tests/n8.py"}
+{"id": 54, "ts": 1796899995155, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t24", "path": "tests/n8.py", "response_type": "create"}
+{"id": 55, "ts": 1796899995175, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t25"}
+{"id": 56, "ts": 1796899995572, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t25"}
+{"id": 57, "ts": 1796899999441, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t26"}
+{"id": 58, "ts": 1796899999505, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t26"}
+{"id": 59, "ts": 1796900005741, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t27"}
+{"id": 60, "ts": 1796900007460, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t27"}
+{"id": 61, "ts": 1796900009751, "event_type": "PreToolUse", "tool_name": "Edit", "tool_use_id": "t28", "path": "n9.nix"}
+{"id": 62, "ts": 1796900009802, "event_type": "PostToolUse", "tool_name": "Edit", "tool_use_id": "t28", "path": "n9.nix"}
+{"id": 63, "ts": 1796900017553, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t29"}
+{"id": 64, "ts": 1796900018956, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t29"}
+{"id": 65, "ts": 1796900025630, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t30"}
+{"id": 66, "ts": 1796900026408, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t30"}
+{"id": 67, "ts": 1796900031142, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t31"}
+{"id": 68, "ts": 1796900031599, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t31"}
+{"id": 69, "ts": 1796900037077, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t32"}
+{"id": 70, "ts": 1796900037212, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t32"}
+{"id": 71, "ts": 1796900040599, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t33"}
+{"id": 72, "ts": 1796900041206, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t33"}
+{"id": 73, "ts": 1796900045943, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t34"}
+{"id": 74, "ts": 1796900053441, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t35"}
+{"id": 75, "ts": 1796900053552, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t35"}
+{"id": 76, "ts": 1796900061508, "event_type": "PreToolUse", "tool_name": "Edit", "tool_use_id": "t36", "path": "n9.nix"}
+{"id": 77, "ts": 1796900062972, "event_type": "PostToolUse", "tool_name": "Edit", "tool_use_id": "t36", "path": "n9.nix"}
+{"id": 78, "ts": 1796900062992, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t37"}
+{"id": 79, "ts": 1796900073976, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t37"}
+{"id": 80, "ts": 1796900077526, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t38"}
+{"id": 81, "ts": 1796900084074, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t38"}
+{"id": 82, "ts": 1796900091085, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t39"}
+{"id": 83, "ts": 1796900092107, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t39"}
+{"id": 84, "ts": 1796900102763, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t40"}
+{"id": 85, "ts": 1796900104238, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t40"}
+{"id": 86, "ts": 1796900110460, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t41"}
+{"id": 87, "ts": 1796900116555, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t41"}
+{"id": 88, "ts": 1796900119355, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t42"}
+{"id": 89, "ts": 1796900119518, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t42"}
+{"id": 90, "ts": 1796900123957, "event_type": "PreToolUse", "tool_name": "Edit", "tool_use_id": "t43", "path": "scripts/n10.sh"}
+{"id": 91, "ts": 1796900125056, "event_type": "PostToolUse", "tool_name": "Edit", "tool_use_id": "t43", "path": "scripts/n10.sh"}
+{"id": 92, "ts": 1796900125072, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t44"}
+{"id": 93, "ts": 1796900133407, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t44"}
+{"id": 94, "ts": 1796900138801, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t45"}
+{"id": 95, "ts": 1796900146626, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t45"}
+{"id": 96, "ts": 1796900154851, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t46"}
+{"id": 97, "ts": 1796900174047, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t46"}
+{"id": 98, "ts": 1796900179881, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t47"}
+{"id": 99, "ts": 1796900180288, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t47"}
+{"id": 100, "ts": 1796900186252, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t48"}
+{"id": 101, "ts": 1796900199720, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t48"}
+{"id": 102, "ts": 1796900207637, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t49"}
+{"id": 103, "ts": 1796900207971, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t49"}
+{"id": 104, "ts": 1796900211825, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t50"}
+{"id": 105, "ts": 1796900215068, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t50"}
+{"id": 106, "ts": 1796900224109, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t51"}
+{"id": 107, "ts": 1796900224190, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t51"}
+{"id": 108, "ts": 1796900227148, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t52"}
+{"id": 109, "ts": 1796900227231, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t52"}
+{"id": 110, "ts": 1796900241164, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t53"}
+{"id": 111, "ts": 1796900255290, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t53"}
+{"id": 112, "ts": 1796900266464, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t54"}
+{"id": 113, "ts": 1796900281354, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t54"}
+{"id": 114, "ts": 1796900300791, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t55"}
+{"id": 115, "ts": 1796900301913, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t55"}
+{"id": 116, "ts": 1796900311887, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t56", "path": "src/n6/n11/n12.py"}
+{"id": 117, "ts": 1796900322855, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t56", "path": "src/n6/n11/n12.py", "response_type": "create"}
+{"id": 118, "ts": 1796900322877, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t57", "path": "src/n6/n11/n13.py"}
+{"id": 119, "ts": 1796900322921, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t57", "path": "src/n6/n11/n13.py", "response_type": "create"}
+{"id": 120, "ts": 1796900322939, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t58", "path": "src/n6/n11/n14.py"}
+{"id": 121, "ts": 1796900322982, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t58", "path": "src/n6/n11/n14.py", "response_type": "create"}
+{"id": 122, "ts": 1796900323001, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t59", "path": "src/n6/n15/n16.py"}
+{"id": 123, "ts": 1796900323044, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t59", "path": "src/n6/n15/n16.py", "response_type": "create"}
+{"id": 124, "ts": 1796900331535, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t60", "path": "src/n6/n17.py"}
+{"id": 125, "ts": 1796900331594, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t60", "path": "src/n6/n17.py", "response_type": "update"}
+{"id": 126, "ts": 1796900341697, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t61", "path": "tests/n18.py"}
+{"id": 127, "ts": 1796900356278, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t61", "path": "tests/n18.py", "response_type": "update"}
+{"id": 128, "ts": 1796900356303, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t62", "path": "tests/n19.py"}
+{"id": 129, "ts": 1796900356341, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t62", "path": "tests/n19.py", "response_type": "create"}
+{"id": 130, "ts": 1796900356366, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t63", "path": "tests/n20.py"}
+{"id": 131, "ts": 1796900356415, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t63", "path": "tests/n20.py", "response_type": "create"}
+{"id": 132, "ts": 1796900356432, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t64"}
+{"id": 133, "ts": 1796900360855, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t64"}
+{"id": 134, "ts": 1796900370508, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t65"}
+{"id": 135, "ts": 1796900378713, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t65"}
+{"id": 136, "ts": 1796900385639, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t66"}
+{"id": 137, "ts": 1796900387893, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t66"}
+{"id": 138, "ts": 1796900395670, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t67"}
+{"id": 139, "ts": 1796900408467, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t67"}
+{"id": 140, "ts": 1796900408492, "event_type": "PreToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21.sh"}
+{"id": 141, "ts": 1796900408547, "event_type": "PostToolUse", "tool_name": "Write", "tool_use_id": "t68", "path": "/tmp/n21.sh", "response_type": "create"}
+{"id": 142, "ts": 1796900408567, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t69"}
+{"id": 143, "ts": 1796900410789, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t69"}
+{"id": 144, "ts": 1796900410811, "event_type": "UserPromptSubmit", "prompt": "<task-notification>x</task-notification>"}
+{"id": 145, "ts": 1796900415950, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t70"}
+{"id": 146, "ts": 1796900427453, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t71"}
+{"id": 147, "ts": 1796900438227, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t72"}
+{"id": 148, "ts": 1796900442180, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t72"}
+{"id": 149, "ts": 1796900442198, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t73"}
+{"id": 150, "ts": 1796900444497, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t73"}
+{"id": 151, "ts": 1796900449752, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t74"}
+{"id": 152, "ts": 1796900453700, "event_type": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t75"}
+{"id": 153, "ts": 1796900461883, "event_type": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t75"}
+{"id": 154, "ts": 1796900461900, "event_type": "UserPromptSubmit", "prompt": "<task-notification>x</task-notification>"}
+{"id": 155, "ts": 1796900475524, "event_type": "Stop"}
+{"id": 156, "ts": 1796900477534, "event_type": "SubagentStop"}
+{"id": 157, "ts": 1796909443949, "event_type": "SessionEnd"}
+{"id": 158, "ts": 1796909457415, "event_type": "SessionStart"}
+{"id": 159, "ts": 1796909460013, "event_type": "SessionEnd"}
