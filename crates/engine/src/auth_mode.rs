@@ -118,6 +118,21 @@ pub fn mode_for(modes: &HashMap<String, AuthMode>, assistant_id: &str) -> AuthMo
     modes.get(assistant_id).copied().unwrap_or(AuthMode::ApiKey)
 }
 
+/// The mode a recorded family surface reads as, for cost reporting:
+/// usage is recorded by family (`activity.sessions.acp_id`, e.g.
+/// `claude`) while modes configure per trait id (`claude-code`).
+/// Explicit member modes decide — unset members abstain; explicitly
+/// split members conflict and read as the default `api_key`, never a
+/// guess.
+pub fn family_mode(modes: &HashMap<String, AuthMode>, member_ids: &[String]) -> AuthMode {
+    let mut explicit = member_ids.iter().filter_map(|id| modes.get(id).copied());
+    match explicit.next() {
+        None => AuthMode::ApiKey,
+        Some(first) if explicit.all(|m| m == first) => first,
+        Some(_) => AuthMode::ApiKey,
+    }
+}
+
 /// What a transition call did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransitionOutcome {

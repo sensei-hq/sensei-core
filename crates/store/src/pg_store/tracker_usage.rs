@@ -76,6 +76,31 @@ pub struct SessionBrief {
 }
 
 impl PgStore {
+    /// Total recorded tokens per assistant surface over a trailing
+    /// window, for the mixed-mode cost split: `(acp_id, tokens)` with
+    /// tokens = input + output over sessions started in the window.
+    /// Surfaces are the recorded family names (`activity.sessions.
+    /// acp_id`); sessions with no family are unrecorded and excluded.
+    pub async fn assistant_token_totals(
+        &self,
+        window_days: u32,
+    ) -> Result<Vec<(String, i64)>, String> {
+        let rows: Vec<(String, i64)> = sqlx_core::query_as::query_as(
+            "SELECT acp_id,
+                    (coalesce(sum(tokens_in), 0) + coalesce(sum(tokens_out), 0))::bigint
+               FROM activity.sessions
+              WHERE acp_id IS NOT NULL
+                AND started_at >= now() - ($1 || ' days')::interval
+              GROUP BY acp_id
+              ORDER BY acp_id",
+        )
+        .bind(window_days.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(rows)
+    }
+
     /// R7 usage of each group of sessions. `members` pairs a group with a session
     /// (duplicates ignored); `targets` pairs a group with the tasks its `by_source`
     /// counts links to. A group with no members is absent.

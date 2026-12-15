@@ -115,6 +115,65 @@ impl Subscription {
 /// matches the bill the user actually receives.
 pub const COST_WINDOW_DAYS: u32 = 30;
 
+/// One surface's usage in a cost split, labeled with the credential
+/// kind it billed (`mode` serializes as the database spelling).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CostSurface {
+    pub surface: String,
+    pub mode: crate::auth_mode::AuthMode,
+    pub tokens: i64,
+}
+
+/// Usage split by credential kind over one window (openspec
+/// assistant-auth-modes, mixed-mode cost honesty): the subscription
+/// side carries the configured plan's allocated fee; the api-key side
+/// carries tokens only — no money figure is ever derived for it, and
+/// no per-token price is fabricated. `subscription_allocated` is
+/// `None` when no plan is configured or no subscription surface
+/// appears in the window.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CostSplit {
+    pub window_days: u32,
+    pub subscription_tokens: i64,
+    pub subscription_allocated: Option<f64>,
+    pub api_key_tokens: i64,
+    pub surfaces: Vec<CostSurface>,
+}
+
+/// Split `(surface, mode, tokens)` usage by credential kind. Pure:
+/// the caller supplies recorded usage and the configured plan.
+pub fn split_cost_by_kind(
+    surfaces: &[(String, crate::auth_mode::AuthMode, i64)],
+    plan: Option<&Subscription>,
+    window_days: u32,
+) -> CostSplit {
+    use crate::auth_mode::AuthMode;
+
+    let mut subscription_tokens: i64 = 0;
+    let mut api_key_tokens: i64 = 0;
+    let mut labelled = Vec::with_capacity(surfaces.len());
+    for (surface, mode, tokens) in surfaces {
+        match mode {
+            AuthMode::Subscription => subscription_tokens += tokens,
+            AuthMode::ApiKey => api_key_tokens += tokens,
+        }
+        labelled.push(CostSurface { surface: surface.clone(), mode: *mode, tokens: *tokens });
+    }
+    let subscription_allocated = match plan {
+        Some(plan) if labelled.iter().any(|s| s.mode == AuthMode::Subscription) => {
+            Some(plan.window_cost(window_days))
+        }
+        _ => None,
+    };
+    CostSplit {
+        window_days,
+        subscription_tokens,
+        subscription_allocated,
+        api_key_tokens,
+        surfaces: labelled,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
