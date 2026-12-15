@@ -23,7 +23,7 @@ async fn drop_router(s: &PgStore, name: &str) {
 
 #[tokio::test]
 async fn apply_router_transition_flips_column_and_appends_history() {
-    let s = pg_store().await;
+    let s = PgStore::test_store().await;
     let name = format!("authtrans_{}", uuid::Uuid::new_v4());
     seed_router(&s, &name).await;
 
@@ -57,7 +57,7 @@ async fn apply_router_transition_flips_column_and_appends_history() {
 
 #[tokio::test]
 async fn apply_assistant_transition_merges_config_preserving_siblings() {
-    let s = pg_store().await;
+    let s = PgStore::test_store().await;
     let a = format!("asst_{}", uuid::Uuid::new_v4());
     let b = format!("asst_{}", uuid::Uuid::new_v4());
     s.set_config("assistants.auth_modes", &format!(r#"{{"{b}":"subscription"}}"#)).await.unwrap();
@@ -79,8 +79,29 @@ async fn apply_assistant_transition_merges_config_preserving_siblings() {
 }
 
 #[tokio::test]
+async fn malformed_modes_config_refuses_the_merge_and_writes_nothing() {
+    let s = PgStore::test_store().await;
+    let a = format!("asst_{}", uuid::Uuid::new_v4());
+    s.set_config("assistants.auth_modes", "not json").await.unwrap();
+
+    let err = s
+        .apply_auth_transition("assistant", &a, "api_key", "subscription", "user", None)
+        .await
+        .unwrap_err();
+    assert!(err.contains("malformed"), "names the malformed config: {err}");
+    assert_eq!(
+        s.get_config("assistants.auth_modes").await.unwrap().as_deref(),
+        Some("not json"),
+        "the malformed value is left untouched for the user to fix"
+    );
+    assert!(s.auth_transitions("assistant", &a, 10).await.unwrap().is_empty());
+
+    s.delete_config("assistants.auth_modes").await.unwrap();
+}
+
+#[tokio::test]
 async fn transition_on_unknown_router_errors_and_writes_nothing() {
-    let s = pg_store().await;
+    let s = PgStore::test_store().await;
     let name = format!("missing_{}", uuid::Uuid::new_v4());
     let err = s
         .apply_auth_transition("router", &name, "api_key", "subscription", "user", None)

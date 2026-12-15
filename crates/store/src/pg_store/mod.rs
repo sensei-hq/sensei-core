@@ -581,6 +581,7 @@ pub use graph::CallDirection;
 #[cfg(any(test, feature = "test-support"))]
 pub use indexer::LibColumns;
 pub use indexer::{Dropped, EdgeColumns, NodeColumns};
+mod auth_transitions;
 mod call_sites;
 mod gateway_catalog;
 mod library;
@@ -593,6 +594,7 @@ mod neighbourhood;
 mod orm_reads;
 mod pruner;
 mod schema_store;
+pub use auth_transitions::{AUTH_MODES_CONFIG_KEY, AuthTransitionRow};
 pub use call_sites::{CallSiteColumns, StoredCallSite};
 pub use library::LibraryLookupError;
 pub use logs::Abandonments;
@@ -623,6 +625,7 @@ pub use schedules::{SchedulePatch, StoredSchedule};
 
 #[cfg(test)]
 mod auth_transitions_tests;
+#[cfg(test)]
 mod consolidation_tests;
 #[cfg(any(test, feature = "test-support"))]
 pub mod graph_seed;

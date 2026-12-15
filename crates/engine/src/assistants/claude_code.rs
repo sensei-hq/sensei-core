@@ -442,6 +442,19 @@ fn delete_legacy_sensei_hook_files(home_dir: &Path) -> Vec<PathBuf> {
     deleted
 }
 
+/// Whether Claude Code's subscription login state is present: the
+/// `oauthAccount` key in `~/.claude.json` (written by `/login` on every
+/// platform) or the credentials file. Presence only — values are never
+/// read into a report, and malformed JSON is simply "not detected".
+fn subscription_present_at(claude_json: &Path, credentials: &Path) -> bool {
+    if credentials.exists() {
+        return true;
+    }
+    let Ok(text) = std::fs::read_to_string(claude_json) else { return false };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    value.get("oauthAccount").is_some()
+}
+
 pub struct ClaudeCodeAssistant;
 
 impl Assistant for ClaudeCodeAssistant {
@@ -456,6 +469,13 @@ impl Assistant for ClaudeCodeAssistant {
     }
     fn config_path(&self) -> PathBuf {
         home().join(".claude/settings.json")
+    }
+    fn provider_env_vars(&self) -> &[&str] {
+        &["ANTHROPIC_API_KEY"]
+    }
+    fn subscription_login_present(&self) -> bool {
+        let h = home();
+        subscription_present_at(&h.join(".claude.json"), &h.join(".claude/.credentials.json"))
     }
 
     /// Claude Code's plugin install lands five capability areas at once:

@@ -177,6 +177,24 @@ pub fn detect() -> Vec<AssistantStatus> {
     all_assistants().iter().map(|a| a.status()).collect()
 }
 
+/// Every assistant's auth standing: (id, configured mode, auth-health
+/// checks). Mode comes from the caller's `assistants.auth_modes` map
+/// (unset = `api_key`); checks are each adapter's
+/// [`Assistant::auth_health`] over the given env-presence probe
+/// (production passes `std::env::var_os` presence). Filesystem-only.
+pub fn auth_statuses(
+    modes: &std::collections::HashMap<String, crate::auth_mode::AuthMode>,
+    env_present: &dyn Fn(&str) -> bool,
+) -> Vec<(String, crate::auth_mode::AuthMode, Vec<AdapterCheck>)> {
+    all_assistants()
+        .iter()
+        .map(|a| {
+            let mode = crate::auth_mode::mode_for(modes, a.id());
+            (a.id().to_string(), mode, a.auth_health(mode, env_present))
+        })
+        .collect()
+}
+
 /// Probe this machine and store what it found, one row per catalogue tool
 /// (#455). Runs on first run, after every configure/remove/upgrade/install/
 /// resolve (the watchdog's repair included), and on "Detect again". `just_configured` names the registry ids this sensei configured in

@@ -18,8 +18,9 @@
 
 use super::PgStore;
 
-/// `gateway.routers`: name, base url, key env var, active, headers, config.
-pub type RouterTuple = (String, Option<String>, Option<String>, bool, String, String);
+/// `gateway.routers`: name, base url, key env var, active, headers, config,
+/// authentication_type.
+pub type RouterTuple = (String, Option<String>, Option<String>, bool, String, String, String);
 /// `gateway.models` + its default router: full name, family, capabilities,
 /// context window, max output, router name, router model id.
 pub type ModelTuple =
@@ -35,7 +36,7 @@ impl PgStore {
     pub async fn gateway_routers(&self) -> Result<Vec<RouterTuple>, String> {
         sqlx_core::query_as::query_as(
             "SELECT name, api_base_url, api_key_env_var, is_active, \
-                    default_headers::text, config::text \
+                    default_headers::text, config::text, authentication_type::text \
              FROM gateway.routers",
         )
         .fetch_all(&self.pool)

@@ -81,6 +81,10 @@ pub struct RouterRow {
     pub name: String,
     pub api_base_url: Option<String>,
     pub api_key_env_var: Option<String>,
+    /// `gateway.routers.authentication_type` as text (`api_key` /
+    /// `subscription` / `none`); mapped to [`crate::auth_mode::AuthMode`]
+    /// by [`router_kinds`].
+    pub authentication_type: String,
     pub is_active: bool,
     /// Parsed `default_headers` jsonb.
     pub default_headers: serde_json::Value,
@@ -249,24 +253,62 @@ pub fn assemble(
 
 /// Load the gateway configuration from the `gateway.*` tables.
 ///
-/// Returns `Ok(None)` when the DB defines **no chains** — the signal for the
-/// caller to fall back to the in-code baseline. Any chains present mean the
-/// DB is the source of truth and its config is returned in full.
-pub async fn load_gateway_config(pg: &PgStore) -> Result<Option<GatewayConfig>, String> {
+/// Per-router credential kinds from `authentication_type`: only the
+/// credentialed modes (`api_key`, `subscription`) appear — local (`none`)
+/// routers carry no kind and resolve as today.
+pub fn router_kinds(
+    rows: &[RouterRow],
+) -> std::collections::HashMap<String, crate::auth_mode::AuthMode> {
+    rows.iter()
+        .filter_map(|r| {
+            crate::auth_mode::AuthMode::parse_db(&r.authentication_type)
+                .map(|mode| (r.name.clone(), mode))
+        })
+        .collect()
+}
+
+/// What [`load_gateway_config`] returns: the table-driven gateway config
+/// (`None` when the DB defines no chains — the baseline-fallback signal)
+/// plus every router's credential kind, which the daemon's keychain
+/// resolver needs even when the baseline config is in use.
+pub struct LoadedGatewayConfig {
+    pub config: Option<GatewayConfig>,
+    pub router_kinds: std::collections::HashMap<String, crate::auth_mode::AuthMode>,
+}
+
+/// Returns `Ok(None)` in `config` when the DB defines **no chains** — the
+/// signal for the caller to fall back to the in-code baseline. Any chains
+/// present mean the DB is the source of truth and its config is returned
+/// in full.
+pub async fn load_gateway_config(pg: &PgStore) -> Result<LoadedGatewayConfig, String> {
     // Routers. jsonb columns are cast to text and parsed in Rust so this
     // doesn't depend on sqlx's optional `json` feature.
     let router_rows = pg.gateway_routers().await?;
 
     let routers: Vec<RouterRow> = router_rows
         .into_iter()
-        .map(|(name, api_base_url, api_key_env_var, is_active, headers, config)| RouterRow {
-            name,
-            api_base_url,
-            api_key_env_var,
-            is_active,
-            default_headers: serde_json::from_str(&headers).unwrap_or(serde_json::Value::Null),
-            config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
-        })
+        .map(
+            |(
+                name,
+                api_base_url,
+                api_key_env_var,
+                is_active,
+                headers,
+                config,
+                authentication_type,
+            )| {
+                RouterRow {
+                    name,
+                    api_base_url,
+                    api_key_env_var,
+                    authentication_type,
+                    is_active,
+                    default_headers: serde_json::from_str(&headers)
+                        .unwrap_or(serde_json::Value::Null),
+                    config: serde_json::from_str(&config).unwrap_or(serde_json::Value::Null),
+                }
+            },
+        )
         .collect();
 
     // Models + their default router (is_default first, then any active).
@@ -319,14 +361,15 @@ pub async fn load_gateway_config(pg: &PgStore) -> Result<Option<GatewayConfig>, 
         })
         .collect();
 
+    let kinds = router_kinds(&routers);
     let chains = build_chains(&chain_rows, &chain_models);
     if chains.is_empty() {
         // No table-driven config — let the caller use the baseline.
-        return Ok(None);
+        return Ok(LoadedGatewayConfig { config: None, router_kinds: kinds });
     }
 
     let config = assemble(build_routers(&routers), build_models(&models), chains);
-    Ok(Some(config))
+    Ok(LoadedGatewayConfig { config: Some(config), router_kinds: kinds })
 }
 
 #[cfg(test)]
@@ -353,8 +396,8 @@ mod tests {
     #[tokio::test]
     async fn the_four_catalog_queries_return_the_seeded_gateway_config() {
         let pg = sensei_store::pg_store::PgStore::test_store().await;
-        let cfg = load_gateway_config(&pg).await.expect("the catalog queries plan and run");
-        let Some(cfg) = cfg else {
+        let loaded = load_gateway_config(&pg).await.expect("the catalog queries plan and run");
+        let Some(cfg) = loaded.config else {
             panic!("the deployed schema seeds active fallback chains, so this cannot be None");
         };
         assert!(!cfg.routers.is_empty(), "routers query returned nothing");
@@ -406,6 +449,7 @@ mod tests {
             name: name.to_string(),
             api_base_url: Some(format!("https://{name}.example/v1")),
             api_key_env_var: Some("X_KEY".to_string()),
+            authentication_type: "api_key".to_string(),
             is_active: active,
             default_headers: json!({"h": "v"}),
             config: json!({"timeout_ms": 60000}),
@@ -431,6 +475,7 @@ mod tests {
             name: "embedded".to_string(),
             api_base_url: None,
             api_key_env_var: None,
+            authentication_type: "api_key".to_string(),
             is_active: true,
             default_headers: serde_json::Value::Null,
             config: serde_json::Value::Null,
@@ -577,7 +622,8 @@ mod tests {
             .unwrap_or_else(|_| "postgresql://localhost:5432/sensei".to_string());
         let pg = sensei_store::pg_store::PgStore::connect(&url).await.expect("connect");
 
-        let cfg = super::load_gateway_config(&pg).await.expect("load ok").expect("DB has chains");
+        let cfg =
+            super::load_gateway_config(&pg).await.expect("load ok").config.expect("DB has chains");
 
         // Embedded (single router) + cloud routers loaded.
         for r in ["embedded-llama", "nvidia", "ollama"] {
@@ -653,7 +699,8 @@ mod tests {
         let url = std::env::var("GATEWAY_LOADER_TEST_URL")
             .unwrap_or_else(|_| "postgresql://localhost:5432/sensei".to_string());
         let pg = sensei_store::pg_store::PgStore::connect(&url).await.expect("connect");
-        let cfg = super::load_gateway_config(&pg).await.expect("load ok").expect("DB has chains");
+        let cfg =
+            super::load_gateway_config(&pg).await.expect("load ok").config.expect("DB has chains");
         let gw = gateway::FacadeBuilder::new(cfg).build().await.gateway;
 
         let req = InferenceRequest {
@@ -700,6 +747,7 @@ mod tests {
                 name: "llama-cpp-chat".to_string(),
                 api_base_url: Some("embedded://llama-cpp-chat".to_string()),
                 api_key_env_var: None,
+                authentication_type: "api_key".to_string(),
                 is_active: true,
                 default_headers: serde_json::Value::Null,
                 config: serde_json::Value::Null,

@@ -7,6 +7,182 @@
 //! config key for CLI assistants); committed transitions append to
 //! `sensei.assistant_auth_transitions` in the same transaction.
 
+use std::collections::HashMap;
+
+use sensei_store::pg_store::{AUTH_MODES_CONFIG_KEY, PgStore};
+use serde::{Deserialize, Serialize};
+
+/// One credential flow: `api_key` (pay-as-you-go) or `subscription`
+/// (the provider's subscription login/bearer credential). `none` is a
+/// DB-only value for local routers and deliberately has no variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthMode {
+    ApiKey,
+    Subscription,
+}
+
+impl AuthMode {
+    /// Parse a `sensei.auth_type` database value; `None` and anything
+    /// unrecognized have no credential kind.
+    pub fn parse_db(value: &str) -> Option<Self> {
+        match value {
+            "api_key" => Some(Self::ApiKey),
+            "subscription" => Some(Self::Subscription),
+            _ => None,
+        }
+    }
+
+    /// The `sensei.auth_type` database value.
+    pub fn as_db(&self) -> &'static str {
+        match self {
+            Self::ApiKey => "api_key",
+            Self::Subscription => "subscription",
+        }
+    }
+
+    /// The keychain account naming this kind's slot.
+    pub fn account(&self) -> &'static str {
+        self.as_db()
+    }
+}
+
+/// A surface whose mode can transition: a gateway router (by name) or a
+/// CLI assistant (by trait id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthSurface {
+    Router(String),
+    Assistant(String),
+}
+
+impl AuthSurface {
+    pub fn kind_str(&self) -> &'static str {
+        match self {
+            Self::Router(_) => "router",
+            Self::Assistant(_) => "assistant",
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Router(name) => name,
+            Self::Assistant(id) => id,
+        }
+    }
+}
+
+/// The pure decision behind a transition: commit, no-op, or refuse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransitionDecision {
+    Commit { from: AuthMode, to: AuthMode },
+    NoOp,
+    Refuse(String),
+}
+
+/// Decide a transition before anything is written. Same-mode is always
+/// a no-op (even unresolved: nothing would change). A real change whose
+/// target credential does not resolve refuses — the current mode and
+/// the history both stay untouched.
+pub fn decide_transition(
+    current: AuthMode,
+    target: AuthMode,
+    target_resolvable: bool,
+) -> TransitionDecision {
+    if current == target {
+        return TransitionDecision::NoOp;
+    }
+    if !target_resolvable {
+        return TransitionDecision::Refuse(format!(
+            "target {} credential does not resolve — set it first, then transition",
+            target.as_db()
+        ));
+    }
+    TransitionDecision::Commit { from: current, to: target }
+}
+
+/// Parse the `assistants.auth_modes` config value (assistant id → mode).
+/// Absent, malformed, or unrecognized entries yield no mode — callers
+/// default those to `api_key`, today's behavior everywhere.
+pub fn parse_auth_modes(raw: Option<&str>) -> HashMap<String, AuthMode> {
+    let Some(raw) = raw else { return HashMap::new() };
+    let Ok(map) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(raw) else {
+        return HashMap::new();
+    };
+    map.iter()
+        .filter_map(|(id, v)| v.as_str().and_then(AuthMode::parse_db).map(|m| (id.clone(), m)))
+        .collect()
+}
+
+/// The configured mode for an assistant id; unset means `api_key`.
+pub fn mode_for(modes: &HashMap<String, AuthMode>, assistant_id: &str) -> AuthMode {
+    modes.get(assistant_id).copied().unwrap_or(AuthMode::ApiKey)
+}
+
+/// What a transition call did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransitionOutcome {
+    Committed { from: AuthMode, to: AuthMode, transition_id: uuid::Uuid, created_at: String },
+    NoOp { current: AuthMode },
+    Refused(String),
+}
+
+/// Transition a surface's auth mode: read current config, decide, and
+/// (on commit) flip config + append history in one store transaction.
+/// `target_resolvable` is the caller's verdict that the TARGET kind's
+/// credential/login actually resolves (keychain/env reads are blocking
+/// and stay at the daemon edge); a refusal writes nothing.
+pub async fn transition_auth_mode(
+    pg: &PgStore,
+    surface: &AuthSurface,
+    target: AuthMode,
+    actor: &str,
+    reason: Option<&str>,
+    target_resolvable: bool,
+) -> Result<TransitionOutcome, String> {
+    let current = match surface {
+        AuthSurface::Router(name) => match pg.router_auth_type(name).await? {
+            None => {
+                return Ok(TransitionOutcome::Refused(format!("unknown router {name}")));
+            }
+            Some(db) => match AuthMode::parse_db(&db) {
+                Some(mode) => mode,
+                None => {
+                    return Ok(TransitionOutcome::Refused(format!(
+                        "router {name} is local (authentication_type none) \
+                         and has no credential kind to transition"
+                    )));
+                }
+            },
+        },
+        AuthSurface::Assistant(id) => {
+            let raw = pg.get_config(AUTH_MODES_CONFIG_KEY).await?;
+            mode_for(&parse_auth_modes(raw.as_deref()), id)
+        }
+    };
+    match decide_transition(current, target, target_resolvable) {
+        TransitionDecision::NoOp => Ok(TransitionOutcome::NoOp { current }),
+        TransitionDecision::Refuse(why) => Ok(TransitionOutcome::Refused(why)),
+        TransitionDecision::Commit { from, to } => {
+            let row = pg
+                .apply_auth_transition(
+                    surface.kind_str(),
+                    surface.id(),
+                    from.as_db(),
+                    to.as_db(),
+                    actor,
+                    reason,
+                )
+                .await?;
+            Ok(TransitionOutcome::Committed {
+                from,
+                to,
+                transition_id: row.id,
+                created_at: row.created_at,
+            })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

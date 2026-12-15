@@ -26,6 +26,61 @@ pub fn keychain_api_key(router_id: &str) -> Option<String> {
     gateway_keys::key_standing(router_id).usable(router_id)
 }
 
+/// Whether the pinned gateway has a subscription auth shape for this
+/// router: Anthropic (OAuth bearer + beta marker) and OpenAI-compat
+/// (raw bearer token in the literal slot). Every other adapter at the
+/// pin sends API keys only, so subscription kind resolves nothing there.
+pub fn subscription_supported(router_id: &str) -> bool {
+    matches!(router_id, "anthropic" | "openai")
+}
+
+/// Map a resolved kind credential onto the value the pinned gateway's
+/// `refresh_router_keys` should store in the router's literal slot:
+/// subscription tokens on Anthropic routers gain the adapter's
+/// `oauth:` marker (unless already marked); OpenAI-compat routers take
+/// the raw token; unsupported subscription routers resolve nothing.
+pub fn credential_refresh_value(
+    router_id: &str,
+    mode: crate::auth_mode::AuthMode,
+    raw: Option<String>,
+) -> Option<String> {
+    use crate::auth_mode::AuthMode;
+
+    let raw = raw?;
+    match mode {
+        AuthMode::ApiKey => Some(raw),
+        AuthMode::Subscription => {
+            if !subscription_supported(router_id) {
+                return None;
+            }
+            if router_id == "anthropic" && !raw.starts_with("oauth:") {
+                Some(format!("oauth:{raw}"))
+            } else {
+                Some(raw)
+            }
+        }
+    }
+}
+
+/// The kind-aware keychain resolver for `Gateway::refresh_router_keys`:
+/// each router's credential comes from its auth kind's slot (legacy
+/// `"default"` fallback for `api_key`), mapped by
+/// [`credential_refresh_value`]. Routers absent from `router_kinds`
+/// resolve as `api_key` — today's behavior. Blocking keychain reads,
+/// like [`keychain_api_key`].
+pub fn kind_aware_resolver(
+    router_kinds: &std::collections::HashMap<String, crate::auth_mode::AuthMode>,
+) -> impl Fn(&str) -> Option<String> {
+    use crate::auth_mode::AuthMode;
+
+    let kinds = router_kinds.clone();
+    move |router_id: &str| {
+        let mode = kinds.get(router_id).copied().unwrap_or(AuthMode::ApiKey);
+        let raw = gateway_keys::key_standing_for_mode(router_id, mode).usable(router_id);
+        credential_refresh_value(router_id, mode, raw)
+    }
+}
+
 /// Derive a model's lineage `family` (see [`gateway::types::config::ModelConfig::family`])
 /// from its config id, for the hardcoded baseline models. Family is the axis
 /// panel `distinct_by: family` checks care about (e.g. `gemma` vs `qwen`), so
@@ -85,6 +140,7 @@ fn family_for_baseline(id: &str) -> Option<String> {
 /// exactly as before.
 pub async fn init_gateway(
     db_config: Option<GatewayConfig>,
+    router_kinds: &std::collections::HashMap<String, crate::auth_mode::AuthMode>,
 ) -> (Arc<Gateway>, Option<Arc<crate::gateway_setup::provisioning::ModelProvisioning>>) {
     let adapters = AdapterRegistry::new();
 
@@ -341,7 +397,7 @@ pub async fn init_gateway(
 
     // Pre-populate any RouterConfig api_key fields from the Keychain.
     // Now meaningful: routers are present in the baseline config above.
-    gw.refresh_router_keys(keychain_api_key).await;
+    gw.refresh_router_keys(kind_aware_resolver(router_kinds)).await;
 
     let adapter_list = gw.list_adapters().await;
     tracing::info!("Gateway initialized (unconfigured) with adapters: {:?}", adapter_list);

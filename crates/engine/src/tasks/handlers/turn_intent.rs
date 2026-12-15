@@ -339,6 +339,7 @@ mod measure {
         let cfg = crate::gateway_setup::config_loader::load_gateway_config(&pg)
             .await
             .expect("load")
+            .config
             .expect("the database seeds chains");
         let gateway = std::sync::Arc::new(gateway::FacadeBuilder::new(cfg).build().await.gateway);
         let model = GatewayIntentModel { gateway };
@@ -371,6 +372,7 @@ mod measure {
         let cfg = crate::gateway_setup::config_loader::load_gateway_config(&pg)
             .await
             .expect("load")
+            .config
             .expect("the database seeds chains");
         assert!(cfg.chains.contains_key("intent"), "the intent chain is seeded");
         let gateway = std::sync::Arc::new(gateway::FacadeBuilder::new(cfg).build().await.gateway);

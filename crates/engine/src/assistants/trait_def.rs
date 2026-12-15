@@ -93,6 +93,96 @@ pub trait Assistant {
         vec![AssistantPart { id: "mcp".into(), label: "mcp server".into() }]
     }
 
+    /// Provider API-key environment variables this assistant's CLI reads.
+    /// Empty (the default) declares no credential surface: file-based
+    /// assistants inherit their host app's login, which sensei neither
+    /// knows nor reports. Claude Code declares `ANTHROPIC_API_KEY`.
+    fn provider_env_vars(&self) -> &[&str] {
+        &[]
+    }
+
+    /// Whether this assistant's subscription login state is present on
+    /// disk (filesystem-only, like [`Self::config_health`]; no network,
+    /// no secret values). Default: no probe.
+    fn subscription_login_present(&self) -> bool {
+        false
+    }
+
+    /// Auth-mode health: does the configured mode match reality?
+    /// Pure over (mode, env presence, on-disk login probe) so every
+    /// branch is testable without a daemon. An assistant that declares
+    /// no credential surface reports one `Unknown` check. A subscription
+    /// login shadowed by a provider API-key variable FAILS naming the
+    /// variable — the CLI would bill pay-as-you-go over the subscription
+    /// while looking signed in.
+    fn auth_health(
+        &self,
+        mode: crate::auth_mode::AuthMode,
+        env_present: &dyn Fn(&str) -> bool,
+    ) -> Vec<AdapterCheck> {
+        use crate::auth_mode::AuthMode;
+
+        let vars = self.provider_env_vars();
+        if vars.is_empty() {
+            return vec![AdapterCheck::new(
+                "auth.mode",
+                "auth mode",
+                CheckStatus::Unknown,
+                Some(format!("{} does not declare a credential surface", self.id())),
+            )];
+        }
+        match mode {
+            AuthMode::Subscription => {
+                let login = self.subscription_login_present();
+                let mut checks = vec![AdapterCheck::new(
+                    "auth.subscription-login",
+                    "subscription login detected",
+                    if login { CheckStatus::Ok } else { CheckStatus::Fail },
+                    if login {
+                        None
+                    } else {
+                        Some(format!(
+                            "no subscription login detected for {} — sign in with its CLI first",
+                            self.id()
+                        ))
+                    },
+                )];
+                if let Some(var) = vars.iter().find(|v| env_present(v)) {
+                    checks.push(AdapterCheck::new(
+                        "auth.shadow",
+                        "subscription not shadowed by api key",
+                        CheckStatus::Fail,
+                        Some(format!(
+                            "{var} is set in the daemon environment and shadows the \
+                             subscription login — unset it or switch {} to api_key",
+                            self.id()
+                        )),
+                    ));
+                }
+                checks
+            }
+            AuthMode::ApiKey => match vars.iter().find(|v| env_present(v)) {
+                Some(var) => vec![AdapterCheck::new(
+                    "auth.credential",
+                    "api key credential present",
+                    CheckStatus::Ok,
+                    Some(format!("via {var} environment variable")),
+                )],
+                None => vec![AdapterCheck::new(
+                    "auth.credential",
+                    "api key credential present",
+                    CheckStatus::Fail,
+                    Some(format!(
+                        "no provider credential environment variable is set ({}) — \
+                         export one or switch {} to subscription",
+                        vars.join(", "),
+                        self.id()
+                    )),
+                )],
+            },
+        }
+    }
+
     /// Default integration check — looks for the sensei MCP entry in the
     /// assistant's config file. Override for assistants that integrate via
     /// a different mechanism (Claude Code uses `claude plugin install` and

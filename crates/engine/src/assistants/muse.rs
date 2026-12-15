@@ -235,6 +235,28 @@ fn log_subprocess(cmd: &str, out: &std::process::Output) {
     }
 }
 
+/// Whether Muse's subscription login state is recorded in `auth.json`
+/// (the `providers.meta.subs_active` key `muse login` writes). Structure
+/// only — key presence, never credential values; malformed or absent
+/// files report no login.
+fn muse_subscription_present_at(auth_json: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(auth_json) else { return false };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    value.get("providers").and_then(|p| p.get("meta")).and_then(|m| m.get("subs_active")).is_some()
+}
+
+/// Whether `auth.json` records any stored provider credential at all
+/// (subscription or API key — either login writes the file). Structure
+/// only, like [`muse_subscription_present_at`].
+fn muse_stored_credential_at(auth_json: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(auth_json) else { return false };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    value
+        .get("providers")
+        .and_then(|p| p.as_object())
+        .is_some_and(|providers| !providers.is_empty())
+}
+
 pub struct MuseAssistant;
 
 impl Assistant for MuseAssistant {
@@ -246,6 +268,58 @@ impl Assistant for MuseAssistant {
     }
     fn config_path(&self) -> PathBuf {
         muse_config_root().join("settings.json")
+    }
+    fn subscription_login_present(&self) -> bool {
+        muse_subscription_present_at(&muse_config_root().join("auth.json"))
+    }
+
+    /// Muse has no provider credential env vars (`muse auth set` stores
+    /// into `auth.json`; `muse login` records the subscription there), so
+    /// the trait default cannot see its surface — health reads the file's
+    /// structure directly.
+    fn auth_health(
+        &self,
+        mode: crate::auth_mode::AuthMode,
+        _env_present: &dyn Fn(&str) -> bool,
+    ) -> Vec<AdapterCheck> {
+        use crate::auth_mode::AuthMode;
+
+        let auth = muse_config_root().join("auth.json");
+        match mode {
+            AuthMode::Subscription => {
+                let present = muse_subscription_present_at(&auth);
+                vec![AdapterCheck::new(
+                    "auth.subscription-login",
+                    "subscription login detected",
+                    if present { CheckStatus::Ok } else { CheckStatus::Fail },
+                    if present {
+                        None
+                    } else {
+                        Some(
+                            "no subscription login detected for muse — run `muse login`"
+                                .to_string(),
+                        )
+                    },
+                )]
+            }
+            AuthMode::ApiKey => {
+                let stored = muse_stored_credential_at(&auth);
+                vec![AdapterCheck::new(
+                    "auth.credential",
+                    "stored provider credential present",
+                    if stored { CheckStatus::Ok } else { CheckStatus::Fail },
+                    if stored {
+                        Some("stored provider credential detected (auth.json)".to_string())
+                    } else {
+                        Some(
+                            "no stored provider credential for muse — run `muse auth set` \
+                             or switch muse to subscription"
+                                .to_string(),
+                        )
+                    },
+                )]
+            }
+        }
     }
 
     /// The plugin install lands six capability areas at once. No `agents`:

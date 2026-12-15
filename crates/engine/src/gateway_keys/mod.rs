@@ -167,6 +167,48 @@ pub fn delete_key(router_id: &str) -> Result<(), KeychainError> {
     keychain_delete(&service_name(router_id), ACCOUNT)
 }
 
+/// Store a router credential in its kind's slot (`api_key` / `subscription`
+/// accounts). The legacy `"default"` account is never written here.
+pub fn set_key_for_mode(
+    router_id: &str,
+    mode: crate::auth_mode::AuthMode,
+    key: &str,
+) -> Result<(), KeychainError> {
+    keychain_set(&service_name(router_id), mode.account(), key)
+}
+
+/// Read a router credential from its kind's slot. The `api_key` kind falls
+/// back to the legacy `"default"` account so keychains written before kind
+/// slots existed keep resolving with no migration.
+pub fn get_key_for_mode(
+    router_id: &str,
+    mode: crate::auth_mode::AuthMode,
+) -> Result<String, KeychainError> {
+    use crate::auth_mode::AuthMode;
+
+    match keychain_get(&service_name(router_id), mode.account()) {
+        Ok(key) => Ok(key),
+        Err(KeychainError::NotFound) if mode == AuthMode::ApiKey => get_key(router_id),
+        Err(e) => Err(e),
+    }
+}
+
+/// Delete a router credential's kind slot. Deleting the `api_key` kind
+/// also clears the legacy `"default"` account, or the fallback read in
+/// [`get_key_for_mode`] would resurrect the deleted key.
+pub fn delete_key_for_mode(
+    router_id: &str,
+    mode: crate::auth_mode::AuthMode,
+) -> Result<(), KeychainError> {
+    use crate::auth_mode::AuthMode;
+
+    keychain_delete(&service_name(router_id), mode.account())?;
+    if mode == AuthMode::ApiKey {
+        delete_key(router_id)?;
+    }
+    Ok(())
+}
+
 /// What the store says about one router's key (#285). Three answers, because
 /// "could not read it" is not "not set": a key the Keychain withholds after a
 /// rebuild would otherwise read as a router nobody configured.
@@ -189,6 +231,12 @@ pub fn standing_of(read: Result<String, KeychainError>) -> KeyStanding {
 /// A router's key, read quietly.
 pub fn key_standing(router_id: &str) -> KeyStanding {
     standing_of(get_key(router_id))
+}
+
+/// One kind slot's standing, read quietly (legacy fallback included for
+/// the `api_key` kind, as in [`get_key_for_mode`]).
+pub fn key_standing_for_mode(router_id: &str, mode: crate::auth_mode::AuthMode) -> KeyStanding {
+    standing_of(get_key_for_mode(router_id, mode))
 }
 
 /// What a roundtrip test should do about the store it is about to use (#18).
