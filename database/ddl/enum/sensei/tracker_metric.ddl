@@ -40,6 +40,12 @@ create type tracker_metric as enum (
 , 'execution_hours'
 , 'lead_hours'
 , 'cost_per_prompt_cycle'
+-- Phase figures (spec ticket-phase-inference P7), appended in phase order. No apply
+-- hook: the deploy reconcile appends them to an older type (C44).
+, 'analyze_minutes'
+, 'plan_minutes'
+, 'execute_minutes'
+, 'review_minutes'
 );
 
 comment on type tracker_metric is

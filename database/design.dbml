@@ -833,6 +833,10 @@ Enum "sensei"."tracker_metric" {
   "execution_hours"
   "lead_hours"
   "cost_per_prompt_cycle"
+  "analyze_minutes"
+  "plan_minutes"
+  "execute_minutes"
+  "review_minutes"
 }
 
 Enum "sensei"."tracker_owner_state" {

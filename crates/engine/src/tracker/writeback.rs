@@ -183,11 +183,15 @@ pub enum TrackerMetric {
     ExecutionHours,
     LeadHours,
     CostPerPromptCycle,
+    AnalyzeMinutes,
+    PlanMinutes,
+    ExecuteMinutes,
+    ReviewMinutes,
 }
 
 impl TrackerMetric {
     /// In the enum's declared order, the order fields are written and hashed in.
-    pub const ALL: [TrackerMetric; 34] = [
+    pub const ALL: [TrackerMetric; 38] = [
         TrackerMetric::Sessions,
         TrackerMetric::ActiveHours,
         TrackerMetric::ClaudeHours,
@@ -222,6 +226,10 @@ impl TrackerMetric {
         TrackerMetric::ExecutionHours,
         TrackerMetric::LeadHours,
         TrackerMetric::CostPerPromptCycle,
+        TrackerMetric::AnalyzeMinutes,
+        TrackerMetric::PlanMinutes,
+        TrackerMetric::ExecuteMinutes,
+        TrackerMetric::ReviewMinutes,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -260,6 +268,10 @@ impl TrackerMetric {
             TrackerMetric::ExecutionHours => "execution_hours",
             TrackerMetric::LeadHours => "lead_hours",
             TrackerMetric::CostPerPromptCycle => "cost_per_prompt_cycle",
+            TrackerMetric::AnalyzeMinutes => "analyze_minutes",
+            TrackerMetric::PlanMinutes => "plan_minutes",
+            TrackerMetric::ExecuteMinutes => "execute_minutes",
+            TrackerMetric::ReviewMinutes => "review_minutes",
         }
     }
     pub fn parse(s: &str) -> Option<TrackerMetric> {
@@ -332,6 +344,10 @@ pub fn metric_value(
         TrackerMetric::CostPerPromptCycle => money(s.cost_per_prompt_cycle),
         TrackerMetric::ExecutionHours => span(s.execution_hours),
         TrackerMetric::LeadHours => span(s.lead_hours),
+        TrackerMetric::AnalyzeMinutes => mins(s.analyze_minutes),
+        TrackerMetric::PlanMinutes => mins(s.plan_minutes),
+        TrackerMetric::ExecuteMinutes => mins(s.execute_minutes),
+        TrackerMetric::ReviewMinutes => mins(s.review_minutes),
     }
 }
 
