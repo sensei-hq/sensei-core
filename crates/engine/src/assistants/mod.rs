@@ -182,6 +182,38 @@ pub fn detect() -> Vec<AssistantStatus> {
 /// (unset = `api_key`); checks are each adapter's
 /// [`Assistant::auth_health`] over the given env-presence probe
 /// (production passes `std::env::var_os` presence). Filesystem-only.
+/// Whether an assistant id names a registered assistant, and its
+/// subscription-login probe verdict (`None` = unknown id; `Some(false)`
+/// = no login detected on disk, including adapters with no probe).
+pub fn subscription_login_present(assistant_id: &str) -> Option<bool> {
+    all_assistants().iter().find(|a| a.id() == assistant_id).map(|a| a.subscription_login_present())
+}
+
+/// Whether transitioning an assistant TO `target` may proceed: the
+/// target credential/login actually resolves — subscription login
+/// detected for `subscription`, a healthy `api_key` auth check for
+/// `api_key` (env credential, or Muse's stored credential). Unknown
+/// ids and adapters with no credential surface never resolve. A
+/// shadowed subscription still resolves (the login exists; the shadow
+/// is reported by health, not a transition blocker).
+pub fn auth_target_resolvable(
+    assistant_id: &str,
+    target: crate::auth_mode::AuthMode,
+    env_present: &dyn Fn(&str) -> bool,
+) -> Option<bool> {
+    use crate::auth_mode::AuthMode;
+
+    let assistant = all_assistants().into_iter().find(|a| a.id() == assistant_id)?;
+    let resolvable = match target {
+        AuthMode::Subscription => assistant.subscription_login_present(),
+        AuthMode::ApiKey => assistant
+            .auth_health(AuthMode::ApiKey, env_present)
+            .iter()
+            .all(|c| c.status == CheckStatus::Ok),
+    };
+    Some(resolvable)
+}
+
 pub fn auth_statuses(
     modes: &std::collections::HashMap<String, crate::auth_mode::AuthMode>,
     env_present: &dyn Fn(&str) -> bool,
@@ -1374,4 +1406,20 @@ mod tests {
     // Note: ClaudeCodeAssistant::configure/remove call `claude` CLI which
     // can't be safely mocked in parallel unit tests (requires PATH mutation).
     // The CLI invocation behavior is tested via the integration/e2e path.
+
+    #[test]
+    fn auth_target_resolvable_reads_real_adapters() {
+        use crate::auth_mode::AuthMode;
+
+        assert_eq!(
+            auth_target_resolvable("claude-code", AuthMode::ApiKey, &|v| v == "ANTHROPIC_API_KEY"),
+            Some(true)
+        );
+        assert_eq!(
+            auth_target_resolvable("claude-code", AuthMode::ApiKey, &|_| false),
+            Some(false)
+        );
+        assert_eq!(auth_target_resolvable("no-such-assistant", AuthMode::ApiKey, &|_| true), None);
+        assert_eq!(subscription_login_present("no-such-assistant"), None);
+    }
 }
