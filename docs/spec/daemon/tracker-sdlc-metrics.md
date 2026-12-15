@@ -598,11 +598,11 @@ The ticket figures also include `analyze_minutes`, `plan_minutes`, `execute_minu
 `through_event_id` and `event_count` equal its events' `max(id)` and `count(*)`, and whose
 catalogue hash is current. The mark's `derive_version` does not enter it: an older version
 re-selects the session for the pass (S2), but its signals still reflect these events and keep
-counting until it is derived again. The one exception is the four phase figures, which read
-`not_derived` while any session's mark is not at `DERIVE_VERSION` (ticket-phase-inference P6). Otherwise every
-signal-based figure (everything below except `ai_token_cost`, `estimated_points` and
-`expected_minutes`) is null with reason `not_derived`. A not-yet-derived session never reads
-as zeros.
+counting until it is derived again. When a session is not current, every signal-based figure
+(everything below except `ai_token_cost`, `estimated_points` and `expected_minutes`) is null
+with reason `not_derived`. A not-yet-derived session never reads as zeros. The one exception
+to the version rule is the four phase figures, which also read `not_derived` while any
+session's mark is not at `DERIVE_VERSION` (ticket-phase-inference P6).
 
 | key | definition | null when (reason) |
 |---|---|---|

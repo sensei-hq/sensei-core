@@ -346,13 +346,13 @@ Core, on `feature/ticket-phase-inference`:
 
 1. stage table and signals (P1, P2);
 2. version guard and phase figures (P3–P6);
-3. reason code and write-back metrics (P7);
+3. reason code and write-back metrics (P7), with the shell's `METRICS` append and its two
+   count literals committed first on the shell's feature branch (C46);
 4. spec amendments: P9, P7's count changes, and P8's `workspace-tickets.md` and
    `workspace-integrations.md` edits. Every spec lives in the core.
 
 Then the core release and tag, which is human-gated (`make release-core`). Then the
-shell, on its own branch: the pin bump and `make test-template`, then the screen and
-integrations (P8).
+shell, on that branch: the pin bump and `make test-template`, then the screen (P8).
 
 ## Done gate
 

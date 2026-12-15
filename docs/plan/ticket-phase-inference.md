@@ -40,5 +40,5 @@ at the start of T1.
 | id | task | spec | deps | done gate |
 |---|---|---|---|---|
 | T10 | Pin the new core tag; `make test-template`; local schema apply | P6 | T9 | 14 |
-| T11 | `types.ts` (figures, `PhaseBoundary`, `TrackerMetric`, link `fetch`), fixtures, `ticketSdlcRows` Phases row + evidence note + links arg, timing label, TicketsScreen row test | P8 | T10 | 13 |
+| T11 | `types.ts` (figures, `PhaseBoundary`, link `fetch`), fixtures, `ticketSdlcRows` Phases row + evidence note + links arg, timing label, TicketsScreen row test | P8 | T10 | 13 |
 | T12 | Integrations `METRICS` + the two 34→38 literals (+ `TrackerMetric` type values). **Done with T7, ahead of T9** (C46): shell `feature/ticket-phase-inference` eab537ed, b79e2554 | P8 | — | 13 |
