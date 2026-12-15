@@ -32,7 +32,7 @@ Decisions D1–D9 are the analysis's. This spec resolves the design as P1–P9.
 |---|---|---|
 | analysis §4 "Monotone": a boundary earlier than the one before it is raised to it | each boundary is **capped by the next phase's** boundary (P4) | forward raising would push execute later to meet a late plan marker; the analysis's own examples need the backward cap |
 | analysis D8: `phase_marker.ref` holds only the phase name | `ref` holds `<phase>:<entry name>`, where the entry name comes from the stage table, never from prompt text | the Tickets screen must name the evidence (D7); a catalogued name reveals no command text, which was D8's intent |
-| parent S6 / blueprint B9: a version-stale session counts as current, so a backfill blanks no figure | holds for every existing figure. The **four phase figures** read `not_derived` while any linked session's mark is below `DERIVE_VERSION` 3 (P6) | phase signals don't exist in a v2 derivation. Counting it would report "plan 0, skipped", a fabricated value that write-back would send to the tracker |
+| parent S6 / blueprint B9: a version-stale session counts as current, so a backfill blanks no figure | holds for every existing figure. The **four phase figures** read `not_derived` while any linked session's mark is not at `DERIVE_VERSION` 3 (`version_current` false, P6) | phase signals don't exist in a v2 derivation. Counting it would report "plan 0, skipped", a fabricated value that write-back would send to the tracker |
 | analysis D2 / §4: a plan marker sets the plan boundary whenever one exists; the first `spec_edit` only when none does | plan starts at the **earlier** of the first plan marker and the first `spec_edit`, the same rule the analysis already gives execute; a marker wins a tie (P3) | one rule for both phases. A spec file written by hand before the framework command is planning, and starting plan at the later command would count it as analysis |
 | analysis §4 null table: plan and execute null `not_started`; review null `not_submitted` | plan and execute null **`phase_not_reached`** (a new code); review null with **`submitted_at`'s reason** (P5) | the parent's `not_started` means "no code file edited", which doesn't describe an unreached plan. Review mirrors `submitted_at`, so the two never disagree on one ticket |
 | analysis §Stage markers: a skill matches on its name after any `plugin:` prefix | a skill matches when it **equals** the entry or **ends with `:` + the entry** (P2) | the entries themselves carry colons (`sensei:plan`, `openspec:proposal`, `opsx:apply`); stripping the prefix would turn `sensei:plan` into `plan` and match none of them. `framework.rs`'s `rsplit(':')` rule is right for framework detection and wrong here |
@@ -167,7 +167,7 @@ Minutes are `ms / 60_000`, unrounded like every SDLC figure.
 | Ticket state | analyze | plan | execute | review |
 |---|---|---|---|---|
 | `no_sessions`, or a session still waiting (`not_derived`) | parent's reason, via `SIGNAL_FIGURES` | same | same | same |
-| a linked session's mark below version 3 (P6) | `not_derived` | `not_derived` | `not_derived` | `not_derived` |
+| a linked session's mark not at `DERIVE_VERSION` (`version_current` false, P6) | `not_derived` | `not_derived` | `not_derived` | `not_derived` |
 | a session failed (`derivation_failed`), none waiting or stale | `derivation_failed` | same | same | same |
 | union empty | `no_activity` | `no_activity` | `no_activity` | `no_activity` |
 | no `P`, no `E` | all worked time | null `phase_not_reached` | null `phase_not_reached` | null, `submitted_at`'s reason |
@@ -215,7 +215,9 @@ enter the read, gain the phase-figure exception. Its existing `current` stays as
 so every existing figure keeps the parent's no-blanking rule (B9). When any linked session
 has `version_current == false`, the four phase keys get reason `not_derived` and
 `phase_boundaries` is empty. The parent's blocked reasons still come first, except that
-`not_derived` from a stale version outranks `derivation_failed` (P5). Write-back's existing
+`not_derived` from a stale version outranks `derivation_failed` (P5). So the stale check is
+applied in `compute()` after the blocked early return fills `SIGNAL_FIGURES` (overwriting
+the four phase keys there too), and after `from_signals` on the unblocked path. Write-back's existing
 `awaits_derivation` then holds **the whole ticket** for that pass whenever a phase key is
 mapped (`writeback.rs:747`, parent S9). No fabricated phase value is written, and the
 ticket's other mapped fields resume once its sessions reach version 3. That pause is the
@@ -365,9 +367,10 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
    - Prompt `/openspec-apply-change x` yields `execute:/openspec-apply-change`, and `/openspec-explore` yields none.
 2. **Pins:** `DERIVE_VERSION == 3`, and `the_code_rule_is_the_derive_version_s` records 3. `the_stage_table_is_the_derive_version_s` fails when an entry is added without a bump.
 3. **OpenSpec fixture** (recorded stream):
-   - `A` is inferred `slice` at the first event; `P` is a marker `openspec-ff-change` at 12:34:00.
+   - Read at the default idle threshold, 15 minutes (`settings(15)`). The fixture has four base slices, 12:30:32.830–12:31:48.011, 12:33:50.999–12:36:23.764, 16:22:47.783–16:31:17.534 and a session-end tail 19:00:43.949–19:01:00.013; at 15 minutes the first two merge, giving three union intervals and `Z` = 19:01:00.013.
+   - `A` is inferred `slice` at the first event (12:30:32.830); `P` is a marker `openspec-ff-change` at the Skill's `PreToolUse`, 12:34:00.147.
    - `E` is a marker `/openspec-apply-change` at 16:22:47.783: that prompt is an IDE-context block, then `/openspec-apply-change init-python-backend`, and `typed_command` skips the IDE block (C45). It comes before the first `code_edit` (the first `src/` Write's `PostToolUse`, 16:23:15), so the marker wins. The Bash apply sets no boundary.
-   - The test asserts each phase's literal milliseconds, worked out once from the fixture's slices. The idle between slices (12:36:23–16:22:47) counts toward no phase.
+   - The test asserts each phase's literal milliseconds, worked out once from the fixture's slices: analyze 207 317, plan 143 617, execute 525 815 (509 751 plus the 16 064 tail), `worked_ms` 876 749. Both idle gaps (12:36:23–16:22:47 and 16:31:17–19:00:43) count toward no phase.
    - `review_minutes` is null `not_submitted`, and `analyze_ms + plan_ms + execute_ms == worked_ms`.
 4. **sensei fixture:** `/sensei:plan`, a `docs/plans/` Write, `/sensei:build`, code edits, `gh pr create`, then a review agent and fix edits. Every boundary's source and evidence is asserted, with review `inferred` `pr_created`. All four values are literal milliseconds, summing to `worked_ms`.
 5. **No-framework fixture:** reads, code edits, `git push`. `plan_minutes == 0` and `P` is absent. `E` is inferred `code_edit`, `R` is inferred `pushed`, and the sum equals `worked_ms`.
@@ -377,12 +380,12 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
    - `/sensei:build` 5 minutes before the first `code_edit`: `E` is a marker at `/sensei:build`.
    - A `spec_edit` after the first `code_edit` with no earlier plan evidence: plan 0, `clamped`, evidence `spec_edit`.
    - Marker-only execute (`/sensei:build`, then reads, no edits): `execute_ms` equals the worked time after the marker. `work_started_at` is null `not_started`, and `reasons["review_minutes"] == reasons["submitted_at"] == "not_started"`.
-7. **Null table:** one test per row of P5's table asserts each phase's value or reason.
-8. **Version guard:** a ticket with one session's mark at version 2 and only v2 signals (code edits, no markers) gives all four phase keys `not_derived` and an empty `phase_boundaries`, while `worked_minutes` and `execution_hours` keep their values. `awaits_derivation(PlanMinutes, …)` is true. Also:
-   - One session failed and one at version 2 gives `reasons["plan_minutes"] == "not_derived"`.
+7. **Null table:** one test per row of P5's table asserts each phase's value or reason. Row 3's failed session sets `version_current: true` (a `..Default::default()` one is version-stale, so row 2). T6 adds a no-`P`-no-`E` input to `every_reason_is_a_registered_code`, so the registry check sees `phase_not_reached`.
+8. **Version guard:** a ticket with one session's mark at version 2 and only v2 signals (code edits, no markers) gives all four phase keys `not_derived` and an empty `phase_boundaries`, while `worked_minutes` and `execution_hours` keep their values. One session failed and one at version 2 gives `reasons["plan_minutes"] == "not_derived"`. These are T5's. T7's (it needs `TrackerMetric::PlanMinutes`):
+   - `awaits_derivation(PlanMinutes, …)` is true for that ticket.
    - A ticket mapping both `plan_minutes` and `sessions`, with a version-2 session, gets no field request at all in that pass.
 9. **Multi-session:** two sessions a day apart on one ticket, where the gap counts toward no phase. One session linked to two tickets gives both tickets the same phases (D9).
-10. **No regression:** apart from the pin updated in item 2 and `version_current: true` added to the two exhaustive `SessionSignals` literals (`ticket.rs` `current()`, `delivery.rs`'s test), the existing `ticket.rs`, `signals.rs`, `writeback.rs` and `delivery.rs` tests pass unchanged. A test computes figures for an existing fixture with and without the new signal kinds and asserts every pre-existing field is equal.
+10. **No regression:** apart from the pin updated in item 2 and `version_current: true` added to the two exhaustive `SessionSignals` literals (`ticket.rs` `current()`, `delivery.rs`'s test), and the four phase fields added to the exhaustive `Numerators` literal in `fixture_a_exposes_the_numerators_the_merge_sums` (analyze 0, plan 0, execute 4 min, review 3 min), the existing `ticket.rs`, `signals.rs`, `writeback.rs` and `delivery.rs` tests pass unchanged. A test computes figures for an existing fixture with and without the new signal kinds and asserts every pre-existing field is equal.
 11. **Write-back:** the `TrackerMetric::ALL` label test covers 38 values in DDL order. `metric_value(PlanMinutes, …)` writes `mins(plan_minutes)`. A freshly connected tracker has no `tracker_fields` row for the four.
 12. **Reason data:** `phase_not_reached` loads at precedence 40, and the Tickets screen renders its summary.
 13. **Screen** (`sdlc-figures.spec.ts` and `TicketsScreen.spec.svelte.ts`): for fixture tickets, the Phases row renders four labelled values. The note matches P8's clause tables exactly, including a clamped clause and a cross-day time, and `links: 1 branch, 2 prompt` from mixed link sources. The row list is `cost, defects, timing, phases, rework`. Integrations `METRICS` has 38 labels.
@@ -437,7 +440,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
 | C28 | `sensei-muse` ships flat `/sensei-plan`, `/sensei-build`, … | shell `marketplace/plugins/sensei-muse/commands/` | present | `sensei-plan.md`, `sensei-build.md`, `sensei-blueprint.md` | CONFIRMED. Whether its prompts carry `prompt` is unchecked (0 such rows locally); the entries cost nothing if they never fire |
 | C29 | `session_signals_for` ignores `derive_version` (B9) and `underived` blocks only on `current`/`failed` | `session_signals.rs:221–224`; `ticket.rs:17–34` | yes | yes | CONFIRMED (basis of the version-guard override) |
 | C30 | `docs/plan/` is a real plan folder | `marketplace/plugins/sensei/skills/planner/SKILL.md:34`; `ls docs/plan` | present | present | CONFIRMED |
-| C32 | the recorded OpenSpec session's first `code_edit` and slice ends | psql: that session's `session_signals` | — | first `code_edit` 16:23:15; slices end 12:31:48, 12:36:23, 16:31:17 | **was FALSE** (draft said 16:23:10 and 12:36:22, the Pre and Stop times); fixed in done gate 3 |
+| C32 | the recorded OpenSpec session's first `code_edit` and slice ends | psql: that session's `session_signals` | — | first `code_edit` 16:23:15; slices end 12:31:48, 12:36:23, 16:31:17, 19:01:00 (a session-end tail from 19:00:43) | **was FALSE** (draft said 16:23:10 and 12:36:22, the Pre and Stop times); fixed in done gate 3. Re-run at T5: the 19:00:43–19:01:00 tail was missed; gate 3 now names it |
 | C33 | OpenSpec's colon-form skill names occur | psql: Skill values | — | `openspec:proposal` ×2 | CONFIRMED (added to P2) |
 | C39 | OpenSpec's typed commands in local data | psql: first word of `/openspec*`, `/opsx*` prompts | — | `/openspec-apply-change` ×3, `/openspec-explore` ×3, `/opsx:explore` ×3, `/opsx:ff` ×1; no `/opsx:apply` | CONFIRMED. The `/openspec-<skill>` slash forms were missing from P2 (final audit) and are added |
 | C40 | a command run through the Skill tool is reported as `<namespace>:<command>` | psql Skill values; shell `marketplace/plugins/sensei/skills/` | — | `sensei:design` ×8, no `design` skill, `commands/design.md` present | CONFIRMED at build start (T1 pre-implementation audit, HIGH); `opsx:*` skill forms added to P2 |

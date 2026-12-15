@@ -19,13 +19,13 @@ at the start of T1.
 | id | task | spec | deps | done gate |
 |---|---|---|---|---|
 | T4 | Version guard: `SessionSignals.version_current` filled by `session_signals_for` | P6 | T3 | 8 |
-| T5 | Boundaries, capping, minutes, null/precedence table, `TicketSdlc` fields, `PhaseBoundary`, `Numerators`, `SIGNAL_FIGURES`; recorded OpenSpec fixture + sensei, no-framework, capping, multi-session fixtures; no-regression test | P3–P6 | T3, T4 | 3–10 |
+| T5 | Boundaries, capping, minutes, null/precedence table, `TicketSdlc` fields, `PhaseBoundary`, `Numerators`, `SIGNAL_FIGURES`; recorded OpenSpec fixture + sensei, no-framework, capping, multi-session fixtures; no-regression test | P3–P6 | T3, T4 | 3–7, 8 (figures), 9, 10 |
 
 ## Phase 3 — core data and write-back
 
 | id | task | spec | deps | done gate |
 |---|---|---|---|---|
-| T6 | Reason code `phase_not_reached` (precedence 40) | P7 | — | 12 |
+| T6 | Reason code `phase_not_reached` (precedence 40); a no-P-no-E input in `every_reason_is_a_registered_code` | P7 | — | 12 |
 | T7 | `tracker_metric` appends (DDL + dbml), `TrackerMetric` + `ALL` 38 + `as_str` + `metric_value`; whole-ticket hold test | P7 | T5 | 8, 11 |
 | T8 | Spec amendments: parent S2/S6/S8/S9, counts 21→25 / 34→38, `workspace-tickets.md`, `workspace-integrations.md` | P7–P9 | T5, T7 | — |
 
