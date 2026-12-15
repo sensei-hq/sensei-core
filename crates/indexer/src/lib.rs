@@ -240,14 +240,27 @@ fn front_end_dirs(
     }
     let here: Vec<_> =
         ["app", "dojo"].iter().map(|d| root.join(d)).filter(|d| d.is_dir()).collect();
-    if here.is_empty() {
-        return Err(format!(
-            "no front ends in {} to read: set SENSEI_FRONT_ENDS to their directories \
-             (e.g. ../sensei/app:../dojo/dojo)",
-            root.display()
-        ));
+    if !here.is_empty() {
+        return Ok(here);
     }
-    Ok(here)
+    // Post-split layout: core stands in its own checkout beside the
+    // sensei and dojo checkouts, so the front ends are the siblings
+    // (../sensei/app, ../dojo/dojo) the error below names.
+    let sibling: Vec<_> = match root.parent() {
+        Some(parent) => [parent.join("sensei").join("app"), parent.join("dojo").join("dojo")]
+            .into_iter()
+            .filter(|d| d.is_dir())
+            .collect(),
+        None => Vec::new(),
+    };
+    if !sibling.is_empty() {
+        return Ok(sibling);
+    }
+    Err(format!(
+        "no front ends in {} to read: set SENSEI_FRONT_ENDS to their directories \
+         (e.g. ../sensei/app:../dojo/dojo)",
+        root.display()
+    ))
 }
 
 /// The same reader, pointed anywhere.
