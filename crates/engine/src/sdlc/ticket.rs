@@ -1204,6 +1204,7 @@ mod tests {
         let stale = [SessionSignals { current: false, ..Default::default() }];
         let broken = [SessionSignals { failed: true, ..Default::default() }];
         let idle = [current(vec![sig(Prompt, 0)])];
+        let unreached = [current(vec![sig(Prompt, 0), slice(0, 1, None)])];
         let mut seen = std::collections::BTreeSet::new();
         for (sessions, estimate, created) in [
             (&[][..], Estimate::NotSynced, None),
@@ -1211,6 +1212,7 @@ mod tests {
             (&a[..], Estimate::NotEstimated, Some(40 * MIN)),
             (&a[..], Estimate::Points(1.0), None),
             (&idle[..], Estimate::NotSynced, None),
+            (&unreached[..], Estimate::NotSynced, None),
             (&broken[..], Estimate::NotSynced, None),
             (&a[..], Estimate::Unsupported, None),
         ] {
@@ -1221,6 +1223,7 @@ mod tests {
             });
             seen.extend(t.reasons.values().copied());
         }
+        assert!(seen.contains("phase_not_reached"), "the inputs reach every phase reason");
         let missing: Vec<_> = seen.iter().filter(|c| !registered.contains(**c)).collect();
         assert!(missing.is_empty(), "unregistered reason codes: {missing:?}");
         assert!(seen.len() >= 12, "the inputs above exercise most codes: {seen:?}");
@@ -1802,6 +1805,27 @@ mod tests {
             );
         }
         assert!(seen > 0, "no fixtures in {}", dir.display());
+    }
+
+    /// Done gate 12: the phase reason loads as a normal code at the first free
+    /// precedence, and no two `sdlc_metrics` codes share one.
+    #[test]
+    fn phase_not_reached_is_a_reason_at_precedence_40() {
+        let rows: Vec<serde_json::Value> =
+            include_str!("../../../../database/import/staging/reason_codes.jsonl")
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("a JSON line"))
+                .filter(|v: &serde_json::Value| v["domain"] == "sdlc_metrics")
+                .collect();
+        let row = rows.iter().find(|v| v["code"] == "phase_not_reached").expect("registered");
+        assert_eq!((row["kind"].as_str(), row["precedence"].as_i64()), (Some("normal"), Some(40)));
+        assert_eq!(row["summary"], "Not reached yet");
+        let mut precedences: Vec<i64> =
+            rows.iter().map(|v| v["precedence"].as_i64().unwrap()).collect();
+        precedences.sort();
+        let n = precedences.len();
+        precedences.dedup();
+        assert_eq!(precedences.len(), n, "sdlc_metrics precedences are unique");
     }
 
     #[test]
