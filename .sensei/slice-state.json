@@ -14,14 +14,16 @@
     "P5 shell (T10-T12)"
   ],
   "current_phase": "P3 core data and write-back",
-  "current_task": "T7",
+  "current_task": "T8",
   "completed": [
     "T1",
     "T2",
     "T3",
     "T4",
     "T5",
-    "T6"
+    "T6",
+    "T7",
+    "T12"
   ],
   "claims_rerun": "2026-12-14 at build start: all hold; line drift only (SIGNAL_FIGURES ticket.rs:130, loop :208). reason_codes.jsonl rows use '\": \"' spacing.",
   "decomposition_T1": "stages.rs: Phase{Plan,Execute}+as_str; StageMarker; STAGE_MARKERS; skill_stage(skill)->Option<(Phase,&'static str)> (equal or ends ':'+entry); command_stage(cmd)->Option<(Phase,&'static str)> (ASCII case-insensitive equality)",
@@ -31,7 +33,7 @@
     "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value \u2014 probed for not_private. Needs a user decision / separate fix.",
     "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split."
   ],
-  "next_command": "/sensei:build T7 (tracker_metric appends, TrackerMetric ALL 38, metric_value, whole-ticket hold test)",
+  "next_command": "/sensei:build T8 (spec amendments), then T9 core release (HUMAN GATE)",
   "commits": {
     "spec_fix": "5e15d276",
     "T1_red": "bb60eca7",
@@ -48,7 +50,11 @@
     "P2_review_red": "40d3044f",
     "P2_review_fix": "61e7050b",
     "T6_red": "8bd97a5d",
-    "T6": "3b828eb0"
+    "T6": "3b828eb0",
+    "T7_red": "2e2ee87a",
+    "T7": "d29a25e6",
+    "shell_T12_red": "eab537ed",
+    "shell_T12": "b79e2554"
   },
   "amendments": [
     "T1 pre-implementation audit (2026-12-14): P2 gained opsx:* skill forms (a command run via the Skill tool is <namespace>:<command>, C40), openspec-update-change + /opsx:update + /openspec-update-change (C41), and an Overrides row for the full-name/':'+entry match rule. sensei-muse stays a follow-up: it targets a different host (.muse-plugin).",
@@ -57,10 +63,11 @@
     "Phase-1 review (2026-12-14): P9 widened (S2 rule table, projection sentence, S6 'derivation must be current', blueprint B9 + amends list); gate 14 names the real test; P7 says no hook for tracker_metric. design.yaml's 'dbd never adds a value' comment and the not_private hook guard test are #33's.",
     "T4 audit (2026-12-15): version_current is derive_version = DERIVE_VERSION (not >=; matches the pass's <>); gate 10 / Not changed allow version_current: true in the two exhaustive SessionSignals literals; doc comments gain the phase-figure exception. T5 must override phase keys inside compute()'s parent-blocked early return (engine ticket.rs:200-208).",
     "T5 audit (2026-12-15, 2 reviewers, 1 HIGH 2 MEDIUM 3 LOW, all spec): gate 10 allows fixture A's Numerators literal; gate 8's awaits_derivation/whole-ticket-hold parts are T7's; gate 3/C32 name threshold 15 and the 19:00:43-19:01:00 tail slice (analyze 207317, plan 143617, execute 525815, worked 876749); stale = not at DERIVE_VERSION; stale override applied after compute()'s blocked early return; T6 adds a no-P-no-E input to every_reason_is_a_registered_code.",
-    "T5 fixture (2026-12-15, user decision): the leak guard allows .jsonl in crates/engine/tests/fixtures/sdlc/ under the transcript corpus's control: scripts/anonymize-signal-events.py generates it, a .meta.json sha256 is checked by the gate-3 test. Raw capture stays out of the repo."
+    "T5 fixture (2026-12-15, user decision): the leak guard allows .jsonl in crates/engine/tests/fixtures/sdlc/ under the transcript corpus's control: scripts/anonymize-signal-events.py generates it, a .meta.json sha256 is checked by the gate-3 test. Raw capture stays out of the repo.",
+    "T7 (2026-12-15, user decision): the core's pre-commit (make test-fast -> check-jira-fields-script) requires tracker_metric to equal the shell's METRICS, so T12 (plus T11's TrackerMetric type values) was pulled ahead of T9 onto shell branch feature/ticket-phase-inference (cut from LOCAL develop, 13 behind origin; lockfile churn left uncommitted). Core commits from now on need ../sensei on that branch. The Jira script's self-test count went 34->38 (C46). deploy_upgrade 13/13 by hand."
   ],
   "carry_forward": [
-    "T7: gate 8's T7 half: awaits_derivation(PlanMinutes, ...) true for a version-stale ticket, and a ticket mapping plan_minutes + sessions with a v2 session gets no field request in that pass. tracker_metric append has NO apply hook; add the deploy_upgrade tracker_metric test (34 previous labels), run by hand with --ignored. Seed/DDL edits need make test-template before DB tests."
+    "T8: counts 21->25 / 34->38 in parent S8, tracker-metrics-writeback.md header, workspace-integrations.md; parent S2/S6/S9 one-line refs; workspace-tickets.md rows + gate 9 + wrong gate; spec gate 8 wording now split. T10: rebase the shell branch onto origin/develop when bumping the pin (Cargo.lock is rewritten then anyway). T11: TrackerMetric type values already landed in b79e2554; skip that line."
   ],
   "phase_gates": {
     "P1": "pass 2026-12-14 (review: 0 critical/high in code; 1 HIGH + 2 MEDIUM doc findings fixed in 6bea8b1e; LOWs recorded)",

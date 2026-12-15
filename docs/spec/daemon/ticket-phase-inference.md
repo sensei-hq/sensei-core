@@ -249,6 +249,13 @@ needs no code change (C11, C12).
   edit), with values via
   `mins(...)` like `worked_minutes`. No database test enumerates the type (C25). Nothing
   is mapped by default (D5).
+- The label list has two more consumers: `scripts/jira-create-sensei-fields.py`, whose
+  self-test counts the metrics (34 → 38), and the `check-jira-fields-script` target in
+  `make test-fast` (the core's pre-commit hook), which requires the enum and the shell's
+  `METRICS` (in the checkout beside the core) to hold the same labels. So the shell's
+  `METRICS` append and its two count literals (P8) land on the shell's feature branch
+  **before** the core's enum commit, not after the release; the core commit is made with
+  that branch checked out beside it (C46).
 - Counts in other specs change from **21 SDLC keys and 34 metrics** to **25 and 38**:
   parent S8 ("gains the 21 S9 keys"), the `tracker-metrics-writeback.md` header, and
   `docs/spec/screen/workspace-integrations.md` ("the 21 SDLC metrics"). Parent S9 adds the
@@ -456,6 +463,7 @@ sha256. The script keeps only allowlisted tool, skill and command names.
 | C43 | the deploy-upgrade tests run in CI | `rg -- --ignored` Makefile, scripts, `.github` | — | only `placement_never_falls_below_the_floor` | **FALSE** (the tests' ignore reason said rust.yml runs them); attribute corrected, gate 14 runs them by hand |
 | C44 | an `apply/before` enum hook and the reconcile can both run on one upgrade | T2 build: `deploy_upgrade` with a `session_signal_kind` hook | — | `dbd reconcile failed: alter enum:sensei.session_signal_kind … enum label "phase_marker" already exists` | **FALSE**: the reconcile plans before the hook runs. The hook was removed. The same probe on an older `tracker_writeback_status` fails the same way on `not_private`: the existing enum hooks (`not_private`, `classify_turn_intent`, `gitlab`, `github`) break the upgrade they were written for. Reported for a separate fix |
 | C45 | the recorded OpenSpec session's execute boundary | psql: event 18566 (`UserPromptSubmit`, 16:22:47.783) prompt with `<ide_…>` blocks removed | — | `/openspec-apply-change init-python-backend` | **was FALSE** in gate 3 (said `E` inferred `code_edit` 16:23:15; the analysis listed 16:22:47 only as a prompt). Found by the T3 pre-implementation audit; gate 3 and P8's example corrected, the rule unchanged |
+| C46 | the core's pre-commit compares `tracker_metric` with the shell's `METRICS` | `Makefile` `test-fast` → `check-jira-fields-script`; `jira-create-sensei-fields.py` `load_metrics` | — | set equality, and a self-test pinning 34 | **found at T7** (pre-implementation audit); P7 and the plan's order amended |
 | C34 | the app's link `source` type lacks `fetch`, which the core writes | shell `types.ts:2094`; core `LinkSource::Fetch` | — | `'branch' \| 'prompt' \| 'commit'` | CONFIRMED (P8 adds it) |
 | C35 | write-back holds the whole ticket when any mapped metric awaits derivation | `writeback.rs:747` | — | `if mapped.iter().any(awaits_derivation) { continue }` | **was MISLEADING** ("holds those fields"); P6 reworded |
 | C36 | numbered `specs/NNN-*/` folders are root-only by design | blueprint `2026-11-10-ticket-sdd-framework.md:174`; `framework.rs:238` | — | "would also catch `tests/specs/001-login/`" | **was MISLEADING** (draft matched them anywhere); dropped from `spec_edit` |
