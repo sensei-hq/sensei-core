@@ -41,7 +41,7 @@ comment on column routers.api_base_url
 comment on column routers.api_key_env_var
      is 'Environment variable name containing the API key (e.g. "ANTHROPIC_API_KEY"). Null for local routers.';
 comment on column routers.authentication_type
-     is 'How to authenticate: api_key (header-based) or none (local).';
+     is 'How to authenticate: api_key (header-based), subscription (bearer/OAuth credential), or none (local).';
 comment on column routers.default_headers
      is 'Default HTTP headers for requests to this router.';
 comment on column routers.rate_limits
