@@ -21,6 +21,7 @@
 
 pub mod activity_pruner;
 pub mod analyzer_scheduler;
+pub mod builds_link;
 pub mod builds_reclaim;
 pub mod capture_drain;
 pub mod code_index;

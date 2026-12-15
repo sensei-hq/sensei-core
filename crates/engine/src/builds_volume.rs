@@ -326,6 +326,52 @@ pub fn apply_reclaim(candidates: &[ReclaimCandidate], volume_root: &Path) -> Rec
     outcome
 }
 
+/// What one link pass did: newly linked workspaces and per-workspace
+/// failures, in candidate order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LinkOutcome {
+    pub linked: Vec<PathBuf>,
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// The workspaces a link pass should act on: unlinked ones outside the
+/// volume and outside every exclusion prefix. Linked, other-symlink,
+/// and git-tracked workspaces are never candidates.
+pub fn link_candidates(
+    statuses: &[WorkspaceStatus],
+    volume: &Path,
+    excluded_prefixes: &[PathBuf],
+) -> Vec<WorkspaceStatus> {
+    let _ = (statuses, volume, excluded_prefixes);
+    Vec::new()
+}
+
+/// Create `folder` as a cargo cache dir (the script's `ensure_dest`):
+/// the directory plus cargo's `CACHEDIR.TAG` when missing, so
+/// `cargo clean --target-dir` accepts a linked-but-never-built folder.
+pub fn ensure_volume_folder(folder: &Path) -> Result<(), String> {
+    let _ = folder;
+    Err("not implemented".to_string())
+}
+
+/// Link one unlinked workspace, mirroring `link-build-dir`'s move:
+/// set aside a non-empty existing volume folder, move the real
+/// `target/` onto the volume, tag, symlink, hide from git, exclude
+/// from Time Machine where available. `stamp` names the set-aside
+/// (`<folder>.stale-<stamp>`). On failure the local `target/` stays a
+/// working directory.
+pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
+    let _ = (status, stamp);
+    Err("not implemented".to_string())
+}
+
+/// Apply a link pass fail-open per workspace, mirroring
+/// [`apply_reclaim`]'s outcome shape.
+pub fn apply_links(candidates: &[WorkspaceStatus], stamp: &str) -> LinkOutcome {
+    let _ = (candidates, stamp);
+    LinkOutcome::default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,5 +640,148 @@ mod tests {
         assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
         assert_eq!(outcome.failed[0].0, gone);
         assert!(!stale.exists());
+    }
+
+    /// Phase 2 link, script parity: a real target moves to the volume,
+    /// gains cargo's tag, and `target/` becomes a symlink to it; the
+    /// link is hidden from git.
+    #[cfg(unix)]
+    #[test]
+    fn link_moves_real_target_and_symlinks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let ws = dev.join("repo");
+        write(&ws.join("target/debug/app"), "payload");
+        git(&ws, &["init", "-q"]);
+
+        let st = workspace_status(&ws, &vol, &dev);
+        apply_link(&st, "20261214120000").unwrap();
+
+        let target = ws.join("target");
+        assert!(target.is_symlink(), "target is a symlink after linking");
+        assert_eq!(std::fs::read_link(&target).unwrap(), st.volume_folder);
+        assert_eq!(std::fs::read_to_string(st.volume_folder.join("debug/app")).unwrap(), "payload");
+        let tag = std::fs::read_to_string(st.volume_folder.join("CACHEDIR.TAG")).unwrap();
+        assert!(tag.contains("cargo"), "cargo tag written: {tag:?}");
+        let exclude = std::fs::read_to_string(ws.join(".git/info/exclude")).unwrap();
+        assert!(
+            exclude.lines().any(|l| l.ends_with("target")),
+            "git exclude hides link: {exclude:?}"
+        );
+    }
+
+    /// A workspace with no target yet gets the volume folder (tagged)
+    /// and the symlink directly, so its first build lands on the volume.
+    #[cfg(unix)]
+    #[test]
+    fn link_without_existing_target_creates_folder_and_symlink() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let ws = dev.join("repo");
+        std::fs::create_dir_all(&ws).unwrap();
+
+        let st = workspace_status(&ws, &vol, &dev);
+        apply_link(&st, "20261214120000").unwrap();
+
+        assert!(ws.join("target").is_symlink());
+        assert!(st.volume_folder.join("CACHEDIR.TAG").is_file());
+    }
+
+    /// Repair: the symlink was deleted (stray `cargo clean`) and a real
+    /// local target was rebuilt — it is the newer build, so the old
+    /// volume copy is set aside and the local target moves over.
+    #[cfg(unix)]
+    #[test]
+    fn repair_sets_aside_existing_volume_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let ws = dev.join("repo");
+        write(&ws.join("target/debug/new"), "new build");
+        let st = workspace_status(&ws, &vol, &dev);
+        write(&st.volume_folder.join("debug/old"), "old build");
+
+        apply_link(&st, "20261214120000").unwrap();
+
+        let aside = PathBuf::from(format!("{}.stale-20261214120000", st.volume_folder.display()));
+        assert_eq!(std::fs::read_to_string(aside.join("debug/old")).unwrap(), "old build");
+        assert_eq!(
+            std::fs::read_to_string(st.volume_folder.join("debug/new")).unwrap(),
+            "new build"
+        );
+        assert!(ws.join("target").is_symlink());
+    }
+
+    /// Candidates are unlinked workspaces only: tracked, other-link,
+    /// linked, excluded, and volume-internal workspaces never qualify.
+    #[cfg(unix)]
+    #[test]
+    fn link_candidates_skip_tracked_other_excluded_and_volume_internal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let plain = dev.join("plain");
+        write(&plain.join("target/debug/app"), "x");
+        let tracked = dev.join("tracked");
+        write(&tracked.join("target/kept.txt"), "keep");
+        git(&tracked, &["init", "-q"]);
+        git(&tracked, &["add", "target/kept.txt"]);
+        git(&tracked, &["commit", "-qm", "fixture"]);
+        let other = dev.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let elsewhere = tmp.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, other.join("target")).unwrap();
+        let excluded = dev.join("excluded-repo");
+        write(&excluded.join("target/debug/app"), "x");
+
+        let statuses: Vec<WorkspaceStatus> = [plain.clone(), tracked, other, excluded.clone()]
+            .iter()
+            .map(|ws| workspace_status(ws, &vol, &dev))
+            .collect();
+        let mut with_volume_internal = statuses.clone();
+        with_volume_internal.push(WorkspaceStatus {
+            workspace: vol.join("ws-inside-volume"),
+            state: LinkState::Unlinked { size_bytes: None },
+            volume_folder: vol.join("ws-inside-volume"),
+        });
+
+        let got = link_candidates(&with_volume_internal, &vol, &[excluded]);
+        let paths: Vec<&Path> = got.iter().map(|s| s.workspace.as_path()).collect();
+        assert_eq!(paths, vec![plain.as_path()], "only the plain unlinked workspace qualifies");
+    }
+
+    /// Fail-open: a volume folder blocked by a regular file fails the
+    /// link and leaves the local target a working directory.
+    #[cfg(unix)]
+    #[test]
+    fn failed_link_leaves_local_target_working() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let ws = dev.join("repo");
+        write(&ws.join("target/debug/app"), "payload");
+        let st = workspace_status(&ws, &vol, &dev);
+        write(&st.volume_folder, "not a directory");
+
+        assert!(apply_link(&st, "20261214120000").is_err(), "blocked dest must fail");
+
+        let target = ws.join("target");
+        assert!(!target.is_symlink(), "no symlink left behind");
+        assert_eq!(std::fs::read_to_string(target.join("debug/app")).unwrap(), "payload");
+    }
+
+    #[test]
+    fn ensure_volume_folder_creates_tag_and_preserves_existing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("ws");
+        ensure_volume_folder(&folder).unwrap();
+        assert!(folder.join("CACHEDIR.TAG").is_file(), "tag created");
+
+        write(&folder.join("CACHEDIR.TAG"), "custom tag\n");
+        ensure_volume_folder(&folder).unwrap();
+        assert_eq!(std::fs::read_to_string(folder.join("CACHEDIR.TAG")).unwrap(), "custom tag\n");
     }
 }

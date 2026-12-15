@@ -20,7 +20,7 @@ Consent resolved 2026-12-14 (bfda6378, c8b64b3f): onboarding approves
 volume creation once; linking/repair then silent; opt-out is the
 existing watch-root exclusion configuration.
 
-- [ ] 0A.1 Red: link semantics (real target moves + symlink +
+- [x] 0A.1 Red: link semantics (real target moves + symlink +
   CACHEDIR.TAG; no-target workspace links directly; existing
   non-empty volume folder set aside `.stale-<ts>` on repair;
   tracked/other-link/excluded untouched; failed move leaves local
