@@ -8,6 +8,7 @@
 pub mod analysis;
 pub mod architecture;
 pub mod assistants;
+pub mod auth_mode;
 pub mod builds_volume;
 pub mod checker;
 pub mod code_read;

@@ -531,4 +531,29 @@ mod tests {
         let parts: Vec<String> = MuseAssistant.parts().into_iter().map(|p| p.id).collect();
         assert_eq!(parts, vec!["plugins", "skills", "commands", "hooks", "reminders", "mcp"]);
     }
+
+    #[test]
+    fn muse_probes_subscription_and_stored_credentials_from_auth_json() {
+        let tmp = tempfile::tempdir().unwrap();
+        let auth = tmp.path().join("auth.json");
+        assert!(!muse_subscription_present_at(&auth));
+        assert!(!muse_stored_credential_at(&auth));
+
+        std::fs::write(&auth, r#"{"schema_version":1,"providers":{"meta":{"subs_active":true}}}"#)
+            .unwrap();
+        assert!(muse_subscription_present_at(&auth), "subs_active key = subscription login");
+        assert!(muse_stored_credential_at(&auth));
+
+        std::fs::write(
+            &auth,
+            r#"{"schema_version":1,"providers":{"meta":{"mechanism":"api_key"}}}"#,
+        )
+        .unwrap();
+        assert!(!muse_subscription_present_at(&auth));
+        assert!(muse_stored_credential_at(&auth), "stored provider credential detected");
+
+        std::fs::write(&auth, "not json").unwrap();
+        assert!(!muse_subscription_present_at(&auth));
+        assert!(!muse_stored_credential_at(&auth));
+    }
 }

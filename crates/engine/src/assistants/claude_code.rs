@@ -1398,4 +1398,35 @@ mod tests {
         .unwrap();
         assert_eq!(check_hooks(Some(&dir)).status, CheckStatus::Fail);
     }
+
+    #[test]
+    fn claude_declares_anthropic_key_env_and_probes_subscription_login() {
+        let a = ClaudeCodeAssistant;
+        assert_eq!(
+            <ClaudeCodeAssistant as Assistant>::provider_env_vars(&a),
+            &["ANTHROPIC_API_KEY"]
+        );
+
+        let tmp = make_tmp_home();
+        let claude_json = tmp.path().join(".claude.json");
+        let creds = tmp.path().join(".claude/.credentials.json");
+        assert!(!subscription_present_at(&claude_json, &creds));
+
+        std::fs::write(&claude_json, r#"{"oauthAccount":{"email":"x"}}"#).unwrap();
+        assert!(
+            subscription_present_at(&claude_json, &creds),
+            "oauthAccount key = subscription login"
+        );
+
+        // Malformed JSON never panics and never reports a login.
+        std::fs::write(&claude_json, "not json").unwrap();
+        assert!(!subscription_present_at(&claude_json, &creds));
+
+        std::fs::create_dir_all(creds.parent().unwrap()).unwrap();
+        std::fs::write(&creds, "{}").unwrap();
+        assert!(
+            subscription_present_at(&claude_json, &creds),
+            "credentials file = subscription login"
+        );
+    }
 }

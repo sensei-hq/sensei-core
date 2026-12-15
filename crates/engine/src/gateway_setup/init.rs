@@ -1465,4 +1465,46 @@ mod tests {
         merge_required_named_chains(&mut db, &baseline);
         assert_eq!(db.chains.len(), n, "second graft is a no-op");
     }
+
+    #[test]
+    fn subscription_refresh_value_prefixes_only_anthropic() {
+        use crate::auth_mode::AuthMode;
+
+        let raw = "tok-1".to_string();
+        assert_eq!(
+            credential_refresh_value("anthropic", AuthMode::Subscription, Some(raw.clone())),
+            Some(format!("oauth:{raw}"))
+        );
+        let marked = format!("oauth:{raw}");
+        assert_eq!(
+            credential_refresh_value("anthropic", AuthMode::Subscription, Some(marked.clone())),
+            Some(marked),
+            "already-marked credentials are not double-prefixed"
+        );
+        assert_eq!(
+            credential_refresh_value("openai", AuthMode::Subscription, Some(raw.clone())),
+            Some(raw.clone()),
+            "openai-compat adapters send the bearer token as-is"
+        );
+        assert_eq!(
+            credential_refresh_value("anthropic", AuthMode::ApiKey, Some(raw.clone())),
+            Some(raw.clone()),
+            "api_key kind is never marked"
+        );
+        assert_eq!(
+            credential_refresh_value("gemini", AuthMode::Subscription, Some(raw.clone())),
+            None,
+            "adapters without a subscription shape resolve no credential"
+        );
+        assert_eq!(credential_refresh_value("anthropic", AuthMode::Subscription, None), None);
+    }
+
+    #[test]
+    fn subscription_kinds_are_anthropic_and_openai_only() {
+        assert!(subscription_supported("anthropic"));
+        assert!(subscription_supported("openai"));
+        for id in ["gemini", "nvidia", "openrouter", "typesafe", "ollama", "bedrock"] {
+            assert!(!subscription_supported(id), "{id} has no subscription auth shape");
+        }
+    }
 }

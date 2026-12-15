@@ -194,4 +194,103 @@ mod tests {
         assert_eq!(r.errors, vec!["configure boom".to_string()]);
         assert!(r.actions.is_empty());
     }
+
+    /// An assistant that declares a credential surface (provider env vars +
+    /// a subscription-login probe) gets the real auth-health checks.
+    #[derive(Default)]
+    struct AuthStubAssistant {
+        login: bool,
+    }
+
+    impl Assistant for AuthStubAssistant {
+        fn id(&self) -> &str {
+            "auth-stub"
+        }
+        fn mcp_key(&self) -> &str {
+            "mcpServers"
+        }
+        fn config_path(&self) -> PathBuf {
+            PathBuf::from("/dev/null")
+        }
+        fn detect(&self) -> bool {
+            true
+        }
+        fn configure(&self, _mcp_cmd: &str) -> Result<AssistantConfigureOk, String> {
+            Ok(AssistantConfigureOk { plugin: false, warnings: vec![] })
+        }
+        fn remove(&self) -> bool {
+            true
+        }
+        fn provider_env_vars(&self) -> &[&str] {
+            &["AUTH_STUB_API_KEY"]
+        }
+        fn subscription_login_present(&self) -> bool {
+            self.login
+        }
+    }
+
+    fn check<'a>(checks: &'a [AdapterCheck], id: &str) -> &'a AdapterCheck {
+        checks.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no check {id}"))
+    }
+
+    #[test]
+    fn subscription_login_shadowed_by_env_key_fails_naming_the_variable() {
+        use crate::auth_mode::AuthMode;
+
+        let a = AuthStubAssistant { login: true };
+        let checks = a.auth_health(AuthMode::Subscription, &|v| v == "AUTH_STUB_API_KEY");
+        assert_eq!(check(&checks, "auth.subscription-login").status, CheckStatus::Ok);
+        let shadow = check(&checks, "auth.shadow");
+        assert_eq!(shadow.status, CheckStatus::Fail);
+        assert!(
+            shadow.detail.as_deref().unwrap_or("").contains("AUTH_STUB_API_KEY"),
+            "names the shadowing variable: {:?}",
+            shadow.detail
+        );
+    }
+
+    #[test]
+    fn subscription_login_with_clean_env_is_healthy() {
+        use crate::auth_mode::AuthMode;
+
+        let a = AuthStubAssistant { login: true };
+        let checks = a.auth_health(AuthMode::Subscription, &|_| false);
+        assert!(checks.iter().all(|c| c.status == CheckStatus::Ok), "all checks pass: {checks:?}");
+    }
+
+    #[test]
+    fn subscription_without_login_fails() {
+        use crate::auth_mode::AuthMode;
+
+        let a = AuthStubAssistant { login: false };
+        let checks = a.auth_health(AuthMode::Subscription, &|_| false);
+        assert_eq!(check(&checks, "auth.subscription-login").status, CheckStatus::Fail);
+    }
+
+    #[test]
+    fn api_key_mode_checks_env_credential_presence() {
+        use crate::auth_mode::AuthMode;
+
+        let a = AuthStubAssistant { login: false };
+        let present = a.auth_health(AuthMode::ApiKey, &|v| v == "AUTH_STUB_API_KEY");
+        assert_eq!(check(&present, "auth.credential").status, CheckStatus::Ok);
+
+        let absent = a.auth_health(AuthMode::ApiKey, &|_| false);
+        let cred = check(&absent, "auth.credential");
+        assert_eq!(cred.status, CheckStatus::Fail);
+        assert!(
+            cred.detail.as_deref().unwrap_or("").contains("AUTH_STUB_API_KEY"),
+            "names the missing variable: {:?}",
+            cred.detail
+        );
+    }
+
+    #[test]
+    fn assistant_without_a_credential_surface_reports_unknown() {
+        use crate::auth_mode::AuthMode;
+
+        let checks = StubAssistant::default().auth_health(AuthMode::Subscription, &|_| false);
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].status, CheckStatus::Unknown);
+    }
 }

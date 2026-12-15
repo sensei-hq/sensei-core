@@ -752,4 +752,27 @@ mod tests {
             assert!(cfg.models.contains_key(&entry.model), "model {} missing", entry.model);
         }
     }
+
+    #[test]
+    fn router_kinds_map_only_credentialed_auth_types() {
+        use crate::auth_mode::AuthMode;
+
+        let row = |name: &str, auth: &str| RouterRow {
+            name: name.to_string(),
+            api_base_url: None,
+            api_key_env_var: None,
+            authentication_type: auth.to_string(),
+            is_active: true,
+            default_headers: serde_json::Value::Null,
+            config: serde_json::Value::Null,
+        };
+        let kinds = router_kinds(&[
+            row("anthropic", "subscription"),
+            row("openai", "api_key"),
+            row("ollama", "none"),
+        ]);
+        assert_eq!(kinds.get("anthropic"), Some(&AuthMode::Subscription));
+        assert_eq!(kinds.get("openai"), Some(&AuthMode::ApiKey));
+        assert!(!kinds.contains_key("ollama"), "local routers carry no credential kind");
+    }
 }

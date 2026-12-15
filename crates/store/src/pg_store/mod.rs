@@ -622,6 +622,7 @@ mod workspaces;
 pub use schedules::{SchedulePatch, StoredSchedule};
 
 #[cfg(test)]
+mod auth_transitions_tests;
 mod consolidation_tests;
 #[cfg(any(test, feature = "test-support"))]
 pub mod graph_seed;

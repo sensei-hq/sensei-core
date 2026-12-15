@@ -66,10 +66,20 @@ Two assistant surfaces exist, and neither names an auth mode:
   `dbd`, preceded by a blast-radius pass over the enum's and
   table's consumers; the staging importers included) and map
   the column through the config loader, which ignores it
-  today. `RouterConfig` gains the kind (serde default
-  `api_key`, so existing configs parse unchanged). Routers
-  with type `none` (local) are out of scope: no credential,
-  no transitions. Adapters own the wire
+  today. The kind stays in core: the daemon's keychain
+  resolver maps it onto the pinned gateway's existing slots
+  (core pins gateway tag v0.7.0, whose `RouterConfig` has no
+  kind or bearer field) — a subscription token reaches an
+  Anthropic router as `oauth:<token>` (the adapter's marker
+  convention: Bearer + the oauth beta header, no `x-api-key`)
+  and an OpenAI-compat router as the raw bearer token in the
+  literal slot. Adapters with no subscription shape at the
+  pin (gemini, nvidia, openrouter, typesafe, bedrock) resolve
+  no credential and refuse transitions. Routers with type
+  `none` (local) are out of scope: no credential, no
+  transitions. (The gateway develop line's dedicated bearer
+  slot + bearer-kind Anthropic shape landed separately as
+  forward work; a future pin bump can adopt it.) Adapters own the wire
   shape per kind: API key as today; subscription token sent
   as the provider's bearer/OAuth credential. Keychain slots
   split by kind (account = kind); the legacy `"default"`
@@ -159,9 +169,9 @@ Two assistant surfaces exist, and neither names an auth mode:
 0. This spec.
 1. Core: `AuthMode` + trait `auth_mode`/`auth_health` +
    shadow detection; `auth_type` enum gains `subscription`
-   and the loader maps `authentication_type` (RouterConfig
-   kind, resolution, adapter auth per kind, keychain kind
-   accounts with legacy fallback); transition service +
+   and the loader maps `authentication_type` (resolver maps
+   kind onto the pinned gateway's slots per above, keychain
+   kind accounts with legacy fallback); transition service +
    `assistant_auth_transitions` history table; DDL + `dbd`
    apply. Status payloads expose kind/mode/standing/current-
    since/last-transition. Red-first tests per repo discipline.

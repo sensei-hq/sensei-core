@@ -372,4 +372,34 @@ mod tests {
     fn security_is_not_a_backend_off_macos() {
         assert_eq!(parse_backend(Some("security")), Backend::Keyring);
     }
+
+    #[test]
+    fn kind_slots_are_isolated_and_legacy_default_reads_as_api_key() {
+        use crate::auth_mode::AuthMode;
+
+        if !roundtrip_or_skip("kind_slots_are_isolated_and_legacy_default_reads_as_api_key") {
+            return;
+        }
+        let id = unique_id();
+        // Legacy slot (written by set_key) reads back as the api_key kind.
+        set_key(&id, "legacy-key").unwrap();
+        assert_eq!(get_key_for_mode(&id, AuthMode::ApiKey).unwrap(), "legacy-key");
+        assert_eq!(
+            key_standing_for_mode(&id, AuthMode::ApiKey),
+            KeyStanding::Set("legacy-key".to_string())
+        );
+
+        // The subscription slot is separate: writing it must not disturb
+        // the api_key slot, and deleting one kind leaves the other.
+        set_key_for_mode(&id, AuthMode::Subscription, "sub-token").unwrap();
+        assert_eq!(get_key_for_mode(&id, AuthMode::Subscription).unwrap(), "sub-token");
+        assert_eq!(get_key_for_mode(&id, AuthMode::ApiKey).unwrap(), "legacy-key");
+
+        delete_key_for_mode(&id, AuthMode::ApiKey).unwrap();
+        assert_eq!(get_key_for_mode(&id, AuthMode::Subscription).unwrap(), "sub-token");
+        assert!(matches!(key_standing_for_mode(&id, AuthMode::ApiKey), KeyStanding::NotSet));
+
+        delete_key_for_mode(&id, AuthMode::Subscription).unwrap();
+        delete_key(&id).unwrap();
+    }
 }
