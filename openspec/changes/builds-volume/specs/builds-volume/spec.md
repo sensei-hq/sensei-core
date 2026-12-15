@@ -98,3 +98,31 @@ pass, and a failed move leaves a working local `target/`.
 
 - **WHEN** the configured volume root does not exist
 - **THEN** the pass changes nothing on disk
+
+### Requirement: Build volume setup in install/configure
+
+The install/configure surfaces (CLI doctor and the app setup wizard)
+SHALL report whether the configured builds volume exists and, when
+it does not, offer the approved creation step: explaining the
+silent-linking model, then creating the volume on the boot volume's
+APFS container (`diskutil apfs addVolume <container> APFS <name>`).
+Creation SHALL happen only from that explicit user action — never
+from a daemon tick — and SHALL refuse with a named reason when the
+container cannot be identified or the creation command fails.
+
+#### Scenario: volume already exists
+
+- **WHEN** install/configure runs and the configured root is a
+  directory
+- **THEN** the step reports the volume ready and creates nothing
+
+#### Scenario: approved creation on the boot container
+
+- **WHEN** the user approves setup and no volume exists
+- **THEN** the volume is created on the boot volume's APFS container
+  and the daemon ticks begin linking on their next pass
+
+#### Scenario: unidentifiable container refuses
+
+- **WHEN** the boot volume's APFS container cannot be determined
+- **THEN** setup refuses with a named reason and creates nothing

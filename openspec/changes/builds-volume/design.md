@@ -47,6 +47,14 @@ phases 2-5 below remain the plan.
   identified repo, opts that scope out of daemon management. A "no"
   therefore lives in the user's ignore configuration, never in a
   daemon-side registry list.
+- **Setup step (install/configure):** volume creation belongs to the
+  install/configure surfaces — a `sensei doctor` section in the CLI
+  and a step in the app setup wizard — not to the daemon. Detection
+  is disk-derived (configured root exists? boot volume's APFS
+  container and its free space via `diskutil info /`); creation is
+  `diskutil apfs addVolume <bootContainer> APFS <name>` run only from
+  that approved user action, which also explains the silent-linking
+  model. The daemon ticks stay no-ops until the volume exists.
 - **Reclaim** runs as scheduled housekeeping beside the existing
   terminal-barrier cleanups, fail-open, with the same keep-days
   policy and reporting. The shell script stays as the manual verb;
