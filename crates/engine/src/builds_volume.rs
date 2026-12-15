@@ -342,16 +342,34 @@ pub fn link_candidates(
     volume: &Path,
     excluded_prefixes: &[PathBuf],
 ) -> Vec<WorkspaceStatus> {
-    let _ = (statuses, volume, excluded_prefixes);
-    Vec::new()
+    statuses
+        .iter()
+        .filter(|s| {
+            matches!(s.state, LinkState::Unlinked { .. })
+                && !s.workspace.starts_with(volume)
+                && !excluded_prefixes.iter().any(|p| s.workspace.starts_with(p))
+        })
+        .cloned()
+        .collect()
 }
+
+/// Cargo's cache-dir tag, byte-equal to what `cargo` (and the script's
+/// `ensure_dest`) writes.
+const CACHEDIR_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n\
+     # This file is a cache directory tag created by cargo.\n\
+     # For information about cache directory tags see https://bford.info/cachedir/\n";
 
 /// Create `folder` as a cargo cache dir (the script's `ensure_dest`):
 /// the directory plus cargo's `CACHEDIR.TAG` when missing, so
 /// `cargo clean --target-dir` accepts a linked-but-never-built folder.
 pub fn ensure_volume_folder(folder: &Path) -> Result<(), String> {
-    let _ = folder;
-    Err("not implemented".to_string())
+    std::fs::create_dir_all(folder)
+        .map_err(|e| format!("create volume folder {}: {e}", folder.display()))?;
+    let tag = folder.join("CACHEDIR.TAG");
+    if !tag.exists() {
+        std::fs::write(&tag, CACHEDIR_TAG).map_err(|e| format!("write {}: {e}", tag.display()))?;
+    }
+    Ok(())
 }
 
 /// Link one unlinked workspace, mirroring `link-build-dir`'s move:
@@ -360,16 +378,136 @@ pub fn ensure_volume_folder(folder: &Path) -> Result<(), String> {
 /// from Time Machine where available. `stamp` names the set-aside
 /// (`<folder>.stale-<stamp>`). On failure the local `target/` stays a
 /// working directory.
+#[cfg(unix)]
 pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
-    let _ = (status, stamp);
-    Err("not implemented".to_string())
+    let target = status.workspace.join("target");
+    let dest = &status.volume_folder;
+    if dest.exists() && !dest.is_dir() {
+        return Err(format!("volume folder {} exists and is not a directory", dest.display()));
+    }
+
+    let moved_target = target.is_dir() && !target.is_symlink();
+    let mut aside: Option<PathBuf> = None;
+    if moved_target {
+        // The volume root itself is the caller's precondition (the
+        // tick checks it exists; the script checks it is mounted) —
+        // creating the parent here only covers a volume root that
+        // was removed between the check and the move.
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("create volume {}: {e}", parent.display()))?;
+        }
+        if dest.is_dir() {
+            let mut entries = std::fs::read_dir(dest)
+                .map_err(|e| format!("read volume folder {}: {e}", dest.display()))?;
+            if entries.next().is_some() {
+                let stale = PathBuf::from(format!("{}.stale-{stamp}", dest.display()));
+                std::fs::rename(dest, &stale).map_err(|e| {
+                    format!("set aside {} -> {}: {e}", dest.display(), stale.display())
+                })?;
+                aside = Some(stale);
+            } else {
+                std::fs::remove_dir(dest)
+                    .map_err(|e| format!("remove empty {}: {e}", dest.display()))?;
+            }
+        }
+        if let Err(e) = std::fs::rename(&target, dest) {
+            // Roll the set-aside back: the local target never moved, so
+            // putting the old volume folder back leaves both intact.
+            if let Some(stale) = &aside {
+                let _ = std::fs::rename(stale, dest);
+            }
+            return Err(format!("move {} -> {}: {e}", target.display(), dest.display()));
+        }
+    }
+
+    ensure_volume_folder(dest)?;
+    if let Err(e) = std::os::unix::fs::symlink(dest, &target) {
+        if moved_target {
+            let _ = std::fs::rename(dest, &target);
+        }
+        return Err(format!("link {} -> {}: {e}", target.display(), dest.display()));
+    }
+
+    exclude_from_git(&status.workspace);
+    #[cfg(target_os = "macos")]
+    {
+        // Best-effort like the script (which warns): a missed exclusion
+        // only means Time Machine backs up build churn.
+        let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
+    }
+    Ok(())
+}
+
+/// Linking is a symlink move; off Unix there is nothing to mirror.
+#[cfg(not(unix))]
+pub fn apply_link(status: &WorkspaceStatus, _stamp: &str) -> Result<(), String> {
+    Err(format!("builds linking is unsupported on this platform: {}", status.workspace.display()))
+}
+
+/// Hide `ws/target` from git exactly like the script's
+/// `exclude_from_git`: append `<rel>/target` to the repo's common-dir
+/// `info/exclude` when absent. Best-effort — not a git repo, no git,
+/// or an unwritable exclude file all leave the link in place (the
+/// script likewise returns success).
+#[cfg(unix)]
+fn exclude_from_git(ws: &Path) {
+    fn git_stdout(ws: &Path, args: &[&str]) -> Option<String> {
+        // No answer (git missing, not a repo, nonzero exit) is a real
+        // state the caller reads as "skip the exclude", never a value.
+        match Command::new("git").arg("-C").arg(ws).args(args).output() {
+            Ok(out) if out.status.success() => {
+                Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+            }
+            _ => None,
+        }
+    }
+    let Some(top) = git_stdout(ws, &["rev-parse", "--show-toplevel"]) else { return };
+    let Some(common_rel) = git_stdout(ws, &["rev-parse", "--git-common-dir"]) else { return };
+    let common = if Path::new(&common_rel).is_absolute() {
+        PathBuf::from(&common_rel)
+    } else {
+        ws.join(&common_rel)
+    };
+    let common = common.canonicalize().unwrap_or(common);
+    let ws_abs = ws.canonicalize().unwrap_or_else(|_| ws.to_path_buf());
+    let Ok(rel_path) = ws_abs.strip_prefix(&top) else { return };
+    let rel = rel_path.to_string_lossy().replace('\\', "/");
+    let line = format!("{rel}/target");
+    let exclude = common.join("info").join("exclude");
+    if let Some(parent) = exclude.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let existing = match std::fs::read_to_string(&exclude) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return,
+    };
+    if !existing.lines().any(|l| l == line) {
+        let _ = std::fs::write(&exclude, format!("{existing}{line}\n"));
+    }
 }
 
 /// Apply a link pass fail-open per workspace, mirroring
 /// [`apply_reclaim`]'s outcome shape.
 pub fn apply_links(candidates: &[WorkspaceStatus], stamp: &str) -> LinkOutcome {
-    let _ = (candidates, stamp);
-    LinkOutcome::default()
+    let mut outcome = LinkOutcome::default();
+    for c in candidates {
+        match apply_link(c, stamp) {
+            Ok(()) => outcome.linked.push(c.workspace.clone()),
+            Err(e) => outcome.failed.push((c.workspace.clone(), e)),
+        }
+    }
+    outcome
+}
+
+/// The configured builds-volume root: the trimmed setting, or the
+/// default (`/Volumes/Builds`, the script's `BUILD_VOLUME`).
+pub fn resolve_volume_root(configured: Option<String>) -> PathBuf {
+    match configured.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(root) => PathBuf::from(root),
+        None => PathBuf::from("/Volumes/Builds"),
+    }
 }
 
 #[cfg(test)]

@@ -16,7 +16,6 @@ use sensei_store::pg_store::PgStore;
 use crate::tasks::ticker;
 
 const ROOT_KEY: &str = "builds_volume.root";
-const DEFAULT_ROOT: &str = "/Volumes/Builds";
 
 /// The housekeeping ticker for this worker, beside the reclaim spawn.
 pub fn spawn(pg: Arc<PgStore>) {
@@ -37,8 +36,90 @@ pub fn spawn(pg: Arc<PgStore>) {
 /// One pass over every non-paused watch root. Fail-open by design —
 /// see the module docs.
 pub async fn link_once(pg: &PgStore) -> Result<(), String> {
-    let _ = pg;
+    let volume = crate::builds_volume::resolve_volume_root(pg.get_config(ROOT_KEY).await?);
+    if !volume.is_dir() {
+        // No volume, no setup approval to lean on: the daemon never
+        // creates it (onboarding does), so there is nothing to do.
+        tracing::debug!(
+            volume = %volume.display(),
+            "builds_link: no builds volume here; nothing to link"
+        );
+        return Ok(());
+    }
+    let roots = match pg.list_watch_roots_to_sync().await {
+        Ok(rows) => rows,
+        Err(e) => return Err(format!("builds_link: list watch roots: {e}")),
+    };
+
+    let stamp = chrono::Local::now().format("%Y%m%d%H%M%S").to_string();
+    let mut linked: Vec<std::path::PathBuf> = Vec::new();
+    let mut recreated: Vec<std::path::PathBuf> = Vec::new();
+    let mut failed: Vec<(std::path::PathBuf, String)> = Vec::new();
+
+    for row in &roots {
+        let Some(path) = row["path"].as_str().filter(|s| !s.is_empty()) else { continue };
+        let root = std::path::PathBuf::from(path);
+        // Fail closed on the user's "no": a root whose exclusions
+        // cannot be read is skipped whole, never linked blind.
+        let Ok(prefixes) = pg.root_exclusion_prefixes(path).await else {
+            tracing::warn!(
+                root = %root.display(),
+                "builds_link: exclusions unreadable; root skipped"
+            );
+            continue;
+        };
+        let excluded: Vec<std::path::PathBuf> =
+            prefixes.into_iter().map(std::path::PathBuf::from).collect();
+        let name_root = script_name_root(&root);
+        let statuses: Vec<crate::builds_volume::WorkspaceStatus> =
+            crate::builds_volume::discover_workspaces(&root)
+                .iter()
+                .map(|ws| crate::builds_volume::workspace_status(ws, &volume, &name_root))
+                .collect();
+
+        let candidates = crate::builds_volume::link_candidates(&statuses, &volume, &excluded);
+        let outcome = crate::builds_volume::apply_links(&candidates, &stamp);
+        linked.extend(outcome.linked);
+        failed.extend(outcome.failed);
+
+        // A linked workspace whose volume folder vanished (deleted by
+        // hand) gets the folder back; the symlink itself is intact.
+        for st in &statuses {
+            if st.state == crate::builds_volume::LinkState::Linked
+                && !st.volume_folder.is_dir()
+                && !excluded.iter().any(|p| st.workspace.starts_with(p))
+            {
+                match crate::builds_volume::ensure_volume_folder(&st.volume_folder) {
+                    Ok(()) => recreated.push(st.workspace.clone()),
+                    Err(e) => failed.push((st.workspace.clone(), e)),
+                }
+            }
+        }
+    }
+
+    if !linked.is_empty() || !recreated.is_empty() || !failed.is_empty() {
+        tracing::info!(
+            linked = linked.len(),
+            recreated = recreated.len(),
+            failed = failed.len(),
+            "builds_link: pass complete"
+        );
+    }
+    for (path, error) in &failed {
+        tracing::warn!(path = %path.display(), error = %error, "builds_link: workspace failed");
+    }
     Ok(())
+}
+
+/// The name root the script uses (`$HOME/Developer`): folder names
+/// must match what `link-build-dir` already created on the volume.
+/// Without a HOME there is nothing script-made to match, so the
+/// watch root itself names its workspaces.
+fn script_name_root(watch_root: &std::path::Path) -> std::path::PathBuf {
+    match std::env::var_os("HOME") {
+        Some(home) if !home.is_empty() => std::path::PathBuf::from(home).join("Developer"),
+        _ => watch_root.to_path_buf(),
+    }
 }
 
 #[cfg(test)]

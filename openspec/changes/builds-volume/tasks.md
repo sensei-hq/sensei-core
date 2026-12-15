@@ -25,7 +25,7 @@ existing watch-root exclusion configuration.
   non-empty volume folder set aside `.stale-<ts>` on repair;
   tracked/other-link/excluded untouched; failed move leaves local
   target) + `link_candidates` filter (exclusions, volume-internal).
-- [ ] 0A.2 `apply_link`/`link_candidates` in `builds_volume.rs`
+- [x] 0A.2 `apply_link`/`link_candidates` in `builds_volume.rs`
   (script parity with `link-build-dir`) + `builds_link` scheduler
   tick (config root, missing-volume no-op, fail-closed exclusions
   per root), spawned beside `builds_reclaim` in senseid; schedule

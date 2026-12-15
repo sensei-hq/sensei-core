@@ -15,7 +15,6 @@ use crate::tasks::ticker;
 
 const ROOT_KEY: &str = "builds_volume.root";
 const KEEP_DAYS_KEY: &str = "builds_volume.keep_days";
-const DEFAULT_ROOT: &str = "/Volumes/Builds";
 
 /// The housekeeping ticker for this worker, beside the pruners' spawns.
 pub fn spawn(pg: Arc<PgStore>) {
@@ -36,9 +35,7 @@ pub fn spawn(pg: Arc<PgStore>) {
 /// One pass: report candidates over the volume + watch roots, apply them,
 /// log the outcome. Fail-open by design — see the module docs.
 pub async fn reclaim_once(pg: &PgStore) -> Result<(), String> {
-    let configured_root = pg.get_config(ROOT_KEY).await?;
-    let root_text = configured_root.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let volume = std::path::PathBuf::from(root_text.unwrap_or(DEFAULT_ROOT));
+    let volume = crate::builds_volume::resolve_volume_root(pg.get_config(ROOT_KEY).await?);
     if !volume.is_dir() {
         tracing::debug!(
             volume = %volume.display(),
