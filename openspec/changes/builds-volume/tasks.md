@@ -41,7 +41,7 @@ wizard step follows once a daemon status endpoint exists (phase 4).
 
 - [x] 0B.1 Red: `diskutil info /` parsing (container + free bytes),
   `addVolume` argv, volume-name extraction, exists check.
-- [ ] 0B.2 `build_volume` foundation module + doctor builds section
+- [x] 0B.2 `build_volume` foundation module + doctor builds section
   (ready/missing, approved creation with confirm, named refusal).
 
 ## 1. Red tests first
