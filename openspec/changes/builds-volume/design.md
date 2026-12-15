@@ -36,7 +36,10 @@ phases 2-5 below remain the plan.
 - **Consent model (resolved 2026-12-14, Jerry):** linked targets are
   silently managed behind the scenes so the user focuses on the work.
   A new install or import silently switches a hard local folder to a
-  linked folder on the spare volume. Initial setup is the exception:
+  linked folder on the spare volume, and the same onboarding approval
+  covers targets already present at the initial scan: existing
+  unlinked workspaces found by that scan are linked silently too.
+  Initial setup is the exception:
   creating the volume needs the user's approval and support, explained
   as part of onboarding. Discovery stays disk-derived, but ongoing
   management is user-controlled through ignored subfolders: adding an
