@@ -207,7 +207,11 @@ New fields on `TicketSdlc`:
   list keeps them local.
 
 **Version guard.** `SessionSignals` gains `version_current: bool`. `session_signals_for`
-fills it as `mark.derive_version >= DERIVE_VERSION`. Its existing `current` stays as is,
+fills it as `mark.derive_version = DERIVE_VERSION` (false with no mark). Equality, not `>=`:
+the pass re-derives any mark whose version differs (`<>`), so after a downgrade a newer
+mark is stale too, and its phase figures wait rather than mix two stage tables. The doc
+comments of `SessionSignals` and `session_signals_for`, which say `derive_version` does not
+enter the read, gain the phase-figure exception. Its existing `current` stays as is,
 so every existing figure keeps the parent's no-blanking rule (B9). When any linked session
 has `version_current == false`, the four phase keys get reason `not_derived` and
 `phase_boundaries` is empty. The parent's blocked reasons still come first, except that
@@ -324,7 +328,8 @@ needs no code change (C11, C12).
 
 `update_phase`, the run-event bridge, `framework::SIGNATURES` and framework detection,
 `is_code`, the event projection, every existing figure's definition and its no-blanking
-rule, the shell's ticket detail handler, and `engine/dojo/delivery.rs`.
+rule, the shell's ticket detail handler, and `engine/dojo/delivery.rs` (apart from its test's
+exhaustive `SessionSignals` literal, which gains `version_current: true`).
 
 ## Order of work
 
@@ -377,7 +382,7 @@ to the repo, skill, prompt command) into a test fixture file, with names replace
    - One session failed and one at version 2 gives `reasons["plan_minutes"] == "not_derived"`.
    - A ticket mapping both `plan_minutes` and `sessions`, with a version-2 session, gets no field request at all in that pass.
 9. **Multi-session:** two sessions a day apart on one ticket, where the gap counts toward no phase. One session linked to two tickets gives both tickets the same phases (D9).
-10. **No regression:** apart from the pin updated in item 2, the existing `ticket.rs`, `signals.rs`, `writeback.rs` and `delivery.rs` tests pass unchanged. A test computes figures for an existing fixture with and without the new signal kinds and asserts every pre-existing field is equal.
+10. **No regression:** apart from the pin updated in item 2 and `version_current: true` added to the two exhaustive `SessionSignals` literals (`ticket.rs` `current()`, `delivery.rs`'s test), the existing `ticket.rs`, `signals.rs`, `writeback.rs` and `delivery.rs` tests pass unchanged. A test computes figures for an existing fixture with and without the new signal kinds and asserts every pre-existing field is equal.
 11. **Write-back:** the `TrackerMetric::ALL` label test covers 38 values in DDL order. `metric_value(PlanMinutes, …)` writes `mins(plan_minutes)`. A freshly connected tracker has no `tracker_fields` row for the four.
 12. **Reason data:** `phase_not_reached` loads at precedence 40, and the Tickets screen renders its summary.
 13. **Screen** (`sdlc-figures.spec.ts` and `TicketsScreen.spec.svelte.ts`): for fixture tickets, the Phases row renders four labelled values. The note matches P8's clause tables exactly, including a clamped clause and a cross-day time, and `links: 1 branch, 2 prompt` from mixed link sources. The row list is `cost, defects, timing, phases, rework`. Integrations `METRICS` has 38 labels.
