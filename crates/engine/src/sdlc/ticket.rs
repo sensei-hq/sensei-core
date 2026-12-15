@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use sensei_model::model::sdlc::settings::MetricSettings;
 use sensei_model::model::sdlc::signals::{HoldReason, Signal};
+use sensei_model::model::sdlc::stages::Phase;
 use sensei_model::model::sdlc::ticket::SessionSignals;
 use sensei_model::model::tracker::usage::Usage;
 
@@ -97,6 +98,14 @@ pub struct TicketSdlc {
     pub time_variance_minutes: Option<f64>,
     pub effort_cost: Option<f64>,
     pub rework_cost: Option<f64>,
+    /// Worked minutes per phase (spec ticket-phase-inference P5).
+    pub analyze_minutes: Option<f64>,
+    pub plan_minutes: Option<f64>,
+    pub execute_minutes: Option<f64>,
+    pub review_minutes: Option<f64>,
+    /// Where each phase that was reached starts, in phase order; empty when the
+    /// phases are null (P6).
+    pub phase_boundaries: Vec<PhaseBoundary>,
     pub reasons: BTreeMap<&'static str, &'static str>,
     /// What the dōjō merge sums (tracker-delivery-metrics D1); never served.
     #[serde(skip)]
@@ -116,6 +125,23 @@ pub struct Numerators {
     pub build_fail: Option<i64>,
     pub recovery_ms_sum: Option<i64>,
     pub recovery_n: Option<i64>,
+    pub analyze_ms: Option<i64>,
+    pub plan_ms: Option<i64>,
+    pub execute_ms: Option<i64>,
+    pub review_ms: Option<i64>,
+}
+
+/// Where a phase starts and what put it there (spec ticket-phase-inference P3, P4).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PhaseBoundary {
+    /// `analyze`, `plan`, `execute` or `review`.
+    pub phase: &'static str,
+    #[serde(serialize_with = "rfc3339_at")]
+    pub at: i64,
+    /// `marker`, `inferred`, or `clamped` when the next phase's start capped it.
+    pub source: &'static str,
+    /// The stage-table entry that marked it, or the signal kind that inferred it.
+    pub evidence: String,
 }
 
 /// An instant in Unix milliseconds, as RFC 3339 like every other API timestamp.
@@ -125,6 +151,15 @@ fn rfc3339<S: serde::Serializer>(ms: &Option<i64>, ser: S) -> Result<S::Ok, S::E
         None => ser.serialize_none(),
     }
 }
+
+/// [`rfc3339`] for an instant that always exists.
+fn rfc3339_at<S: serde::Serializer>(ms: &i64, ser: S) -> Result<S::Ok, S::Error> {
+    rfc3339(&Some(*ms), ser)
+}
+
+/// The phase figures, in phase order (spec ticket-phase-inference P6).
+const PHASE_FIGURES: [&str; 4] =
+    ["analyze_minutes", "plan_minutes", "execute_minutes", "review_minutes"];
 
 /// Figures read from the signals (spec S6): all of them wait for derivation.
 const SIGNAL_FIGURES: &[&str] = &[
@@ -160,6 +195,10 @@ const SIGNAL_FIGURES: &[&str] = &[
     "time_variance_minutes",
     "effort_cost",
     "rework_cost",
+    "analyze_minutes",
+    "plan_minutes",
+    "execute_minutes",
+    "review_minutes",
 ];
 
 const MS_PER_MIN: f64 = 60_000.0;
@@ -207,6 +246,12 @@ pub fn compute(input: &TicketInput) -> TicketSdlc {
     if let Some(why) = blocked {
         for key in SIGNAL_FIGURES {
             t.reasons.insert(key, why);
+        }
+        // A version-stale session outranks a failed one for the phases (P5).
+        if version_stale(input.sessions) {
+            for key in PHASE_FIGURES {
+                t.reasons.insert(key, "not_derived");
+            }
         }
         return t;
     }
@@ -386,6 +431,14 @@ fn from_signals(input: &TicketInput, t: &mut TicketSdlc) {
         (Some(c), Some((s, _))) => Some((s - c) as f64 / MS_PER_HOUR),
     };
 
+    if version_stale(input.sessions) {
+        for key in PHASE_FIGURES {
+            t.reasons.insert(key, "not_derived");
+        }
+    } else {
+        phases(t, &order, &union, submitted, not_submitted);
+    }
+
     // Holds: gaps longer than the threshold between the union's intervals, inside
     // the window. A slice with no reason holds as `unknown` (A5).
     match window {
@@ -488,6 +541,105 @@ fn from_signals(input: &TicketInput, t: &mut TicketSdlc) {
         (_, None) => why(t, "effort_cost", "no_activity"),
         (Some(rate), Some(wm)) => Some(rate * wm / 60.0),
     };
+}
+
+/// Whether a linked session's derivation predates the running stage table: its
+/// phase signals can't be read yet, though every other figure can (P6, B9).
+fn version_stale(sessions: &[SessionSignals]) -> bool {
+    sessions.iter().any(|s| !s.version_current)
+}
+
+/// The four phases (spec ticket-phase-inference P3–P5) over the ticket's ordered
+/// non-slice signals and its slice union. `submitted` is `submitted_at` and its
+/// `via`; `not_submitted` is `submitted_at`'s reason when it is null.
+fn phases(
+    t: &mut TicketSdlc,
+    order: &[&Signal],
+    union: &[Interval],
+    submitted: Option<(i64, &str)>,
+    not_submitted: &'static str,
+) {
+    use sensei_model::model::sdlc::signals::SignalKind as K;
+    let (Some(first), Some(last)) = (union.first(), union.last()) else {
+        for key in PHASE_FIGURES {
+            t.reasons.insert(key, "no_activity");
+        }
+        return;
+    };
+    // P3: the earlier of the phase's first marker and its first inferring signal;
+    // a tie goes to the marker.
+    let candidate = |phase: Phase, inferring: K| {
+        let marker = order.iter().filter(|s| s.kind == K::PhaseMarker).find_map(|s| {
+            let (p, entry) = s.reference.as_deref()?.split_once(':')?;
+            (p == phase.as_str()).then_some((s.at, entry))
+        });
+        let inferred = order.iter().find(|s| s.kind == inferring).map(|s| s.at);
+        let (at, source, evidence) = match (marker, inferred) {
+            (Some((m, _)), Some(i)) if i < m => (i, "inferred", inferring.as_str()),
+            (Some((m, entry)), _) => (m, "marker", entry),
+            (None, Some(i)) => (i, "inferred", inferring.as_str()),
+            (None, None) => return None,
+        };
+        Some(PhaseBoundary { phase: phase.as_str(), at, source, evidence: evidence.to_string() })
+    };
+    let review = submitted.map(|(at, via)| {
+        let kind = if via == "pr" { K::PrCreated } else { K::Pushed };
+        PhaseBoundary {
+            phase: "review",
+            at,
+            source: "inferred",
+            evidence: kind.as_str().to_string(),
+        }
+    });
+    // P4: working backwards, each boundary is capped by the next phase's.
+    let cap = |b: &mut Option<PhaseBoundary>, next: &Option<PhaseBoundary>| {
+        if let (Some(b), Some(n)) = (b.as_mut(), next)
+            && b.at > n.at
+        {
+            b.at = n.at;
+            b.source = "clamped";
+        }
+    };
+    let mut execute = candidate(Phase::Execute, K::CodeEdit);
+    cap(&mut execute, &review);
+    let mut plan = candidate(Phase::Plan, K::SpecEdit);
+    cap(&mut plan, &execute);
+    let analyze = PhaseBoundary {
+        phase: "analyze",
+        at: first.start,
+        source: "inferred",
+        evidence: K::Slice.as_str().to_string(),
+    };
+
+    // P5: each window runs to the next boundary that exists, else the union's end.
+    let starts = [Some(&analyze), plan.as_ref(), execute.as_ref(), review.as_ref()];
+    let mut ms: [Option<i64>; 4] = [None; 4];
+    for (i, b) in starts.iter().enumerate() {
+        if let Some(b) = b {
+            let end = starts[i + 1..].iter().flatten().next().map_or(last.end, |n| n.at);
+            ms[i] = Some(worked_between(union, b.at, end));
+        }
+    }
+    // Execution began with no plan evidence: the ticket moved past planning.
+    if plan.is_none() && execute.is_some() {
+        ms[1] = Some(0);
+    }
+    let reasons = ["no_activity", "phase_not_reached", "phase_not_reached", not_submitted];
+    for (i, m) in ms.iter().enumerate() {
+        if m.is_none() {
+            t.reasons.insert(PHASE_FIGURES[i], reasons[i]);
+        }
+    }
+    let minutes = |m: Option<i64>| m.map(|m| m as f64 / MS_PER_MIN);
+    [t.analyze_minutes, t.plan_minutes, t.execute_minutes, t.review_minutes] = ms.map(minutes);
+    let n = &mut t.numerators;
+    [n.analyze_ms, n.plan_ms, n.execute_ms, n.review_ms] = ms;
+    t.phase_boundaries = [Some(analyze), plan, execute, review].into_iter().flatten().collect();
+}
+
+/// The union's milliseconds inside `[from, to)`.
+fn worked_between(union: &[Interval], from: i64, to: i64) -> i64 {
+    union.iter().map(|u| (u.end.min(to) - u.start.max(from)).max(0)).sum()
 }
 
 /// Record why a figure is null, and return the null.
@@ -1461,22 +1613,20 @@ mod tests {
     fn null_row_plan_without_execute() {
         let t = figures(&[current(vec![slice(0, 10, None), mark("plan:/sensei:plan", 4)])]);
         assert_eq!(phase_ms(&t), [Some(4 * MIN), Some(6 * MIN), None, None]);
-        assert_eq!(
-            phase_reasons(&t),
-            [None, None, Some("phase_not_reached"), Some("not_started")]
-        );
+        assert_eq!(phase_reasons(&t), [None, None, Some("phase_not_reached"), Some("not_started")]);
         partitions_worked_time(&t);
     }
 
     #[test]
     fn sessions_a_day_apart_leave_the_gap_out() {
-        let first = current(vec![slice(0, 10, None), mark("plan:/sensei:plan", 1), sig(CodeEdit, 5)]);
+        let first =
+            current(vec![slice(0, 10, None), mark("plan:/sensei:plan", 1), sig(CodeEdit, 5)]);
         let later = current(vec![slice(1440, 1450, None), sig(CodeEdit, 1442), sig(Pushed, 1448)]);
         let t = figures(&[first.clone(), later.clone()]);
         assert_eq!(phase_ms(&t), [Some(MIN), Some(4 * MIN), Some(13 * MIN), Some(2 * MIN)]);
         partitions_worked_time(&t);
         // D9: a session linked to two tickets gives both the same phases.
-        let (a, b) = (figures(&[later.clone()]), figures(&[later]));
+        let (a, b) = (figures(std::slice::from_ref(&later)), figures(&[later]));
         assert_eq!((phase_ms(&a), bounds(&a)), (phase_ms(&b), bounds(&b)));
     }
 
@@ -1494,7 +1644,11 @@ mod tests {
             v
         };
         let mut with = fixture_a();
-        with.signals.extend([mark("plan:/sensei:plan", 0), sig(SpecEdit, 1), mark("execute:/sensei:build", 31)]);
+        with.signals.extend([
+            mark("plan:/sensei:plan", 0),
+            sig(SpecEdit, 1),
+            mark("execute:/sensei:build", 31),
+        ]);
         assert_eq!(strip(figures(&[fixture_a()])), strip(figures(&[with])));
     }
 
