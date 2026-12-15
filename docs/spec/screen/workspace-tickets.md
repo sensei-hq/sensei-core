@@ -44,16 +44,21 @@ The daemon puts `sdlc` on each ticket and sprint and `sdlc_project` on each boar
 code the vocabulary lacks is a vocabulary fault and shows "Reason not recognised", never "—"
 or the code. "—" is only for a null with no reason at all.
 
-- **Ticket detail → "SDLC"** (`data-section="sdlc"`), after the Time line, in four rows
-  (`data-sdlc-row=cost|defects|timing|rework`). Each figure is a label and a value
+- **Ticket detail → "SDLC"** (`data-section="sdlc"`), after the Time line, in five rows
+  (`data-sdlc-row=cost|defects|timing|phases|rework`). Each figure is a label and a value
   (`data-sdlc=<key>`), or the reason's summary when the value is null:
   - **Cost:** AI token cost (`ai_token_cost`), cost per prompt cycle, effort cost; `$1.50`.
   - **Defects:** compile, test, review, escaped task. With `runs_unknown > 0`, all four show
     "≥ n", because they are lower bounds (S6). An unknown run can hide a build or test
     failure, an escaped task defect needs one, and review defects include escapes. The row
     then ends with "n runs with unknown outcome".
-  - **Timing:** execution time and lead time (hours as `compactDuration`); on hold (minutes,
+  - **Timing:** execution time (wall) and lead time (hours as `compactDuration`); on hold (minutes,
     with "×n" holds); on-hold ratio (`33%`).
+  - **Phases** (`docs/spec/daemon/ticket-phase-inference.md` P8): analyze, plan, execute
+    (worked) and review (after submission), as minutes. The row's note is the evidence:
+    one clause per boundary after analyze (`plan from openspec-ff-change 12:34`, `plan
+    skipped (/sensei:plan came after execute began)`), then the ticket's link sources
+    (`links: 1 branch, 2 prompt`). No note when there are no boundaries.
   - **Rework:** rework time, rework cycles, post-review rework (`12%`).
 - **No lane header row.** Each sprint's and board's own figures moved to Delivery Metrics
   (`docs/spec/daemon/tracker-delivery-metrics.md` D2, B3, 2026-11-04); a lane shows no
@@ -158,7 +163,9 @@ message (same words as the Integrations screen's table; one shared mapping) and 
    active AI time, the session time, and the cycle time with its first and last dates.
    A ticket whose sessions have no hook events shows "—" for each, never `0m`.
 9. **SDLC.**
-   - A ticket's detail shows the four SDLC rows. A null figure shows its reason's summary
+   - A ticket's detail shows the five SDLC rows, `phases` after `timing`. For a fixture, the
+     Phases row shows four labelled values and the evidence note per P8's clause tables,
+     including a clamped clause and a cross-day time. A null figure shows its reason's summary
      (e.g. `no_sessions` → its summary text), never `0`, a bare code or "null".
    - With `runs_unknown = 2`, each of the four defect counts shows "≥ n" (`compile_defects = 1`
      shows "≥ 1") and the row says "2 runs with unknown outcome". With `runs_unknown = 0`,
@@ -184,6 +191,7 @@ message (same words as the Integrations screen's table; one shared mapping) and 
 - "Jira" named for a GitLab or GitHub board's sprints or tickets.
 - An SDLC figure shown as `0`, `0%` or "—" when the daemon gave a reason. A reason shown
   as its raw code. A defect count without "≥" while runs are unknown. A sprint or board SDLC row on this screen.
+- The Phases row shows four numbers with no evidence note.
 
 ## Related
 
