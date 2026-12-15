@@ -710,6 +710,10 @@ mod tests {
                 build_fail: Some(1),
                 recovery_ms_sum: Some(30 * MIN),
                 recovery_n: Some(1),
+                analyze_ms: Some(0),
+                plan_ms: Some(0),
+                execute_ms: Some(4 * MIN),
+                review_ms: Some(3 * MIN),
             }
         );
     }
@@ -1257,5 +1261,259 @@ mod tests {
             assert_eq!(SignalKind::parse(k.as_str()), Some(k));
         }
         assert_eq!(SignalKind::parse("phase"), None);
+    }
+
+    // ---- ticket phase inference (spec ticket-phase-inference P3–P6) ----
+
+    fn mark(reference: &str, minute: i64) -> Signal {
+        Signal { reference: Some(reference.into()), ..sig(PhaseMarker, minute) }
+    }
+    fn figures(sessions: &[SessionSignals]) -> TicketSdlc {
+        compute(&input(sessions, &Usage::default(), &settings(15)))
+    }
+    fn phase_ms(t: &TicketSdlc) -> [Option<i64>; 4] {
+        let n = t.numerators;
+        [n.analyze_ms, n.plan_ms, n.execute_ms, n.review_ms]
+    }
+    fn phase_reasons(t: &TicketSdlc) -> [Option<&str>; 4] {
+        PHASE_FIGURES.map(|k| t.reasons.get(k).copied())
+    }
+    fn bounds(t: &TicketSdlc) -> Vec<(&str, i64, &str, &str)> {
+        t.phase_boundaries.iter().map(|b| (b.phase, b.at, b.source, b.evidence.as_str())).collect()
+    }
+    /// P5's invariant, and each figure is its numerator in minutes.
+    fn partitions_worked_time(t: &TicketSdlc) {
+        let ms = phase_ms(t);
+        assert_eq!(ms.iter().flatten().sum::<i64>(), t.numerators.worked_ms.unwrap(), "{ms:?}");
+        let minutes = [t.analyze_minutes, t.plan_minutes, t.execute_minutes, t.review_minutes];
+        assert_eq!(minutes, ms.map(|m| m.map(|m| m as f64 / MS_PER_MIN)));
+    }
+
+    #[test]
+    fn a_sensei_ticket_has_every_boundary() {
+        let t = figures(&[current(vec![
+            slice(0, 14, None),
+            sig(Prompt, 0),
+            mark("plan:/sensei:plan", 2),
+            sig(SpecEdit, 5),
+            mark("execute:/sensei:build", 10),
+            sig(CodeEdit, 12),
+            slice(30, 50, None),
+            sig(CodeEdit, 31),
+            sig(PrCreated, 40),
+            sig(Review, 42),
+            sig(CodeEdit, 45),
+        ])]);
+        assert_eq!(
+            bounds(&t),
+            [
+                ("analyze", 0, "inferred", "slice"),
+                ("plan", 2 * MIN, "marker", "/sensei:plan"),
+                ("execute", 10 * MIN, "marker", "/sensei:build"),
+                ("review", 40 * MIN, "inferred", "pr_created"),
+            ]
+        );
+        assert_eq!(phase_ms(&t), [Some(2 * MIN), Some(8 * MIN), Some(14 * MIN), Some(10 * MIN)]);
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn without_a_framework_plan_is_zero_and_absent() {
+        let t = figures(&[current(vec![slice(0, 20, None), sig(CodeEdit, 5), sig(Pushed, 15)])]);
+        assert_eq!(
+            bounds(&t),
+            [
+                ("analyze", 0, "inferred", "slice"),
+                ("execute", 5 * MIN, "inferred", "code_edit"),
+                ("review", 15 * MIN, "inferred", "pushed"),
+            ]
+        );
+        assert_eq!(phase_ms(&t), [Some(5 * MIN), Some(0), Some(10 * MIN), Some(5 * MIN)]);
+        assert_eq!(t.plan_minutes, Some(0.0));
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn a_later_plan_marker_leaves_the_first() {
+        let t = figures(&[current(vec![
+            slice(0, 30, None),
+            mark("plan:openspec-ff-change", 2),
+            mark("execute:/opsx:apply", 10),
+            sig(CodeEdit, 12),
+            mark("plan:openspec-ff-change", 20),
+        ])]);
+        assert_eq!(bounds(&t)[1], ("plan", 2 * MIN, "marker", "openspec-ff-change"));
+        assert_eq!(phase_ms(&t)[1], Some(8 * MIN));
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn plan_evidence_after_execution_began_is_skipped_planning() {
+        // A plan marker in a later session, after code edits.
+        let t = figures(&[
+            current(vec![slice(0, 10, None), sig(CodeEdit, 2)]),
+            current(vec![slice(100, 110, None), mark("plan:/sensei:plan", 101)]),
+        ]);
+        assert_eq!(bounds(&t)[1], ("plan", 2 * MIN, "clamped", "/sensei:plan"));
+        assert_eq!(phase_ms(&t), [Some(2 * MIN), Some(0), Some(18 * MIN), None]);
+        partitions_worked_time(&t);
+        // A spec edit after the first code edit, with no earlier plan evidence.
+        let t = figures(&[current(vec![slice(0, 20, None), sig(CodeEdit, 3), sig(SpecEdit, 8)])]);
+        assert_eq!(bounds(&t)[1], ("plan", 3 * MIN, "clamped", "spec_edit"));
+        assert_eq!(phase_ms(&t)[1], Some(0));
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn an_execute_marker_before_the_first_code_edit_starts_execution() {
+        let t = figures(&[current(vec![
+            slice(0, 20, None),
+            mark("execute:/sensei:build", 5),
+            sig(CodeEdit, 10),
+        ])]);
+        assert_eq!(bounds(&t)[1], ("execute", 5 * MIN, "marker", "/sensei:build"));
+        assert_eq!(phase_ms(&t), [Some(5 * MIN), Some(0), Some(15 * MIN), None]);
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn a_marker_only_execution_has_no_work_start() {
+        let t = figures(&[current(vec![slice(0, 20, None), mark("execute:/sensei:build", 4)])]);
+        assert_eq!(phase_ms(&t), [Some(4 * MIN), Some(0), Some(16 * MIN), None]);
+        assert_eq!(t.work_started_at, None);
+        assert_eq!(t.reasons.get("work_started_at"), Some(&"not_started"));
+        assert_eq!(t.reasons.get("review_minutes"), Some(&"not_started"));
+        assert_eq!(t.reasons.get("submitted_at"), Some(&"not_started"));
+        partitions_worked_time(&t);
+    }
+
+    /// A tie on `at` goes to the marker, whatever the signal order (session 568ec3c4).
+    #[test]
+    fn a_tie_goes_to_the_marker() {
+        let t = figures(&[current(vec![
+            slice(0, 20, None),
+            sig(SpecEdit, 5),
+            mark("plan:/sensei:plan", 5),
+            sig(CodeEdit, 10),
+            mark("execute:/sensei:build", 10),
+        ])]);
+        assert_eq!(bounds(&t)[1], ("plan", 5 * MIN, "marker", "/sensei:plan"));
+        assert_eq!(bounds(&t)[2], ("execute", 10 * MIN, "marker", "/sensei:build"));
+    }
+
+    // Null table (P5), one test per row.
+
+    #[test]
+    fn null_row_blocked_tickets_take_the_parent_reason() {
+        assert_eq!(phase_reasons(&figures(&[])), [Some("no_sessions"); 4]);
+        let waiting = [SessionSignals { current: false, ..Default::default() }];
+        let t = figures(&waiting);
+        assert_eq!(phase_reasons(&t), [Some("not_derived"); 4]);
+        assert!(t.phase_boundaries.is_empty());
+    }
+
+    #[test]
+    fn null_row_a_version_stale_session_waits() {
+        // A v2 (or, after a downgrade, newer) mark: current, but not at DERIVE_VERSION.
+        let stale = SessionSignals {
+            version_current: false,
+            ..current(vec![slice(0, 20, None), sig(CodeEdit, 5), sig(Pushed, 15)])
+        };
+        let t = figures(&[stale]);
+        assert_eq!(phase_reasons(&t), [Some("not_derived"); 4]);
+        assert_eq!(phase_ms(&t), [None; 4]);
+        assert!(t.phase_boundaries.is_empty());
+        assert_eq!((t.worked_minutes, t.execution_hours), (Some(20.0), Some(10.0 / 60.0)));
+        // Stale outranks failed.
+        let failed = SessionSignals { failed: true, version_current: true, ..Default::default() };
+        let stale = SessionSignals { version_current: false, ..current(vec![]) };
+        let t = figures(&[failed, stale]);
+        assert_eq!(t.reasons.get("plan_minutes"), Some(&"not_derived"));
+        assert_eq!(t.reasons.get("compile_defects"), Some(&"derivation_failed"));
+    }
+
+    #[test]
+    fn null_row_a_failed_session_names_the_failure() {
+        let failed = SessionSignals { failed: true, version_current: true, ..Default::default() };
+        assert_eq!(phase_reasons(&figures(&[failed])), [Some("derivation_failed"); 4]);
+    }
+
+    #[test]
+    fn null_row_no_activity() {
+        let t = figures(&[current(vec![sig(Prompt, 0)])]);
+        assert_eq!(phase_reasons(&t), [Some("no_activity"); 4]);
+        assert!(t.phase_boundaries.is_empty());
+    }
+
+    #[test]
+    fn null_row_neither_plan_nor_execute() {
+        let t = figures(&[current(vec![slice(0, 10, None), sig(Prompt, 0)])]);
+        assert_eq!(phase_ms(&t), [Some(10 * MIN), None, None, None]);
+        assert_eq!(
+            phase_reasons(&t),
+            [None, Some("phase_not_reached"), Some("phase_not_reached"), Some("not_started")]
+        );
+        assert_eq!(bounds(&t), [("analyze", 0, "inferred", "slice")]);
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn null_row_plan_without_execute() {
+        let t = figures(&[current(vec![slice(0, 10, None), mark("plan:/sensei:plan", 4)])]);
+        assert_eq!(phase_ms(&t), [Some(4 * MIN), Some(6 * MIN), None, None]);
+        assert_eq!(
+            phase_reasons(&t),
+            [None, None, Some("phase_not_reached"), Some("not_started")]
+        );
+        partitions_worked_time(&t);
+    }
+
+    #[test]
+    fn sessions_a_day_apart_leave_the_gap_out() {
+        let first = current(vec![slice(0, 10, None), mark("plan:/sensei:plan", 1), sig(CodeEdit, 5)]);
+        let later = current(vec![slice(1440, 1450, None), sig(CodeEdit, 1442), sig(Pushed, 1448)]);
+        let t = figures(&[first.clone(), later.clone()]);
+        assert_eq!(phase_ms(&t), [Some(MIN), Some(4 * MIN), Some(13 * MIN), Some(2 * MIN)]);
+        partitions_worked_time(&t);
+        // D9: a session linked to two tickets gives both the same phases.
+        let (a, b) = (figures(&[later.clone()]), figures(&[later]));
+        assert_eq!((phase_ms(&a), bounds(&a)), (phase_ms(&b), bounds(&b)));
+    }
+
+    /// Done gate 10: the new kinds move no pre-existing figure.
+    #[test]
+    fn phase_signals_change_no_existing_figure() {
+        let strip = |t: TicketSdlc| {
+            let mut v = serde_json::to_value(t).unwrap();
+            let o = v.as_object_mut().unwrap();
+            for k in PHASE_FIGURES {
+                o.remove(k);
+                o["reasons"].as_object_mut().unwrap().remove(k);
+            }
+            o.remove("phase_boundaries");
+            v
+        };
+        let mut with = fixture_a();
+        with.signals.extend([mark("plan:/sensei:plan", 0), sig(SpecEdit, 1), mark("execute:/sensei:build", 31)]);
+        assert_eq!(strip(figures(&[fixture_a()])), strip(figures(&[with])));
+    }
+
+    #[test]
+    fn phase_figures_wait_with_the_signal_figures() {
+        assert!(SIGNAL_FIGURES.ends_with(&PHASE_FIGURES));
+    }
+
+    #[test]
+    fn phase_boundaries_serialise_with_rfc3339_instants() {
+        let t = figures(&[current(vec![slice(0, 20, None), sig(CodeEdit, 5), sig(Pushed, 15)])]);
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(
+            v["phase_boundaries"][1],
+            serde_json::json!({
+                "phase": "execute", "at": "1970-01-01T00:05:00Z",
+                "source": "inferred", "evidence": "code_edit"
+            })
+        );
+        assert_eq!(v["plan_minutes"], serde_json::json!(0.0));
     }
 }
