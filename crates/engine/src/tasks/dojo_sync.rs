@@ -3701,8 +3701,16 @@ mod tests {
 
     /// Forget the shared test persona's accepted offer — as a new day or a
     /// restart does — so one test's registration cannot stand in for another's.
-    async fn forget_registration(_pg: &PgStore) {
-        super::ACCEPTED_OFFERS.lock().unwrap().remove("ztest-slot");
+    async fn forget_registration(_pg: &PgStore, slot: &str) {
+        super::ACCEPTED_OFFERS.lock().unwrap().remove(slot);
+    }
+
+    /// A slot unique to one test. ACCEPTED_OFFERS is process-global, so
+    /// tests that depend on its contents (forget + re-register) must not
+    /// share a slot with parallel tests — a neighbour's registration or
+    /// forget between two cycles made these assertions order-dependent.
+    fn unique_slot() -> String {
+        format!("ztest-slot-{}", uuid::Uuid::new_v4())
     }
 
     fn times_offered(plane: &StubPlane, key: &str) -> usize {
@@ -3715,18 +3723,19 @@ mod tests {
     #[tokio::test]
     async fn an_offer_the_dojo_accepted_today_is_not_registered_again() {
         let pg = PgStore::connect_test().await.unwrap();
-        forget_registration(&pg).await;
+        let slot = unique_slot();
+        forget_registration(&pg, &slot).await;
         let (pid, key, _m) = seed(&pg).await;
         let plane = StubPlane {
             plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
             ..Default::default()
         };
 
-        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
-        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let first = sync_persona(&pg, &slot, "tok", &plane, &toggles(), &test_key()).await;
+        let second = sync_persona(&pg, &slot, "tok", &plane, &toggles(), &test_key()).await;
         let offered = times_offered(&plane, &key);
         let plans = *plane.plan_calls.lock().unwrap();
-        forget_registration(&pg).await;
+        forget_registration(&pg, &slot).await;
         sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
 
         assert!(first.is_ok() && second.is_ok(), "{first:?} / {second:?}");
@@ -3737,20 +3746,21 @@ mod tests {
     #[tokio::test]
     async fn a_newly_cloned_repository_is_registered_on_the_next_cycle() {
         let pg = PgStore::connect_test().await.unwrap();
-        forget_registration(&pg).await;
+        let slot = unique_slot();
+        forget_registration(&pg, &slot).await;
         let (pid, key, _m) = seed(&pg).await;
         let plane = StubPlane {
             plan: Some(SyncPlan { allowed: vec![], denied: vec![] }),
             ..Default::default()
         };
 
-        let first = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let first = sync_persona(&pg, &slot, "tok", &plane, &toggles(), &test_key()).await;
         let uniq = uuid::Uuid::new_v4();
         sensei_store::pg_store::test_support::seed_bare_repository(&pg, &pid, &uniq).await;
         let new_key = format!("test/bare-{uniq}");
-        let second = sync_persona(&pg, "ztest-slot", "tok", &plane, &toggles(), &test_key()).await;
+        let second = sync_persona(&pg, &slot, "tok", &plane, &toggles(), &test_key()).await;
         let (old, new) = (times_offered(&plane, &key), times_offered(&plane, &new_key));
-        forget_registration(&pg).await;
+        forget_registration(&pg, &slot).await;
         sqlx_core::query::query("DELETE FROM sensei.repositories WHERE repo_key = $1")
             .bind(&new_key)
             .execute(pg.pool())
@@ -3766,7 +3776,8 @@ mod tests {
     #[tokio::test]
     async fn a_failed_registration_is_sent_again_on_the_next_cycle() {
         let pg = PgStore::connect_test().await.unwrap();
-        forget_registration(&pg).await;
+        let slot = unique_slot();
+        forget_registration(&pg, &slot).await;
         let (pid, key, _m) = seed(&pg).await;
         let failing =
             StubPlane { register_err: Some("dōjō returned 502".into()), ..Default::default() };
@@ -3775,11 +3786,10 @@ mod tests {
             ..Default::default()
         };
 
-        let first = sync_persona(&pg, "ztest-slot", "tok", &failing, &toggles(), &test_key()).await;
-        let second =
-            sync_persona(&pg, "ztest-slot", "tok", &healthy, &toggles(), &test_key()).await;
+        let first = sync_persona(&pg, &slot, "tok", &failing, &toggles(), &test_key()).await;
+        let second = sync_persona(&pg, &slot, "tok", &healthy, &toggles(), &test_key()).await;
         let retried = times_offered(&healthy, &key);
-        forget_registration(&pg).await;
+        forget_registration(&pg, &slot).await;
         sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
 
         assert!(first.is_err(), "the failure is reported");
@@ -4124,7 +4134,8 @@ mod tests {
         // stale reason with it. A day apart: an offer the dōjō answered today
         // is not sent again until the next (`register_offer`).
         let pg = PgStore::connect_test().await.unwrap();
-        forget_registration(&pg).await;
+        let slot = unique_slot();
+        forget_registration(&pg, &slot).await;
         let (pid, key, _m) = seed(&pg).await;
         let tid = uuid::Uuid::new_v4().to_string();
         let before = StubPlane {
@@ -4144,10 +4155,10 @@ mod tests {
             ..Default::default()
         };
 
-        let first = sync_persona(&pg, "ztest-slot", "tok", &before, &toggles(), &test_key()).await;
+        let first = sync_persona(&pg, &slot, "tok", &before, &toggles(), &test_key()).await;
         let was = repository_state(&pg, &key).await;
-        forget_registration(&pg).await; // the next day
-        let second = sync_persona(&pg, "ztest-slot", "tok", &after, &toggles(), &test_key()).await;
+        forget_registration(&pg, &slot).await; // the next day
+        let second = sync_persona(&pg, &slot, "tok", &after, &toggles(), &test_key()).await;
         let now = repository_state(&pg, &key).await;
         sensei_store::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, None, &[]).await;
 
