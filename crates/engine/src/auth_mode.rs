@@ -188,6 +188,79 @@ mod tests {
     use super::*;
     use sensei_store::pg_store::PgStore;
 
+    // ── Spawn environment (openspec assistant-auth-modes) ──────────
+
+    #[test]
+    fn subscription_spawn_strips_provider_key_vars() {
+        let edits = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::Subscription, Some("sk-live"))
+            .unwrap();
+        assert_eq!(edits, vec![EnvEdit::Remove("ANTHROPIC_API_KEY".to_string())]);
+        // A resolved credential never leaks into a subscription spawn:
+        // no silent fallback across kinds in either direction.
+        let edits = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::Subscription, None).unwrap();
+        assert_eq!(edits, vec![EnvEdit::Remove("ANTHROPIC_API_KEY".to_string())]);
+    }
+
+    #[test]
+    fn api_key_spawn_injects_resolved_key_under_primary_var() {
+        let edits = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::ApiKey, Some("sk-1")).unwrap();
+        assert_eq!(
+            edits,
+            vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-1".to_string())]
+        );
+    }
+
+    #[test]
+    fn api_key_spawn_without_credential_fails_naming_the_remedy() {
+        for missing in [None, Some(""), Some("   ")] {
+            let err = spawn_env_edits(&["ANTHROPIC_API_KEY"], AuthMode::ApiKey, missing)
+                .expect_err("no credential, no spawn");
+            assert!(err.contains("ANTHROPIC_API_KEY"), "remedy names the variable: {err}");
+        }
+    }
+
+    #[test]
+    fn no_surface_adapter_spawn_is_unaffected() {
+        // File-based assistants (muse) own their credential file; the
+        // spawn env neither strips nor injects for them, either mode.
+        assert_eq!(spawn_env_edits(&[], AuthMode::Subscription, None), Ok(vec![]));
+        assert_eq!(spawn_env_edits(&[], AuthMode::ApiKey, None), Ok(vec![]));
+    }
+
+    #[test]
+    fn spawn_env_for_resolves_adapter_vars_and_rejects_unknown() {
+        let edits = crate::assistants::spawn_env_for("claude-code", AuthMode::Subscription, None)
+            .unwrap();
+        assert_eq!(edits, vec![EnvEdit::Remove("ANTHROPIC_API_KEY".to_string())]);
+        let edits = crate::assistants::spawn_env_for("claude-code", AuthMode::ApiKey, Some("sk-2"))
+            .unwrap();
+        assert_eq!(
+            edits,
+            vec![EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "sk-2".to_string())]
+        );
+        let err = crate::assistants::spawn_env_for("no-such", AuthMode::ApiKey, Some("sk"))
+            .expect_err("unknown assistant has no spawn env");
+        assert!(err.contains("no-such"), "{err}");
+    }
+
+    #[test]
+    fn applying_edits_sets_and_removes_child_env() {
+        let mut cmd = std::process::Command::new("true");
+        cmd.env("ANTHROPIC_API_KEY", "stale");
+        EnvEdit::Remove("ANTHROPIC_API_KEY".to_string()).apply(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))).collect();
+        assert!(
+            envs.iter().any(|(k, v)| k == "ANTHROPIC_API_KEY" && v.is_none()),
+            "the stale key is removed for the child: {envs:?}"
+        );
+        EnvEdit::Set("ANTHROPIC_API_KEY".to_string(), "fresh".to_string()).apply(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|s| s.to_string_lossy().into_owned()))).collect();
+        assert!(
+            envs.iter().any(|(k, v)| k == "ANTHROPIC_API_KEY" && v.as_deref() == Some("fresh")),
+            "the resolved key reaches the child: {envs:?}"
+        );
+    }
+
     #[test]
     fn db_values_parse_and_round_trip() {
         assert_eq!(AuthMode::parse_db("api_key"), Some(AuthMode::ApiKey));
