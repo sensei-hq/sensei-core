@@ -31,6 +31,19 @@ existing watch-root exclusion configuration.
   per root), spawned beside `builds_reclaim` in senseid; schedule
   rows seeded for both builds ticks.
 
+## 0B. Setup step in install/configure (CLI first, app wizard after)
+
+User decision 2026-12-14: CLI first (`sensei doctor` section reports
+status; `--fix` runs the approved creation in-terminal), no reserve
+size (pool-shared like the script's volume). Primitives live in
+`sensei-foundation` (the CLI's existing host-probe crate); the app
+wizard step follows once a daemon status endpoint exists (phase 4).
+
+- [x] 0B.1 Red: `diskutil info /` parsing (container + free bytes),
+  `addVolume` argv, volume-name extraction, exists check.
+- [ ] 0B.2 `build_volume` foundation module + doctor builds section
+  (ready/missing, approved creation with confirm, named refusal).
+
 ## 1. Red tests first
 
 - [x] 1.1 `folder_name` mirrors link-build-dir (inside and

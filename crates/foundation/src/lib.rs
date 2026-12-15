@@ -6,6 +6,7 @@
 //! A core crate: the public crates (the installer, the CLI, the MCP server and
 //! the daemon's shell) depend on it; it names none of them.
 
+pub mod build_volume;
 pub mod config;
 pub mod credentials;
 pub mod database;
