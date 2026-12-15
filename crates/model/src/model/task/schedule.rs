@@ -22,9 +22,9 @@ use chrono::{DateTime, Datelike, NaiveDateTime, NaiveTime, Timelike, Utc};
 /// asserts this list and `sensei.schedules` agree in both directions.
 pub const SCHEDULABLE: &[&str] = &[
     "activity_prune",
+    "analyzer",
     "builds_link",
     "builds_reclaim",
-    "analyzer",
     "capture_drain",
     "contribute",
     "derive_session_signals",
