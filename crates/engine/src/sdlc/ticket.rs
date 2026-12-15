@@ -634,7 +634,7 @@ mod tests {
         Signal { until: Some(to * MIN), reason, ..sig(Slice, from) }
     }
     fn current(signals: Vec<Signal>) -> SessionSignals {
-        SessionSignals { current: true, failed: false, signals }
+        SessionSignals { current: true, failed: false, version_current: true, signals }
     }
     fn settings(t: i32) -> MetricSettings {
         MetricSettings { idle_threshold_minutes: t, ..Default::default() }

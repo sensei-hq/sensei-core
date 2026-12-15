@@ -220,17 +220,20 @@ impl PgStore {
 
     /// The stored signals of these sessions, each with whether they reflect its
     /// current events and `catalogue_hash` (spec S6 "Derivation must be current"),
-    /// in the sessions' start order. A mark's `derive_version` does not enter it: the
-    /// version re-selects a session for the pass, it does not void its signals (B9).
+    /// in the sessions' start order. A mark's `derive_version` does not enter `current`:
+    /// the version re-selects a session for the pass, it does not void its signals (B9).
+    /// It fills `version_current` alone, which the phase figures wait on (spec
+    /// ticket-phase-inference P6).
     pub async fn session_signals_for(
         &self,
         session_ids: &[uuid::Uuid],
         catalogue_hash: &str,
     ) -> Result<Vec<(uuid::Uuid, SessionSignals)>, String> {
         let db = |e: sqlx_core::Error| format!("session_signals_for: {e}");
-        let state: Vec<(uuid::Uuid, bool, bool)> = sqlx_core::query_as::query_as(
+        let state: Vec<(uuid::Uuid, bool, bool, bool)> = sqlx_core::query_as::query_as(
             "SELECT s.id, coalesce(m.error IS NULL AND fresh, false),
-                    coalesce(m.error IS NOT NULL AND fresh, false)
+                    coalesce(m.error IS NOT NULL AND fresh, false),
+                    coalesce(m.derive_version = $3, false)
                FROM activity.sessions s
                LEFT JOIN activity.session_signal_marks m ON m.session_id = s.id
                CROSS JOIN LATERAL (
@@ -247,6 +250,7 @@ impl PgStore {
         )
         .bind(session_ids)
         .bind(catalogue_hash)
+        .bind(DERIVE_VERSION)
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
@@ -284,9 +288,9 @@ impl PgStore {
         }
         Ok(state
             .into_iter()
-            .map(|(id, current, failed)| {
+            .map(|(id, current, failed, version_current)| {
                 let signals = by_session.remove(&id).unwrap_or_default();
-                (id, SessionSignals { current, failed, signals })
+                (id, SessionSignals { current, failed, version_current, signals })
             })
             .collect())
     }
