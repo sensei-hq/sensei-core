@@ -378,56 +378,70 @@ pub fn ensure_volume_folder(folder: &Path) -> Result<(), String> {
 /// from Time Machine where available. `stamp` names the set-aside
 /// (`<folder>.stale-<stamp>`). On failure the local `target/` stays a
 /// working directory.
+/// Move a real local dir onto the volume at `dest`, set-asiding a
+/// non-empty existing dest first — `link-build-dir`'s ordering, which
+/// guarantees a failed move leaves `from` a working directory (the
+/// set-aside rolls back). Returns whether anything moved.
+#[cfg(unix)]
+fn move_dir_into_volume(from: &Path, dest: &Path, stamp: &str) -> Result<bool, String> {
+    if dest.exists() && !dest.is_dir() {
+        return Err(format!("volume folder {} exists and is not a directory", dest.display()));
+    }
+    if !(from.is_dir() && !from.is_symlink()) {
+        return Ok(false);
+    }
+    // The volume root itself is the caller's precondition (the tick
+    // checks it exists; the script checks it is mounted) — creating
+    // the parent here only covers a root removed mid-pass.
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create volume {}: {e}", parent.display()))?;
+    }
+    let mut aside: Option<PathBuf> = None;
+    if dest.is_dir() {
+        let mut entries = std::fs::read_dir(dest)
+            .map_err(|e| format!("read volume folder {}: {e}", dest.display()))?;
+        if entries.next().is_some() {
+            let stale = PathBuf::from(format!("{}.stale-{stamp}", dest.display()));
+            std::fs::rename(dest, &stale)
+                .map_err(|e| format!("set aside {} -> {}: {e}", dest.display(), stale.display()))?;
+            aside = Some(stale);
+        } else {
+            std::fs::remove_dir(dest)
+                .map_err(|e| format!("remove empty {}: {e}", dest.display()))?;
+        }
+    }
+    if let Err(e) = std::fs::rename(from, dest) {
+        if let Some(stale) = &aside {
+            let _ = std::fs::rename(stale, dest);
+        }
+        return Err(format!("move {} -> {}: {e}", from.display(), dest.display()));
+    }
+    Ok(true)
+}
+
+/// Symlink `link` → `dest`; on failure a just-moved dir rolls back so
+/// the local path stays a working directory.
+#[cfg(unix)]
+fn symlink_or_rollback(from: &Path, dest: &Path, moved: bool) -> Result<(), String> {
+    if let Err(e) = std::os::unix::fs::symlink(dest, from) {
+        if moved {
+            let _ = std::fs::rename(dest, from);
+        }
+        return Err(format!("link {} -> {}: {e}", from.display(), dest.display()));
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
     let target = status.workspace.join("target");
     let dest = &status.volume_folder;
-    if dest.exists() && !dest.is_dir() {
-        return Err(format!("volume folder {} exists and is not a directory", dest.display()));
-    }
 
-    let moved_target = target.is_dir() && !target.is_symlink();
-    let mut aside: Option<PathBuf> = None;
-    if moved_target {
-        // The volume root itself is the caller's precondition (the
-        // tick checks it exists; the script checks it is mounted) —
-        // creating the parent here only covers a volume root that
-        // was removed between the check and the move.
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("create volume {}: {e}", parent.display()))?;
-        }
-        if dest.is_dir() {
-            let mut entries = std::fs::read_dir(dest)
-                .map_err(|e| format!("read volume folder {}: {e}", dest.display()))?;
-            if entries.next().is_some() {
-                let stale = PathBuf::from(format!("{}.stale-{stamp}", dest.display()));
-                std::fs::rename(dest, &stale).map_err(|e| {
-                    format!("set aside {} -> {}: {e}", dest.display(), stale.display())
-                })?;
-                aside = Some(stale);
-            } else {
-                std::fs::remove_dir(dest)
-                    .map_err(|e| format!("remove empty {}: {e}", dest.display()))?;
-            }
-        }
-        if let Err(e) = std::fs::rename(&target, dest) {
-            // Roll the set-aside back: the local target never moved, so
-            // putting the old volume folder back leaves both intact.
-            if let Some(stale) = &aside {
-                let _ = std::fs::rename(stale, dest);
-            }
-            return Err(format!("move {} -> {}: {e}", target.display(), dest.display()));
-        }
-    }
+    let moved_target = move_dir_into_volume(&target, dest, stamp)?;
 
     ensure_volume_folder(dest)?;
-    if let Err(e) = std::os::unix::fs::symlink(dest, &target) {
-        if moved_target {
-            let _ = std::fs::rename(dest, &target);
-        }
-        return Err(format!("link {} -> {}: {e}", target.display(), dest.display()));
-    }
+    symlink_or_rollback(&target, dest, moved_target)?;
 
     exclude_from_git(&status.workspace);
     #[cfg(target_os = "macos")]
@@ -496,6 +510,293 @@ pub fn apply_links(candidates: &[WorkspaceStatus], stamp: &str) -> LinkOutcome {
         match apply_link(c, stamp) {
             Ok(()) => outcome.linked.push(c.workspace.clone()),
             Err(e) => outcome.failed.push((c.workspace.clone(), e)),
+        }
+    }
+    outcome
+}
+
+/// Whether the user opted into `node_modules` linking
+/// (`builds_volume.link_node_modules`): an explicit, case-insensitive
+/// `true` — anything else (unset, false, garbage) is off. Opt-in
+/// because a symlinked `node_modules` is proven only for bun
+/// (2026-12-16 spike: install + run pass; pnpm fails its kill-test
+/// by deleting the target and leaving a dangling link).
+pub fn node_modules_opted_in(configured: Option<String>) -> bool {
+    configured.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
+}
+
+/// Bun package dirs under `dev_root`: a `package.json` beside a
+/// `bun.lockb`/`bun.lock`, within depth 5, never descending into
+/// `target/`, `node_modules/`, or `fixtures/` (discovery parity with
+/// [`discover_workspaces`]). The bun lockfile is the gate: it is the
+/// one ecosystem the spike proved tolerates a cross-volume symlink.
+pub fn discover_bun_packages(dev_root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if md.file_type().is_symlink() || !md.is_dir() {
+                continue;
+            }
+            let name = e.file_name();
+            if name == "target" || name == "node_modules" || name == "fixtures" {
+                continue;
+            }
+            let child_depth = depth + 1;
+            if child_depth < 5
+                && path.join("package.json").is_file()
+                && (path.join("bun.lockb").is_file() || path.join("bun.lock").is_file())
+            {
+                found.push(path.clone());
+            }
+            if child_depth < 5 {
+                walk(&path, child_depth, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(dev_root, 0, &mut found);
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// How a package's `node_modules` sits relative to the volume —
+/// [`LinkState`]'s twin, plus [`NodeModulesState::Absent`] for the
+/// pre-install shape (link first, install lands on the volume).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeModulesState {
+    Linked,
+    OtherLink(PathBuf),
+    Tracked,
+    Unlinked { size_bytes: Option<u64> },
+    Absent,
+}
+
+/// One package's node_modules status. Its volume folder is a sibling
+/// of the workspace's cargo folder (`<folder>__node_modules`), never
+/// nested inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeModulesStatus {
+    pub package: PathBuf,
+    pub state: NodeModulesState,
+    pub volume_folder: PathBuf,
+}
+
+fn git_tracked_member(ws: &Path, member: &str) -> bool {
+    match Command::new("git").arg("-C").arg(ws).args(["ls-files", "--", member]).output() {
+        Ok(out) => out.status.success() && out.stdout.iter().any(|b| *b != b'\n'),
+        Err(_) => false,
+    }
+}
+
+/// One package's node_modules status, mirroring [`workspace_status`]'s
+/// order: symlink first, then git-tracked, then unlinked.
+pub fn node_modules_status(package: &Path, volume: &Path, name_root: &Path) -> NodeModulesStatus {
+    let volume_folder = volume.join(format!("{}__node_modules", folder_name(package, name_root)));
+    let modules = package.join("node_modules");
+    let state = if modules.is_symlink() {
+        match std::fs::read_link(&modules) {
+            Ok(dest) if dest == volume_folder => NodeModulesState::Linked,
+            Ok(dest) => NodeModulesState::OtherLink(dest),
+            Err(_) => NodeModulesState::Unlinked { size_bytes: None },
+        }
+    } else if git_tracked_member(package, "node_modules") {
+        NodeModulesState::Tracked
+    } else if modules.is_dir() {
+        NodeModulesState::Unlinked { size_bytes: Some(dir_size(&modules)) }
+    } else {
+        NodeModulesState::Absent
+    };
+    NodeModulesStatus { package: package.to_path_buf(), state, volume_folder }
+}
+
+/// Packages whose node_modules may link: unlinked or absent, never
+/// under the volume itself, never under an exclusion prefix.
+pub fn node_modules_candidates(
+    statuses: &[NodeModulesStatus],
+    volume: &Path,
+    excluded_prefixes: &[PathBuf],
+) -> Vec<NodeModulesStatus> {
+    statuses
+        .iter()
+        .filter(|s| {
+            matches!(s.state, NodeModulesState::Unlinked { .. } | NodeModulesState::Absent)
+                && !s.package.starts_with(volume)
+                && !excluded_prefixes.iter().any(|p| s.package.starts_with(p))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Link one package's `node_modules` exactly like [`apply_link`]'s
+/// move (set-aside, rename, rollback), minus cargo's cache tag and
+/// the git-exclude step (`node_modules` is excluded as a directory
+/// by the overwhelmingly common gitignore shape, and the tree is
+/// opt-in-only). An absent `node_modules` links pre-install.
+#[cfg(unix)]
+pub fn apply_node_modules_link(status: &NodeModulesStatus, stamp: &str) -> Result<(), String> {
+    let modules = status.package.join("node_modules");
+    let dest = &status.volume_folder;
+    let moved = move_dir_into_volume(&modules, dest, stamp)?;
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("create volume folder {}: {e}", dest.display()))?;
+    symlink_or_rollback(&modules, dest, moved)?;
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
+    }
+    Ok(())
+}
+
+/// Linking is a symlink move; off Unix there is nothing to mirror.
+#[cfg(not(unix))]
+pub fn apply_node_modules_link(_status: &NodeModulesStatus, _stamp: &str) -> Result<(), String> {
+    Err(format!("builds linking is unsupported on this platform: {}", _status.package.display()))
+}
+
+/// Apply a node_modules link pass fail-open per package.
+pub fn apply_node_modules_links(candidates: &[NodeModulesStatus], stamp: &str) -> LinkOutcome {
+    let mut outcome = LinkOutcome::default();
+    for c in candidates {
+        match apply_node_modules_link(c, stamp) {
+            Ok(()) => outcome.linked.push(c.package.clone()),
+            Err(e) => outcome.failed.push((c.package.clone(), e)),
+        }
+    }
+    outcome
+}
+
+/// Whether the user opted into JVM `target/` linking
+/// (`builds_volume.link_jvm_target`): explicit `true` only, like
+/// [`node_modules_opted_in`]. Proven for Maven by spike; Gradle is
+/// unspiked and discovery never offers it.
+pub fn jvm_target_opted_in(configured: Option<String>) -> bool {
+    configured.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
+}
+
+/// Maven projects under `dev_root`: directories holding a `pom.xml`
+/// within depth 5, same pruning as [`discover_workspaces`].
+/// `build.gradle` projects are deliberately absent — unspiked.
+pub fn discover_maven_projects(dev_root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if md.file_type().is_symlink() || !md.is_dir() {
+                continue;
+            }
+            let name = e.file_name();
+            if name == "target" || name == "node_modules" || name == "fixtures" {
+                continue;
+            }
+            let child_depth = depth + 1;
+            if child_depth < 5 && path.join("pom.xml").is_file() {
+                found.push(path.clone());
+            }
+            if child_depth < 5 {
+                walk(&path, child_depth, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(dev_root, 0, &mut found);
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// How a Maven project's `target/` sits relative to the volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JvmTargetState {
+    Linked,
+    OtherLink(PathBuf),
+    Tracked,
+    Unlinked { size_bytes: Option<u64> },
+    Absent,
+}
+
+/// One Maven project's JVM-target status. Sibling folder
+/// (`<folder>__jvm_target`) so a hybrid repo's cargo and JVM outputs
+/// never share a volume folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JvmTargetStatus {
+    pub package: PathBuf,
+    pub state: JvmTargetState,
+    pub volume_folder: PathBuf,
+}
+
+/// One Maven project's JVM-target status, mirroring
+/// [`node_modules_status`]'s order.
+pub fn jvm_target_status(package: &Path, volume: &Path, name_root: &Path) -> JvmTargetStatus {
+    let volume_folder = volume.join(format!("{}__jvm_target", folder_name(package, name_root)));
+    let target = package.join("target");
+    let state = if target.is_symlink() {
+        match std::fs::read_link(&target) {
+            Ok(dest) if dest == volume_folder => JvmTargetState::Linked,
+            Ok(dest) => JvmTargetState::OtherLink(dest),
+            Err(_) => JvmTargetState::Unlinked { size_bytes: None },
+        }
+    } else if git_tracked_member(package, "target") {
+        JvmTargetState::Tracked
+    } else if target.is_dir() {
+        JvmTargetState::Unlinked { size_bytes: Some(dir_size(&target)) }
+    } else {
+        JvmTargetState::Absent
+    };
+    JvmTargetStatus { package: package.to_path_buf(), state, volume_folder }
+}
+
+/// Maven projects whose `target/` may link: unlinked or absent,
+/// never under the volume, never under an exclusion prefix.
+pub fn jvm_target_candidates(
+    statuses: &[JvmTargetStatus],
+    volume: &Path,
+    excluded_prefixes: &[PathBuf],
+) -> Vec<JvmTargetStatus> {
+    statuses
+        .iter()
+        .filter(|s| {
+            matches!(s.state, JvmTargetState::Unlinked { .. } | JvmTargetState::Absent)
+                && !s.package.starts_with(volume)
+                && !excluded_prefixes.iter().any(|p| s.package.starts_with(p))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Link one Maven project's `target/` like
+/// [`apply_node_modules_link`]'s move, minus the cargo cache tag.
+#[cfg(unix)]
+pub fn apply_jvm_target_link(status: &JvmTargetStatus, stamp: &str) -> Result<(), String> {
+    let target = status.package.join("target");
+    let dest = &status.volume_folder;
+    let moved = move_dir_into_volume(&target, dest, stamp)?;
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("create volume folder {}: {e}", dest.display()))?;
+    symlink_or_rollback(&target, dest, moved)?;
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
+    }
+    Ok(())
+}
+
+/// Linking is a symlink move; off Unix there is nothing to mirror.
+#[cfg(not(unix))]
+pub fn apply_jvm_target_link(_status: &JvmTargetStatus, _stamp: &str) -> Result<(), String> {
+    Err(format!("builds linking is unsupported on this platform: {}", _status.package.display()))
+}
+
+/// Apply a JVM-target link pass fail-open per project.
+pub fn apply_jvm_target_links(candidates: &[JvmTargetStatus], stamp: &str) -> LinkOutcome {
+    let mut outcome = LinkOutcome::default();
+    for c in candidates {
+        match apply_jvm_target_link(c, stamp) {
+            Ok(()) => outcome.linked.push(c.package.clone()),
+            Err(e) => outcome.failed.push((c.package.clone(), e)),
         }
     }
     outcome
@@ -909,6 +1210,182 @@ mod tests {
         let target = ws.join("target");
         assert!(!target.is_symlink(), "no symlink left behind");
         assert_eq!(std::fs::read_to_string(target.join("debug/app")).unwrap(), "payload");
+    }
+
+    // ── node_modules opt-in linking (#30 phase 4, bun spike) ──────────
+    //
+    // Spike (2026-12-16): bun installs and runs correctly through a
+    // cross-volume symlinked node_modules (files copy — APFS hardlinks
+    // cannot cross volumes — and bun falls back cleanly). pnpm FAILS
+    // the kill-test (it removes the target and leaves a dangling
+    // link), so the opt-in is gated to bun-lockfile packages only.
+
+    #[test]
+    fn node_modules_opt_in_requires_the_explicit_true_setting() {
+        assert!(node_modules_opted_in(Some("true".into())));
+        assert!(node_modules_opted_in(Some(" True ".into())));
+        assert!(!node_modules_opted_in(Some("false".into())));
+        assert!(!node_modules_opted_in(None));
+    }
+
+    #[test]
+    fn bun_packages_are_discovered_by_lockfile_not_package_json_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Developer");
+        write(&root.join("app/package.json"), "{}");
+        write(&root.join("app/bun.lockb"), "");
+        write(&root.join("npm-app/package.json"), "{}");
+        write(&root.join("npm-app/package-lock.json"), "{}");
+        assert_eq!(discover_bun_packages(&root), vec![root.join("app")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn node_modules_link_moves_a_real_dir_and_preserves_contents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("app");
+        write(&pkg.join("package.json"), "{}");
+        write(&pkg.join("node_modules/is-odd/index.js"), "module.exports = 1;");
+        let st = node_modules_status(&pkg, &vol, &dev);
+        assert!(matches!(st.state, NodeModulesState::Unlinked { .. }), "{st:?}");
+
+        apply_node_modules_link(&st, "20261216090000").unwrap();
+
+        let link = pkg.join("node_modules");
+        assert!(link.is_symlink(), "node_modules is now a link");
+        assert_eq!(std::fs::read_link(&link).unwrap(), st.volume_folder);
+        assert_eq!(
+            std::fs::read_to_string(link.join("is-odd/index.js")).unwrap(),
+            "module.exports = 1;"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn node_modules_link_creates_the_folder_when_absent() {
+        // Pre-install linking is the safe shape (the .venv lesson):
+        // no node_modules yet, link first, install lands on the volume.
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("app");
+        write(&pkg.join("package.json"), "{}");
+        let st = node_modules_status(&pkg, &vol, &dev);
+        assert_eq!(st.state, NodeModulesState::Absent);
+
+        apply_node_modules_link(&st, "20261216090000").unwrap();
+
+        let link = pkg.join("node_modules");
+        assert!(link.is_symlink());
+        assert!(st.volume_folder.is_dir());
+    }
+
+    #[test]
+    fn node_modules_candidates_skip_excluded_and_linked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let a = dev.join("app");
+        let b = dev.join("excluded-app");
+        write(&a.join("node_modules/x"), "1");
+        write(&b.join("node_modules/x"), "1");
+        let statuses =
+            vec![node_modules_status(&a, &vol, &dev), node_modules_status(&b, &vol, &dev)];
+        let got = node_modules_candidates(&statuses, &vol, std::slice::from_ref(&b));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].package, a);
+    }
+
+    #[test]
+    fn npm_only_packages_get_no_node_modules_candidates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("npm-app");
+        write(&pkg.join("package-lock.json"), "{}");
+        write(&pkg.join("node_modules/x"), "1");
+        assert!(discover_bun_packages(&dev).is_empty(), "pnpm/npm shapes are not bun-locked");
+        let st = node_modules_status(&pkg, &vol, &dev);
+        // Status is still computable; candidacy is what discovery gates.
+        assert!(matches!(st.state, NodeModulesState::Unlinked { .. }), "{st:?}");
+    }
+
+    // ── JVM target opt-in linking (#30 phase 4, maven spike) ─────────
+    //
+    // Spike (2026-12-16): Maven compiles and incrementally recompiles
+    // through a cross-volume symlinked target/ with classes landing on
+    // the volume. Gradle is present on this host but UNspiked (it
+    // canonicalizes paths more aggressively), so discovery gates to
+    // pom.xml only; dotnet has no toolchain here at all.
+
+    #[test]
+    fn jvm_opt_in_requires_the_explicit_true_setting() {
+        assert!(jvm_target_opted_in(Some("true".into())));
+        assert!(!jvm_target_opted_in(Some("yes".into())));
+        assert!(!jvm_target_opted_in(None));
+    }
+
+    #[test]
+    fn maven_projects_are_discovered_by_pom_not_gradle_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Developer");
+        write(&root.join("svc/pom.xml"), "<project/>");
+        write(&root.join("grad/build.gradle"), "");
+        assert_eq!(discover_maven_projects(&root), vec![root.join("svc")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn jvm_target_link_moves_a_real_dir_and_preserves_contents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("svc");
+        write(&pkg.join("pom.xml"), "<project/>");
+        write(&pkg.join("target/classes/spike/A.class"), "bytes");
+        let st = jvm_target_status(&pkg, &vol, &dev);
+        assert!(matches!(st.state, JvmTargetState::Unlinked { .. }), "{st:?}");
+
+        apply_jvm_target_link(&st, "20261216090000").unwrap();
+
+        let link = pkg.join("target");
+        assert!(link.is_symlink(), "target is now a link");
+        assert_eq!(std::fs::read_link(&link).unwrap(), st.volume_folder);
+        assert_eq!(std::fs::read_to_string(link.join("classes/spike/A.class")).unwrap(), "bytes");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn jvm_target_link_creates_the_folder_when_absent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("svc");
+        write(&pkg.join("pom.xml"), "<project/>");
+        let st = jvm_target_status(&pkg, &vol, &dev);
+        assert_eq!(st.state, JvmTargetState::Absent);
+
+        apply_jvm_target_link(&st, "20261216090000").unwrap();
+
+        assert!(pkg.join("target").is_symlink());
+        assert!(st.volume_folder.is_dir());
+    }
+
+    #[test]
+    fn jvm_target_candidates_skip_excluded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let a = dev.join("svc-a");
+        let b = dev.join("svc-b");
+        write(&a.join("target/x"), "1");
+        write(&b.join("target/x"), "1");
+        let statuses = vec![jvm_target_status(&a, &vol, &dev), jvm_target_status(&b, &vol, &dev)];
+        let got = jvm_target_candidates(&statuses, &vol, std::slice::from_ref(&b));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].package, a);
     }
 
     #[test]

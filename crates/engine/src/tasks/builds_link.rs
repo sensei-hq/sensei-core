@@ -7,7 +7,12 @@
 //! touched, and a root whose exclusions cannot be read is skipped
 //! whole (fail closed on the user's "no").
 //!
-//! Settings: `builds_volume.root` (default `/Volumes/Builds`).
+//! Settings: `builds_volume.root` (default `/Volumes/Builds`),
+//! `builds_volume.link_node_modules` (`true` opts into bun
+//! `node_modules` linking — the one ecosystem proven to tolerate a
+//! cross-volume symlink; see `builds_volume::node_modules_opted_in`),
+//! `builds_volume.link_jvm_target` (same opt-in for Maven `target/`;
+//! Gradle is unspiked and never offered).
 
 use std::sync::Arc;
 
@@ -16,6 +21,8 @@ use sensei_store::pg_store::PgStore;
 use crate::tasks::ticker;
 
 const ROOT_KEY: &str = "builds_volume.root";
+const NODE_MODULES_KEY: &str = "builds_volume.link_node_modules";
+const JVM_TARGET_KEY: &str = "builds_volume.link_jvm_target";
 
 /// The housekeeping ticker for this worker, beside the reclaim spawn.
 pub fn spawn(pg: Arc<PgStore>) {
@@ -37,6 +44,10 @@ pub fn spawn(pg: Arc<PgStore>) {
 /// see the module docs.
 pub async fn link_once(pg: &PgStore) -> Result<(), String> {
     let volume = crate::builds_volume::resolve_volume_root(pg.get_config(ROOT_KEY).await?);
+    let link_node_modules =
+        crate::builds_volume::node_modules_opted_in(pg.get_config(NODE_MODULES_KEY).await?);
+    let link_jvm_target =
+        crate::builds_volume::jvm_target_opted_in(pg.get_config(JVM_TARGET_KEY).await?);
     if !volume.is_dir() {
         // No volume, no setup approval to lean on: the daemon never
         // creates it (onboarding does), so there is nothing to do.
@@ -81,6 +92,35 @@ pub async fn link_once(pg: &PgStore) -> Result<(), String> {
         let outcome = crate::builds_volume::apply_links(&candidates, &stamp);
         linked.extend(outcome.linked);
         failed.extend(outcome.failed);
+
+        // Opt-in bun node_modules pass (#30 phase 4): same exclusions,
+        // same fail-closed root rule (this whole block sits after it).
+        if link_node_modules {
+            let nm_statuses: Vec<crate::builds_volume::NodeModulesStatus> =
+                crate::builds_volume::discover_bun_packages(&root)
+                    .iter()
+                    .map(|pkg| crate::builds_volume::node_modules_status(pkg, &volume, &name_root))
+                    .collect();
+            let nm_candidates =
+                crate::builds_volume::node_modules_candidates(&nm_statuses, &volume, &excluded);
+            let nm_outcome = crate::builds_volume::apply_node_modules_links(&nm_candidates, &stamp);
+            linked.extend(nm_outcome.linked);
+            failed.extend(nm_outcome.failed);
+        }
+
+        // Opt-in Maven target pass (#30 phase 4): same exclusions.
+        if link_jvm_target {
+            let jvm_statuses: Vec<crate::builds_volume::JvmTargetStatus> =
+                crate::builds_volume::discover_maven_projects(&root)
+                    .iter()
+                    .map(|pkg| crate::builds_volume::jvm_target_status(pkg, &volume, &name_root))
+                    .collect();
+            let jvm_candidates =
+                crate::builds_volume::jvm_target_candidates(&jvm_statuses, &volume, &excluded);
+            let jvm_outcome = crate::builds_volume::apply_jvm_target_links(&jvm_candidates, &stamp);
+            linked.extend(jvm_outcome.linked);
+            failed.extend(jvm_outcome.failed);
+        }
 
         // A linked workspace whose volume folder vanished (deleted by
         // hand) gets the folder back; the symlink itself is intact.
@@ -187,6 +227,62 @@ mod tests {
         let target = ws.join("target");
         assert!(!target.is_symlink(), "excluded workspace stays a real directory");
         assert_eq!(std::fs::read_to_string(target.join("debug/app")).unwrap(), "payload");
+        cleanup_root(&pg, root_id).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn link_once_links_bun_node_modules_only_when_opted_in() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        std::fs::create_dir_all(&vol).unwrap();
+        let pkg = dev.join("app");
+        write(&pkg.join("package.json"), "{}");
+        write(&pkg.join("bun.lockb"), "");
+        write(&pkg.join("node_modules/is-odd/index.js"), "payload");
+        let root_id =
+            pg.add_watch_root(dev.to_str().unwrap(), "dev", &serde_json::json!([])).await.unwrap();
+        pg.set_config(ROOT_KEY, vol.to_str().unwrap()).await.unwrap();
+
+        // Default (no opt-in): node_modules untouched.
+        link_once(&pg).await.unwrap();
+        assert!(!pkg.join("node_modules").is_symlink(), "opt-in off: untouched");
+
+        pg.set_config(NODE_MODULES_KEY, "true").await.unwrap();
+        link_once(&pg).await.unwrap();
+
+        let modules = pkg.join("node_modules");
+        assert!(modules.is_symlink(), "opted in: bun node_modules linked by the tick");
+        assert_eq!(std::fs::read_to_string(modules.join("is-odd/index.js")).unwrap(), "payload");
+        cleanup_root(&pg, root_id).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn link_once_links_maven_target_only_when_opted_in() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        std::fs::create_dir_all(&vol).unwrap();
+        let pkg = dev.join("svc");
+        write(&pkg.join("pom.xml"), "<project/>");
+        write(&pkg.join("target/classes/A.class"), "payload");
+        let root_id =
+            pg.add_watch_root(dev.to_str().unwrap(), "dev", &serde_json::json!([])).await.unwrap();
+        pg.set_config(ROOT_KEY, vol.to_str().unwrap()).await.unwrap();
+
+        link_once(&pg).await.unwrap();
+        assert!(!pkg.join("target").is_symlink(), "opt-in off: untouched");
+
+        pg.set_config(JVM_TARGET_KEY, "true").await.unwrap();
+        link_once(&pg).await.unwrap();
+
+        let target = pkg.join("target");
+        assert!(target.is_symlink(), "opted in: maven target linked by the tick");
+        assert_eq!(std::fs::read_to_string(target.join("classes/A.class")).unwrap(), "payload");
         cleanup_root(&pg, root_id).await;
     }
 
