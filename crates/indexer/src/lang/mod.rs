@@ -540,49 +540,85 @@ pub const PRODUCTION_LANGUAGES: &[Language] = &[
     Language::Markdown,
 ];
 
-/// What one language can do here — a pure projection of the registry.
+/// What one language can do here — sourced from the adapters that read
+/// files for `extensions`/`host`, and from the last measured common
+/// bar (spec 28) for the four capability fields.
 ///
 /// Moved from the retired registry, which by the end reported `parses: false`
 /// for every language it listed: it had become a name-and-extension table for
-/// parsers that had already left. Sourced from the adapters that actually read
-/// files, so it cannot describe a producer that does not exist.
+/// parsers that had already left. It then reported `true` for everything —
+/// a claim, never a measurement, under which a language emitting no
+/// inheritance at all still claimed inheritance. Now each field reads
+/// `src/quality/bar-report.json`, rewritten by the nightly bar harness
+/// and freshness-checked in CI; a language the bar has not measured —
+/// or a report that does not parse — reports `false` throughout rather
+/// than claiming what nobody measured.
 ///
 /// The JSON keys are unchanged because this is served over MCP and a renamed
 /// field is a broken client.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CapabilityReport {
     pub language: String,
-    /// Always true now. Kept so a client that branches on it keeps working, and
-    /// because "this language has a parser" stops being a question worth asking
-    /// only while exactly one producer exists.
+    /// The bar measured files in this language on its last run.
     pub parses: bool,
     pub extensions: Vec<String>,
     /// The language this one delegates to (`svelte` -> `typescript`).
     pub host: Option<String>,
+    /// B8: the bar measured no two declarations minting one identity.
     pub fqn: bool,
+    /// B1/B2 pass at their recorded floors, with a measured placement
+    /// population above zero — placement is measured and guarded, at
+    /// the value the bar recorded.
     pub scope: bool,
+    /// B4 passes with a measured resolved share above zero.
     pub inheritance: bool,
+}
+
+/// The last measured common bar, embedded at compile time. The nightly
+/// harness (`quality::bar::the_common_bar_holds`) rewrites the file;
+/// the placement-floor workflow fails when the checked-in copy is stale.
+const BAR_REPORT_JSON: &str = include_str!("../quality/bar-report.json");
+
+fn measured_bar()
+-> Option<&'static std::collections::BTreeMap<String, crate::quality::bar::LanguageBar>> {
+    static REPORT: std::sync::OnceLock<Option<crate::quality::bar::BarReport>> =
+        std::sync::OnceLock::new();
+    REPORT
+        .get_or_init(|| serde_json::from_str(BAR_REPORT_JSON).ok())
+        .as_ref()
+        .map(|report| &report.languages)
 }
 
 /// The capability matrix for every registered language.
 pub fn capability_matrix() -> Vec<CapabilityReport> {
+    let measured = measured_bar();
     let mut seen: Vec<CapabilityReport> = Vec::new();
     for adapter in all_adapters() {
         let language = adapter.language().as_str().to_string();
         if seen.iter().any(|r| r.language == language) {
             continue;
         }
+        let row = measured.and_then(|bars| bars.get(&language));
+        let (parses, fqn, scope, inheritance) = match row {
+            Some(bar) if bar.files > 0 => (
+                true,
+                bar.b8_collisions == 0,
+                bar.b1_pass
+                    && bar.b2_pass
+                    && bar.b1_calls_share.unwrap_or(0.0) + bar.b2_references_share.unwrap_or(0.0)
+                        > 0.0,
+                bar.b4_pass && bar.b4_inheritance_share.is_some_and(|s| s > 0.0),
+            ),
+            _ => (false, false, false, false),
+        };
         seen.push(CapabilityReport {
             language,
-            // Every adapter here reads files, mints fqns, resolves in scope and
-            // emits inheritance — that is what being in this registry means.
-            // Reporting them per-adapter would be four fields restating one.
-            parses: true,
+            parses,
             extensions: adapter.extensions().iter().map(|e| (*e).to_string()).collect(),
             host: adapter.host().map(str::to_string),
-            fqn: true,
-            scope: true,
-            inheritance: true,
+            fqn,
+            scope,
+            inheritance,
         });
     }
     seen
@@ -1082,6 +1118,34 @@ mod tests {
 
     /// The trait exists so a caller asks the registry rather than writing its
     /// own arm. This is the guard that says so, and it reads the sources because
+    /// The matrix reports the last measured bar (spec 28), never a
+    /// claim: Rust measures every row, PHP measures 0% placement
+    /// through the ladder, and Markdown has no scope or inheritance
+    /// to report — each is what the bar run recorded.
+    #[test]
+    fn the_capability_matrix_reports_the_measured_bar() {
+        let matrix = capability_matrix();
+        let row = |lang: &str| {
+            matrix.iter().find(|r| r.language == lang).unwrap_or_else(|| panic!("{lang} row"))
+        };
+        let rust = row("rust");
+        assert!(rust.parses && rust.fqn && rust.scope && rust.inheritance, "{rust:?}");
+        let php = row("php");
+        assert!(php.parses && php.fqn, "{php:?}");
+        assert!(!php.scope, "PHP placement measures 0 — scope must not claim it: {php:?}");
+        assert!(!php.inheritance, "PHP inheritance measures 0 resolved: {php:?}");
+        let markdown = row("markdown");
+        assert!(markdown.parses && markdown.fqn, "{markdown:?}");
+        assert!(!markdown.scope && !markdown.inheritance, "{markdown:?}");
+        for language in PRODUCTION_LANGUAGES {
+            assert!(
+                matrix.iter().any(|r| r.language == language.as_str()),
+                "{} missing from the matrix",
+                language.as_str()
+            );
+        }
+    }
+
     /// the defect it prevents is a `match` somebody adds later.
     #[test]
     fn nothing_outside_this_module_dispatches_on_a_language_by_hand() {

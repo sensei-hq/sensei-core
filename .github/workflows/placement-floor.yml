@@ -46,3 +46,15 @@ jobs:
 
       - name: Placement floor
         run: cargo test -p sensei-indexer --lib placement_never_falls_below_the_floor -- --ignored --nocapture
+
+      # The common bar (spec 28): B1-B9 measured per production language
+      # over this repository's corpus plus the vendored fixtures in
+      # crates/indexer/tests/fixtures/bar. The run rewrites
+      # crates/indexer/src/quality/bar-report.json — the measured values
+      # `capability_matrix()` serves — so the freshness step below fails
+      # whenever the checked-in report is stale.
+      - name: Common bar
+        run: cargo test -p sensei-indexer --lib the_common_bar_holds -- --ignored --nocapture
+
+      - name: The checked-in bar report is fresh
+        run: git diff --exit-code crates/indexer/src/quality/bar-report.json

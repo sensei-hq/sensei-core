@@ -25,6 +25,7 @@
 // daemon's tests (`test-support`), which measure the stored graph over it.
 #[cfg(test)]
 pub mod acceptance;
+pub mod bar;
 pub mod corpus;
 #[cfg(test)]
 pub mod placement;

@@ -2,7 +2,7 @@
 name: A common bar for every language
 description: One measured table, the same rows for every language — calls, references, inheritance, ownership, types, identity, R8 patterns — replacing a capability matrix that claims what it never measured
 date: 2026-12-02
-status: ready
+status: current
 issue: "#588"
 ---
 

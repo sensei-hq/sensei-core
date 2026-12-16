@@ -1,0 +1,291 @@
+{
+  "languages": {
+    "c": {
+      "files": 2,
+      "b1_calls_share": 0.25,
+      "b1_pass": true,
+      "b2_references_share": 0.325,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": null,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 0.0,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "construction edges"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "csharp": {
+      "files": 1,
+      "b1_calls_share": 0.2,
+      "b1_pass": true,
+      "b2_references_share": 0.2903225806451613,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": 0.5,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 52.63157894736842,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "statics (Singleton)"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 2,
+      "pass": true
+    },
+    "java": {
+      "files": 4,
+      "b1_calls_share": 0.3333333333333333,
+      "b1_pass": true,
+      "b2_references_share": 0.4782608695652174,
+      "b2_pass": true,
+      "b3_imports_share": 1.0,
+      "b3_pass": true,
+      "b4_inheritance_share": 0.5,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 34.09090909090909,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "statics (Singleton)"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 2,
+      "pass": true
+    },
+    "kotlin": {
+      "files": 1,
+      "b1_calls_share": null,
+      "b1_pass": true,
+      "b2_references_share": 0.7619047619047619,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": null,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        1.0,
+        0.9090909090909091
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 0.0,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "call edges",
+        "construction edges",
+        "implements / extends",
+        "statics (Singleton)"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "markdown": {
+      "files": 1,
+      "b1_calls_share": null,
+      "b1_pass": true,
+      "b2_references_share": null,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": null,
+      "b4_pass": true,
+      "b5_ownership_share": null,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        null,
+        null,
+        null
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 0.0,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "php": {
+      "files": 1,
+      "b1_calls_share": 0.0,
+      "b1_pass": true,
+      "b2_references_share": 0.0,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": 0.0,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        1.0,
+        0.8333333333333334
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 11.764705882352942,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "statics (Singleton)"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "python": {
+      "files": 2,
+      "b1_calls_share": 0.46153846153846156,
+      "b1_pass": true,
+      "b2_references_share": 0.8095238095238095,
+      "b2_pass": true,
+      "b3_imports_share": 1.0,
+      "b3_pass": true,
+      "b4_inheritance_share": null,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        0.38461538461538464,
+        1.0
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 0.0,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [
+        "construction edges",
+        "implements / extends",
+        "statics (Singleton)"
+      ],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "rust": {
+      "files": 520,
+      "b1_calls_share": 0.4067335739358284,
+      "b1_pass": true,
+      "b2_references_share": 0.7329464815047698,
+      "b2_pass": true,
+      "b3_imports_share": 0.9985293947359279,
+      "b3_pass": true,
+      "b4_inheritance_share": 0.47983014861995754,
+      "b4_pass": true,
+      "b5_ownership_share": 0.9979638930365142,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        1.0,
+        0.7888108500847663,
+        0.5109456307195407
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 11.98151055885455,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [],
+      "b9_pass": true,
+      "facades": 66,
+      "adapters": 83,
+      "pass": true
+    },
+    "sql": {
+      "files": 1,
+      "b1_calls_share": null,
+      "b1_pass": true,
+      "b2_references_share": 1.0,
+      "b2_pass": true,
+      "b3_imports_share": null,
+      "b3_pass": true,
+      "b4_inheritance_share": null,
+      "b4_pass": true,
+      "b5_ownership_share": null,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        null,
+        null,
+        null
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 0.0,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [],
+      "b9_pass": true,
+      "facades": 0,
+      "adapters": 0,
+      "pass": true
+    },
+    "typescript": {
+      "files": 778,
+      "b1_calls_share": 0.5512804307707865,
+      "b1_pass": true,
+      "b2_references_share": 0.22499032507739938,
+      "b2_pass": true,
+      "b3_imports_share": 0.9975104632703132,
+      "b3_pass": true,
+      "b4_inheritance_share": 0.46153846153846156,
+      "b4_pass": true,
+      "b5_ownership_share": 1.0,
+      "b5_pass": true,
+      "b6_declared_shares": [
+        0.07094918504314478,
+        0.7828863346104725,
+        0.4854048964218456
+      ],
+      "b6_pass": true,
+      "b7_constructs_per_1k": 12.979909060865403,
+      "b7_pass": true,
+      "b8_collisions": 0,
+      "b9_missing": [],
+      "b9_pass": true,
+      "facades": 1,
+      "adapters": 5,
+      "pass": true
+    }
+  }
+}

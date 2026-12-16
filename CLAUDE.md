@@ -75,8 +75,11 @@ daemon, set `SENSEI_DDL_DIR=/abs/path/to/database`.
 - Always start with `docs/backlog.md`.
 - Code navigation: prefer the sensei MCP tools (`search`, `get_callers`/`get_callees`,
   `get_patterns`, `get_rules`, `get_workspace_conventions`) over grep. Reachability
-  ("X has no callers") is trusted from the graph only for Rust; other languages answer
-  with ripgrep (`--no-ignore -g '!target'`), said aloud.
+  ("X has no callers") is trusted from the graph only for a language that passes
+  B1, B2 and B8 of the common bar (`quality/bar.rs`; the measured rows live in
+  `src/quality/bar-report.json` — read the language's row before trusting it).
+  For a language below the bar, answer with ripgrep (`--no-ignore -g '!target'`),
+  said aloud.
 - TDD — a failing test first; zero-errors-policy before starting.
 - Work on `develop`.
 
