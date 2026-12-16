@@ -48,6 +48,7 @@ use sensei_model::model::code_graph::facts::FileFacts;
 use sensei_model::model::code_graph::facts::{Fqn, Language};
 use sensei_model::model::code_graph::fqn::{self, Form, FqnError, Reach, Segment};
 
+pub mod compiler;
 mod walk;
 
 /// The names `java.lang` puts in every file with no import, as
@@ -241,6 +242,12 @@ impl LanguageAdapter for JavaAdapter {
 
     fn read(&self, source: &Source<'_>, types: &TypeHomes) -> Result<FileFacts, super::ReadError> {
         walk::read(source, types)
+    }
+
+    /// scip-java (Maven projects; issue #24) — the compiler-grade
+    /// resolver beside the walk, never instead of it.
+    fn compiler(&self) -> Option<&'static dyn crate::lang::compiler::CompilerEngine> {
+        Some(&compiler::JAVA_ENGINE)
     }
 
     /// A Java file is named by its primary type, which the language guarantees

@@ -7,6 +7,10 @@
 //!   embedded driver, which loads its packages from the project or else from
 //!   [`engines_dir`]. The versions it loads are pinned in [`ENGINES_MANIFEST`],
 //!   the one copy of that list.
+//! * **Java** — `java` launching coursier (`cs`, fetched into
+//!   [`engines_dir`]), which launches scip-java at a pinned coordinate
+//!   (the pin lives with the indexer engine that launches it). The JDK
+//!   itself is never installed, like node: named when missing.
 //!
 //! [`check`] reports each engine as ready or missing with every cause named;
 //! [`install`] installs what it can (rustup components, the npm packages) and
@@ -38,15 +42,17 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 pub enum Engine {
     Rust,
     TypeScript,
+    Java,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 2] = [Engine::Rust, Engine::TypeScript];
+    pub const ALL: [Engine; 3] = [Engine::Rust, Engine::TypeScript, Engine::Java];
 
     pub fn label(self) -> &'static str {
         match self {
             Engine::Rust => "rust",
             Engine::TypeScript => "typescript",
+            Engine::Java => "java",
         }
     }
 }
@@ -83,6 +89,9 @@ pub enum Cause {
     RustAnalyzerMissing(String),
     RustSrcMissing,
     NodeMissing,
+    JavaMissing,
+    /// The coursier launcher `install` fetches into the engines dir.
+    CoursierMissing(PathBuf),
     ManifestMissing(PathBuf),
     /// The engines directory's `package.json` is not the pinned one.
     ManifestStale(PathBuf),
@@ -116,6 +125,10 @@ impl fmt::Display for Cause {
             Cause::RustAnalyzerMissing(said) => write!(f, "rust-analyzer not installed: {said}"),
             Cause::RustSrcMissing => write!(f, "rustup component rust-src not installed"),
             Cause::NodeMissing => write!(f, "node not found on PATH (install Node.js)"),
+            Cause::JavaMissing => write!(f, "java not found on PATH (install a JDK)"),
+            Cause::CoursierMissing(p) => {
+                write!(f, "{} does not exist (coursier launcher)", p.display())
+            }
             Cause::ManifestMissing(p) => write!(f, "{} does not exist", p.display()),
             Cause::ManifestStale(p) => {
                 write!(f, "{} is not the pinned engines manifest", p.display())
@@ -332,9 +345,48 @@ fn typescript_status(dir: &Path) -> EngineStatus {
     EngineStatus { engine: Engine::TypeScript, missing }
 }
 
+/// The Java engine's status: a JDK on PATH (never installed for the
+/// user, like node) and the coursier launcher in `dir`.
+fn java_status(dir: &Path) -> EngineStatus {
+    let mut missing = match run("java", &["--version"], PROBE_TIMEOUT) {
+        Ok(_) => vec![],
+        Err(ProbeError::NotFound) => vec![Cause::JavaMissing],
+        Err(error) => vec![Cause::Probe { command: "java --version".into(), error }],
+    };
+    let cs = dir.join("cs");
+    if !cs.is_file() {
+        missing.push(Cause::CoursierMissing(cs));
+    }
+    EngineStatus { engine: Engine::Java, missing }
+}
+
 /// Every engine's status on this machine.
 pub fn check() -> Vec<EngineStatus> {
-    vec![rust_status(), typescript_status(&engines_dir())]
+    vec![rust_status(), typescript_status(&engines_dir()), java_status(&engines_dir())]
+}
+
+/// Fetch the coursier launcher into `dir/cs` — the one binary the
+/// Java engine launches scip-java through. The JDK is never
+/// installed (named in the failure, like node).
+fn install_java(dir: &Path) -> Result<(), String> {
+    if run("java", &["--version"], PROBE_TIMEOUT).is_err() {
+        return Err(Cause::JavaMissing.to_string());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    let cs = dir.join("cs");
+    let target = cs.to_string_lossy().into_owned();
+    match run("curl", &["-fLo", &target, "https://git.io/coursier-cli"], INSTALL_TIMEOUT) {
+        Ok(_) => {}
+        Err(ProbeError::NotFound) => return Err("curl not found on PATH".into()),
+        Err(e) => return Err(format!("download coursier launcher: {e}")),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&cs, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod {}: {e}", cs.display()))?;
+    }
+    Ok(())
 }
 
 fn install_rust() -> Result<(), String> {
@@ -364,6 +416,7 @@ fn install_engine(engine: Engine) -> Result<(), InstallFailure> {
     let done = match engine {
         Engine::Rust => install_rust(),
         Engine::TypeScript => install_typescript(&engines_dir()),
+        Engine::Java => install_java(&engines_dir()),
     };
     done.map_err(|cause| InstallFailure { engine, cause })
 }
@@ -506,6 +559,23 @@ mod tests {
             )
             .unwrap();
         }
+    }
+
+    #[test]
+    fn java_is_one_of_the_engines() {
+        assert!(Engine::ALL.contains(&Engine::Java));
+        assert_eq!(Engine::Java.label(), "java");
+    }
+
+    #[test]
+    fn a_missing_coursier_is_named_by_the_java_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = java_status(dir.path());
+        assert_eq!(status.engine, Engine::Java);
+        assert!(
+            status.missing.contains(&Cause::CoursierMissing(dir.path().join("cs"))),
+            "{status:?}"
+        );
     }
 
     #[test]
