@@ -574,15 +574,57 @@ pub struct CapabilityReport {
     pub inheritance: bool,
 }
 
+/// One language's measured common bar (spec 28) — every row, whether
+/// or not it occurred. The schema lives here, not in the test-only
+/// harness that produces it (`quality::bar`), because
+/// `capability_matrix` reads it in production builds, where the
+/// `quality` module is configured out.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LanguageBar {
+    pub files: usize,
+    pub b1_calls_share: Option<f64>,
+    pub b1_pass: bool,
+    pub b2_references_share: Option<f64>,
+    pub b2_pass: bool,
+    pub b3_imports_share: Option<f64>,
+    pub b3_pass: bool,
+    pub b4_inheritance_share: Option<f64>,
+    pub b4_pass: bool,
+    pub b5_ownership_share: Option<f64>,
+    pub b5_pass: bool,
+    pub b6_declared_shares: [Option<f64>; 3],
+    pub b6_pass: bool,
+    pub b7_constructs_per_1k: Option<f64>,
+    pub b7_pass: bool,
+    pub b8_collisions: usize,
+    pub b9_missing: Vec<String>,
+    pub b9_pass: bool,
+    pub facades: usize,
+    pub adapters: usize,
+    pub pass: bool,
+}
+
+/// The whole bar: one row per language measured, serialized into
+/// `src/quality/bar-report.json` by the nightly harness.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BarReport {
+    pub languages: std::collections::BTreeMap<String, LanguageBar>,
+}
+
+impl BarReport {
+    /// Languages below the bar at their effective floors, named.
+    pub fn failures(&self) -> Vec<String> {
+        self.languages.iter().filter(|(_, bar)| !bar.pass).map(|(lang, _)| lang.clone()).collect()
+    }
+}
+
 /// The last measured common bar, embedded at compile time. The nightly
 /// harness (`quality::bar::the_common_bar_holds`) rewrites the file;
 /// the placement-floor workflow fails when the checked-in copy is stale.
 const BAR_REPORT_JSON: &str = include_str!("../quality/bar-report.json");
 
-fn measured_bar()
--> Option<&'static std::collections::BTreeMap<String, crate::quality::bar::LanguageBar>> {
-    static REPORT: std::sync::OnceLock<Option<crate::quality::bar::BarReport>> =
-        std::sync::OnceLock::new();
+fn measured_bar() -> Option<&'static std::collections::BTreeMap<String, LanguageBar>> {
+    static REPORT: std::sync::OnceLock<Option<BarReport>> = std::sync::OnceLock::new();
     REPORT
         .get_or_init(|| serde_json::from_str(BAR_REPORT_JSON).ok())
         .as_ref()

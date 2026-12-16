@@ -133,8 +133,9 @@ db-backup-essential:
 
 # ── CI (local; the core has no hosted CI) ─────────────────────────────────────
 
-ci:  ## fmt, clippy, every gate and test, the SQL plan check
+ci:  ## fmt, check, clippy, every gate and test, the SQL plan check
 	cargo fmt --all --check
+	cargo check --workspace
 	cargo clippy --workspace --all-targets -- -D warnings
 	$(MAKE) test
 	scripts/check-sql-against-schema.py --database "$(TEST_TEMPLATE_URL)"

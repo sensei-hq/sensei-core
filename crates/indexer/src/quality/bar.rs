@@ -18,7 +18,7 @@ use sensei_model::model::code_graph::facts::{
 };
 
 use super::corpus::Read;
-use crate::lang::{Source, TypeHomes};
+use crate::lang::{BarReport, LanguageBar, Source, TypeHomes};
 
 /// The eight R8 facts (B9), counted per language — the same counters
 /// acceptance's R8 test asserts over the whole corpus.
@@ -582,49 +582,10 @@ fn share(placed: u64, missed: u64) -> Option<f64> {
     if placed + missed == 0 { None } else { Some(placed as f64 / (placed + missed) as f64) }
 }
 
-/// One language's measured bar — every row, whether or not it occurred.
-/// Serialized into `bar-report.json` by the nightly harness, which is
-/// what `lang::capability_matrix` reads: the measured values, from the
-/// last bar run, instead of a claim.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct LanguageBar {
-    pub files: usize,
-    pub b1_calls_share: Option<f64>,
-    pub b1_pass: bool,
-    pub b2_references_share: Option<f64>,
-    pub b2_pass: bool,
-    pub b3_imports_share: Option<f64>,
-    pub b3_pass: bool,
-    pub b4_inheritance_share: Option<f64>,
-    pub b4_pass: bool,
-    pub b5_ownership_share: Option<f64>,
-    pub b5_pass: bool,
-    pub b6_declared_shares: [Option<f64>; 3],
-    pub b6_pass: bool,
-    pub b7_constructs_per_1k: Option<f64>,
-    pub b7_pass: bool,
-    pub b8_collisions: usize,
-    pub b9_missing: Vec<String>,
-    pub b9_pass: bool,
-    pub facades: usize,
-    pub adapters: usize,
-    pub pass: bool,
-}
-
-/// The whole bar: one row per language measured.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct BarReport {
-    pub languages: BTreeMap<String, LanguageBar>,
-}
-
-impl BarReport {
-    /// Languages below the bar at their effective floors, named.
-    pub fn failures(&self) -> Vec<String> {
-        self.languages.iter().filter(|(_, bar)| !bar.pass).map(|(lang, _)| lang.clone()).collect()
-    }
-}
-
 /// Assemble the bar table from resolved reads grouped by language.
+/// (`LanguageBar`/`BarReport` live in `crate::lang`: the schema is a
+/// production contract `capability_matrix` reads, and this harness is
+/// configured out of production builds.)
 pub fn bar_report(reads: &[Read]) -> BarReport {
     let placement = placement_shares(reads);
     let imports = import_resolution(reads);
