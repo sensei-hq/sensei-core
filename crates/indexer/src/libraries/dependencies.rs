@@ -355,4 +355,87 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         let got = read_remote_manifest(&dep, |_url: String| async { Ok(None) }).await.unwrap();
         assert!(got.is_none());
     }
+
+    // ── Site discovery via .well-known (issue #21) ──────────────────
+
+    #[test]
+    fn well_known_url_is_the_manifest_under_the_site_root() {
+        assert_eq!(
+            well_known_url("https://example.com"),
+            "https://example.com/.well-known/sensei.library.json"
+        );
+        assert_eq!(
+            well_known_url("https://example.com/"),
+            "https://example.com/.well-known/sensei.library.json"
+        );
+        assert_eq!(
+            well_known_url("https://example.com/docs/"),
+            "https://example.com/docs/.well-known/sensei.library.json"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_site_manifest_naming_a_repository_reads_bodies_from_it() {
+        let files: std::collections::HashMap<String, String> = [
+            (
+                "https://widgets.example.com/.well-known/sensei.library.json".to_string(),
+                r#"{"library":"widgets","version":">=1","repo":"github:acme/widgets",
+                    "skills":[{"name":"widgets","focus":"use","path":"skills/w/SKILL.md"}]}"#
+                    .to_string(),
+            ),
+            (
+                "https://raw.githubusercontent.com/acme/widgets/HEAD/skills/w/SKILL.md".to_string(),
+                "# from the repo".to_string(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let fetch = |url: String| {
+            let hit = files.get(&url).cloned();
+            async move { Ok(hit) }
+        };
+        let m = read_site_manifest("https://widgets.example.com/", fetch)
+            .await
+            .unwrap()
+            .expect("the site publishes a manifest");
+        assert_eq!(m.library, "widgets");
+        assert_eq!(m.repository.as_deref(), Some("https://github.com/acme/widgets"));
+        assert_eq!(m.skills[0].body.as_deref(), Some("# from the repo"));
+    }
+
+    #[tokio::test]
+    async fn a_site_manifest_without_a_repository_reads_bodies_from_the_site() {
+        let files: std::collections::HashMap<String, String> = [
+            (
+                "https://widgets.example.com/.well-known/sensei.library.json".to_string(),
+                r#"{"library":"widgets","version":">=1",
+                    "skills":[{"name":"widgets","focus":"use","path":"skills/w/SKILL.md"}]}"#
+                    .to_string(),
+            ),
+            (
+                "https://widgets.example.com/skills/w/SKILL.md".to_string(),
+                "# from the site".to_string(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let fetch = |url: String| {
+            let hit = files.get(&url).cloned();
+            async move { Ok(hit) }
+        };
+        let m = read_site_manifest("https://widgets.example.com", fetch)
+            .await
+            .unwrap()
+            .expect("the site publishes a manifest");
+        assert_eq!(m.repository, None);
+        assert_eq!(m.skills[0].body.as_deref(), Some("# from the site"));
+    }
+
+    #[tokio::test]
+    async fn a_site_without_a_well_known_manifest_is_not_a_library() {
+        let got = read_site_manifest("https://plain.example.com", |_url: String| async { Ok(None) })
+            .await
+            .unwrap();
+        assert!(got.is_none());
+    }
 }

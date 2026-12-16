@@ -172,6 +172,104 @@ mod tests {
         assert_eq!(ctx.pg().library_id_for(&d.repo).await.unwrap(), None);
     }
 
+    fn site_task_for(site: &str) -> Task {
+        Task::new(TaskKind::DiscoverLibrary, site, site)
+            .with_url(&serde_json::json!({ "site": site }).to_string())
+    }
+
+    /// Issue #21: a library's site publishes the manifest under
+    /// `.well-known`; discovery from the site alone (no watched working
+    /// copy, no dependency repository scan) registers it identically.
+    #[tokio::test]
+    async fn a_site_well_known_manifest_registers_its_library() {
+        let ctx = make_ctx().await;
+        let uniq = uuid::Uuid::new_v4().simple().to_string();
+        let lib = format!("wlib{}", &uniq[..10]);
+        let site = "https://widgets.example.com";
+        let files: std::collections::HashMap<String, String> = [
+            (
+                format!("{site}/.well-known/sensei.library.json"),
+                format!(
+                    r#"{{"library":"{lib}","version":">=1","repo":"github:acme/{lib}",
+                        "llms":{{"path":"docs/llms"}},
+                        "skills":[{{"name":"{lib}","focus":"use","path":"skills/w/SKILL.md"}}]}}"#
+                ),
+            ),
+            (
+                format!("https://raw.githubusercontent.com/acme/{lib}/HEAD/skills/w/SKILL.md"),
+                "# from the repo".to_string(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let fetch = |url: String| {
+            let hit = files.get(&url).cloned();
+            async move { Ok(hit) }
+        };
+
+        assert_eq!(discover_with(&ctx, &site_task_for(site), fetch).await.unwrap(), 1);
+
+        let skills = ctx.pg().list_library_skills(&lib).await.unwrap();
+        assert_eq!(skills[0]["body"], "# from the repo");
+        let id = ctx.pg().library_id_for(&lib).await.unwrap().expect("registered");
+        assert_eq!(
+            ctx.pg().library_repository_url(&id).await.unwrap().as_deref(),
+            Some(format!("https://github.com/acme/{lib}").as_str())
+        );
+        assert!(
+            ctx.queue.has_pending_kind_folder(TaskKind::IndexLibrary, &id.to_string()).await,
+            "its docs are queued from the repository the manifest names"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_site_without_a_well_known_manifest_registers_nothing() {
+        let ctx = make_ctx().await;
+        let got = discover_with(&ctx, &site_task_for("https://plain.example.com"), |_u: String| async {
+            Ok(None)
+        })
+        .await;
+        assert_eq!(got.unwrap(), 0);
+    }
+
+    /// A dependency's homepage is a discovery site: queued beside the
+    /// repository discoveries, once (pending dedupe settles the repeat).
+    #[tokio::test]
+    async fn a_scan_queues_site_discovery_from_dependency_homepages() {
+        let ctx = make_ctx().await;
+        let uniq = uuid::Uuid::new_v4().simple().to_string();
+        let dep_name = format!("homedep{}", &uniq[..8]);
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        let deps: serde_json::Map<String, serde_json::Value> =
+            [(dep_name.clone(), serde_json::json!("^1"))].into_iter().collect();
+        std::fs::write(
+            root.join("package.json"),
+            serde_json::json!({"dependencies": deps}).to_string(),
+        )
+        .unwrap();
+        let dir = root.join("node_modules").join(&dep_name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("package.json"),
+            r#"{"homepage": "https://homedep.example.com/docs/"}"#,
+        )
+        .unwrap();
+
+        let queued =
+            enqueue_dependency_discovery(&ctx, root, &[root.join("package.json")]).await.unwrap();
+        assert_eq!(queued, 1, "the homepage queues one site discovery");
+        assert!(
+            ctx.queue
+                .has_pending_kind_folder(TaskKind::DiscoverLibrary, "https://homedep.example.com/docs/")
+                .await,
+            "the site task sits under the site URL"
+        );
+        let again =
+            enqueue_dependency_discovery(&ctx, root, &[root.join("package.json")]).await.unwrap();
+        assert_eq!(again, 0, "a pending site discovery is not queued twice");
+    }
+
     /// A scan queues one discovery per dependency repository; a repository
     /// asked today, or whose library is scanned here from a watched working
     /// copy, is not asked again. A working copy nothing watches any more is
