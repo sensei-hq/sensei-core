@@ -6,7 +6,7 @@
 
 **Remaining:** core release v0.29.29 + push; sensei pin bump, rebuild/sign/restart daemon; close #28. Then #30 (builds-volume remainder), #24 (SCIP engines), #23 (full re-index, ops, last).
 
-**Next command:** in `../sensei`, bump sensei-core pin to 0.29.29, run its tests, rebuild + codesign + `brew services restart sensei`, verify port 7744 health.
+**Next command:** in `../sensei`, bump sensei-core pin to 0.29.30, run its tests, rebuild + codesign + `brew services restart sensei`, verify port 7744 health.
 
 **Open:** PHP/Kotlin/Python placement and inheritance gaps ratcheted at measured values — close with adapter work (#24 programme). Builds volume 16G free after incremental purge.
 
