@@ -2,11 +2,11 @@
 
 **Slice:** sensei-core #28 — common B1–B9 bar for every language.
 
-**Done:** `quality/bar.rs` (B1–B9 per language over the one corpus reader + vendored fixtures), first measured run with recorded ratchets, nightly harness in `placement-floor.yml`, `bar-report.json` committed, `capability_matrix()` reads measured rows (no hard-coded true), CLAUDE.md reachability rule now B1/B2/B8, spec status current. `make ci` green. Committed on develop, not yet pushed.
+**Done:** #28 shipped and closed — core v0.29.30 (tag core-v0.29.30, pushed), sensei pinned + pushed (8761251aa), daemon rebuilt/codesigned/restarted, live `get_workspace_summary` verified measured capabilities. `quality/bar.rs` B1–B9 per language + fixtures, ratchets at first measured values, nightly harness + freshness gate, `capability_matrix()` measured, CLAUDE.md rule now B1/B2/B8. `make ci` green (incl. new `cargo check --workspace` step that caught the cfg-gated `quality` break).
 
-**Remaining:** core release v0.29.29 + push; sensei pin bump, rebuild/sign/restart daemon; close #28. Then #30 (builds-volume remainder), #24 (SCIP engines), #23 (full re-index, ops, last).
+**Remaining:** #30 (builds-volume remainder), #24 (SCIP engines for Java/Python/C#), #23 (full re-index, ops, last) — order by user choice.
 
-**Next command:** in `../sensei`, bump sensei-core pin to 0.29.30, run its tests, rebuild + codesign + `brew services restart sensei`, verify port 7744 health.
+**Next command:** read issue #30 (`gh issue view 30` in sensei-core) and ground its scope before coding.
 
 **Open:** PHP/Kotlin/Python placement and inheritance gaps ratcheted at measured values — close with adapter work (#24 programme). Builds volume 16G free after incremental purge.
 
