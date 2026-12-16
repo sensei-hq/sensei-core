@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::tasks::executor::TaskContext;
 use crate::tasks::{Task, TaskKind};
 use sensei_indexer::libraries::dependencies::{
-    DependencyRepo, dependency_repos, read_remote_manifest,
+    DependencyRepo, dependency_repos, dependency_sites, read_remote_manifest, read_site_manifest,
 };
 
 /// How long a repository's answer stands before a scan asks it again.
@@ -43,13 +43,72 @@ where
 {
     let payload =
         task.url.as_deref().ok_or("discover_library: the dependency is missing (task.url)")?;
+    // A site payload (`{"site": …}`, issue #21) discovers from the
+    // site's `.well-known` manifest instead of a dependency repository.
+    let site_payload = serde_json::from_str::<serde_json::Value>(payload).ok().and_then(|v| {
+        if v.get("owner").is_some() {
+            None
+        } else {
+            v.get("site").and_then(|s| s.as_str()).map(str::to_string)
+        }
+    });
+    if let Some(site) = site_payload {
+        return discover_site_with(ctx, &site, fetch).await;
+    }
     let dep: DependencyRepo = serde_json::from_str(payload)
         .map_err(|e| format!("discover_library: unreadable dependency {payload}: {e}"))?;
     let Some(m) = read_remote_manifest(&dep, fetch).await? else {
         return Ok(0); // not a library — the common case
     };
-    let id = crate::tasks::code_index::libraries::register_dependency_library(ctx.pg(), &dep, &m)
-        .await?;
+    register_and_queue_docs(ctx, &dep, &m).await
+}
+
+/// Discover from a site's `.well-known` manifest (issue #21): the same
+/// registration as the repository flow when the manifest names a
+/// repository, or a site-only registration when it does not.
+async fn discover_site_with<F, Fut>(ctx: &TaskContext, site: &str, fetch: F) -> Result<u32, String>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<String>, String>>,
+{
+    let Some(m) = read_site_manifest(site, fetch).await? else {
+        return Ok(0); // the site publishes no manifest — not a library
+    };
+    let repository = m.repository.as_deref().and_then(|url| {
+        let path = url.strip_prefix("https://github.com/").unwrap_or(url);
+        let (owner, repo) = path.split_once('/')?;
+        Some((owner.to_string(), repo.trim_end_matches('/').to_string()))
+    });
+    match repository {
+        Some((owner, repo)) => {
+            let dep = DependencyRepo {
+                owner,
+                repo,
+                git_ref: m.git_ref.clone(),
+                ecosystem: m.ecosystem.clone().unwrap_or_else(|| "docs".to_string()),
+                packages: Vec::new(),
+            };
+            register_and_queue_docs(ctx, &dep, &m).await
+        }
+        None => {
+            let id = crate::tasks::code_index::libraries::register_site_library(ctx.pg(), site, &m)
+                .await?;
+            tracing::info!(library = %m.library, site, "discover_library: registered from its site");
+            let _ = id;
+            Ok(1)
+        }
+    }
+}
+
+/// Register a discovered manifest against its repository and queue its
+/// docs — the tail both discovery flows share.
+async fn register_and_queue_docs(
+    ctx: &TaskContext,
+    dep: &DependencyRepo,
+    m: &sensei_indexer::libraries::ResolvedManifest,
+) -> Result<u32, String> {
+    let id =
+        crate::tasks::code_index::libraries::register_dependency_library(ctx.pg(), dep, m).await?;
     // Its docs, through the one docs route: index_library reads a GitHub tree.
     if let Some(path) = m.llms_path.as_deref().filter(|p| !p.contains("..")) {
         let url = format!(
@@ -78,7 +137,8 @@ pub async fn enqueue_dependency_discovery(
     package_jsons: &[PathBuf],
 ) -> Result<u32, String> {
     let deps = dependency_repos(repo_root, package_jsons);
-    if deps.is_empty() {
+    let sites = dependency_sites(repo_root, package_jsons);
+    if deps.is_empty() && sites.is_empty() {
         return Ok(0);
     }
     let keys: Vec<(String, String)> = deps.iter().map(|d| (d.url(), d.key())).collect();
@@ -87,6 +147,17 @@ pub async fn enqueue_dependency_discovery(
     for dep in deps.iter().filter(|d| !settled.contains(&d.key())) {
         let payload = serde_json::to_string(dep).map_err(|e| format!("discover_library: {e}"))?;
         let task = Task::new(TaskKind::DiscoverLibrary, &dep.url(), &dep.key()).with_url(&payload);
+        if ctx.queue.enqueue_unique(task).await.is_some() {
+            queued += 1;
+        }
+    }
+    // Dependency homepages are discovery sites (issue #21): the same
+    // task kind, a `{"site": …}` payload, settled by the site URL.
+    let site_keys: Vec<(String, String)> = sites.iter().map(|s| (s.clone(), s.clone())).collect();
+    let settled_sites = ctx.pg().dependency_repos_settled(&site_keys, RECHECK_HOURS).await?;
+    for site in sites.iter().filter(|s| !settled_sites.contains(s.as_str())) {
+        let payload = serde_json::json!({ "site": site }).to_string();
+        let task = Task::new(TaskKind::DiscoverLibrary, site, site).with_url(&payload);
         if ctx.queue.enqueue_unique(task).await.is_some() {
             queued += 1;
         }
@@ -225,10 +296,11 @@ mod tests {
     #[tokio::test]
     async fn a_site_without_a_well_known_manifest_registers_nothing() {
         let ctx = make_ctx().await;
-        let got = discover_with(&ctx, &site_task_for("https://plain.example.com"), |_u: String| async {
-            Ok(None)
-        })
-        .await;
+        let got =
+            discover_with(&ctx, &site_task_for("https://plain.example.com"), |_u: String| async {
+                Ok(None)
+            })
+            .await;
         assert_eq!(got.unwrap(), 0);
     }
 
@@ -261,7 +333,10 @@ mod tests {
         assert_eq!(queued, 1, "the homepage queues one site discovery");
         assert!(
             ctx.queue
-                .has_pending_kind_folder(TaskKind::DiscoverLibrary, "https://homedep.example.com/docs/")
+                .has_pending_kind_folder(
+                    TaskKind::DiscoverLibrary,
+                    "https://homedep.example.com/docs/"
+                )
                 .await,
             "the site task sits under the site URL"
         );

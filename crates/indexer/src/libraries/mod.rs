@@ -42,6 +42,8 @@ pub struct ResolvedManifest {
     /// Its GitHub repository, as `https://github.com/owner/repo` — the spelling
     /// a dependency's repository is compared in.
     pub repository: Option<String>,
+    /// The manifest's `ref` — the tag/branch its docs and bodies describe.
+    pub git_ref: Option<String>,
 }
 
 /// How deep to look for `sensei.library.json` under a scanned root.
@@ -160,6 +162,7 @@ pub fn resolved_from(
             .as_ref()
             .and_then(dependencies::github_repository)
             .map(|(owner, repo)| format!("https://github.com/{owner}/{repo}")),
+        git_ref: m.git_ref,
     }
 }
 

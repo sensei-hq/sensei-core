@@ -141,6 +141,30 @@ pub async fn register_dependency_library(
     Ok(id)
 }
 
+/// Register a library discovered from its site's `.well-known` manifest
+/// when the manifest names no repository (issue #21): the library, its
+/// capabilities, and the packages it names. No repository is recorded —
+/// there is none to read docs from — and the site is its base URL.
+pub async fn register_site_library(
+    pg: &sensei_store::pg_store::PgStore,
+    site: &str,
+    m: &sensei_indexer::libraries::ResolvedManifest,
+) -> Result<uuid::Uuid, String> {
+    let id = pg
+        .upsert_library(&sensei_store::pg_store::LibraryRow {
+            name: &m.library,
+            ecosystem: m.ecosystem.as_deref().unwrap_or("docs"),
+            version: m.documents.as_deref(),
+            description: None,
+            source_type: None,
+            base_url: Some(m.site.as_deref().unwrap_or(site)),
+        })
+        .await?;
+    write_capabilities(pg, &id, m).await?;
+    pg.replace_library_packages(&id, "manifest", &m.packages).await?;
+    Ok(id)
+}
+
 #[cfg(test)]
 mod tests {
     use sensei_indexer::libraries::registry::{HttpVersionSource, VersionSource};

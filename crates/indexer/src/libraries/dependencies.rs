@@ -13,7 +13,7 @@
 //! cloning. Nothing here touches the network.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A dependency's repository, and the ref the dependent is pinned to.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -96,6 +96,47 @@ pub fn cargo_lock_git_sources(lock: &str) -> Vec<(String, String, String, Option
     out
 }
 
+/// One installed dependency's `package.json` and manifest root, for the
+/// dependency walks below: `None` when this manifest cannot be read —
+/// a scan input already best-effort, never a fabricated zero.
+fn installed_dependency(
+    repo_root: &Path,
+    manifest: &Path,
+    name: &str,
+) -> Option<(PathBuf, serde_json::Value)> {
+    let dir = manifest.parent().unwrap_or(repo_root);
+    let installed = [dir, repo_root]
+        .iter()
+        .map(|d| d.join("node_modules").join(name).join("package.json"))
+        .find(|p| p.is_file())?;
+    let text = match std::fs::read_to_string(&installed) {
+        Ok(t) => t,
+        Err(_) => return None,
+    };
+    let pkg = match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(v) => v,
+        Err(_) => return None,
+    };
+    Some((installed, pkg))
+}
+
+/// The dependency names one `package.json` declares.
+fn declared_dependencies(pkg: &serde_json::Value) -> Vec<String> {
+    ["dependencies", "devDependencies", "peerDependencies"]
+        .iter()
+        .filter_map(|k| pkg.get(*k).and_then(|d| d.as_object()))
+        .flat_map(|d| d.keys().cloned())
+        .collect()
+}
+
+/// The dependency names one manifest `package.json` declares; empty
+/// when the manifest cannot be read — a scan input already best-effort.
+fn manifest_dependencies(manifest: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(manifest) else { return Vec::new() };
+    let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+    declared_dependencies(&pkg)
+}
+
 /// Every GitHub repository a repo's dependencies come from, once each (by
 /// owner/repo, first sighting wins), from what is on disk: the `package.json`s
 /// given (each dependency's installed `package.json`, beside the manifest or at
@@ -129,24 +170,12 @@ pub fn dependency_repos(
         }
     };
     for manifest in package_jsons {
-        let Ok(text) = std::fs::read_to_string(manifest) else { continue };
-        let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-        let dir = manifest.parent().unwrap_or(repo_root);
-        let names = ["dependencies", "devDependencies", "peerDependencies"]
-            .iter()
-            .filter_map(|k| pkg.get(*k).and_then(|d| d.as_object()))
-            .flat_map(|d| d.keys().cloned().collect::<Vec<_>>());
-        for name in names {
-            let installed = [dir, repo_root]
-                .iter()
-                .map(|d| d.join("node_modules").join(&name).join("package.json"))
-                .find(|p| p.is_file());
-            let Some(installed) = installed else { continue };
-            let Some((owner, repo)) = std::fs::read_to_string(&installed)
-                .ok()
-                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-                .and_then(|p| p.get("repository").and_then(github_repository))
+        for name in manifest_dependencies(manifest) {
+            let Some((_installed, dep_pkg)) = installed_dependency(repo_root, manifest, &name)
             else {
+                continue;
+            };
+            let Some((owner, repo)) = dep_pkg.get("repository").and_then(github_repository) else {
                 continue;
             };
             add(name.clone(), owner, repo, None, "npm");
@@ -183,6 +212,20 @@ where
         return Ok(None);
     };
     let m = super::manifest::parse_library_manifest(&text)?;
+    Ok(Some(resolve_bodies(&base, m, fetch).await?))
+}
+
+/// Read a manifest's skill/agent bodies from `base` (a repository raw
+/// base or a site root) and resolve them into one manifest.
+async fn resolve_bodies<F, Fut>(
+    base: &str,
+    m: super::manifest::LibraryManifest,
+    fetch: F,
+) -> Result<super::ResolvedManifest, String>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<String>, String>>,
+{
     let mut bodies = std::collections::HashMap::new();
     let paths = m
         .skills
@@ -195,7 +238,68 @@ where
             bodies.insert(path, body);
         }
     }
-    Ok(Some(super::resolved_from(m, &|p: &str| bodies.get(p).cloned())))
+    Ok(super::resolved_from(m, &|p: &str| bodies.get(p).cloned()))
+}
+
+/// The `.well-known` manifest URL a library site publishes its
+/// `sensei.library.json` at (issue #21): the site root (any base path
+/// it carries kept) plus `/.well-known/sensei.library.json`.
+pub fn well_known_url(site: &str) -> String {
+    format!("{}/.well-known/{}", site.trim_end_matches('/'), super::manifest::MANIFEST_FILENAME)
+}
+
+/// Read a library's manifest from its site's `.well-known` endpoint —
+/// discovery without a repository scan or a watched working copy.
+/// Bodies come from the repository the manifest names (`repo`/`ref`),
+/// or, when it names none, from the site itself at the same paths.
+/// `Ok(None)` when the site publishes no manifest — the common case.
+pub async fn read_site_manifest<F, Fut>(
+    site: &str,
+    fetch: F,
+) -> Result<Option<super::ResolvedManifest>, String>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<String>, String>>,
+{
+    let Some(text) = fetch(well_known_url(site)).await? else {
+        return Ok(None);
+    };
+    let m = super::manifest::parse_library_manifest(&text)?;
+    let base = match m
+        .repo
+        .as_deref()
+        .and_then(|repo| github_repository(&serde_json::Value::String(repo.to_string())))
+    {
+        Some((owner, repo)) => format!(
+            "https://raw.githubusercontent.com/{owner}/{repo}/{}",
+            m.git_ref.as_deref().unwrap_or("HEAD")
+        ),
+        None => site.trim_end_matches('/').to_string(),
+    };
+    Ok(Some(resolve_bodies(&base, m, fetch).await?))
+}
+
+/// The homepages of a repo's installed dependencies — the sites whose
+/// `.well-known` manifests discovery may ask (issue #21). Same walk as
+/// [`dependency_repos`]; a dependency with no readable homepage is skipped.
+pub fn dependency_sites(repo_root: &Path, package_jsons: &[PathBuf]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for manifest in package_jsons {
+        for name in manifest_dependencies(manifest) {
+            let Some((_installed, dep_pkg)) = installed_dependency(repo_root, manifest, &name)
+            else {
+                continue;
+            };
+            if let Some(site) =
+                dep_pkg.get("homepage").and_then(|h| h.as_str()).filter(|h| h.starts_with("http"))
+                && !out.iter().any(|x| x == site)
+            {
+                out.push(site.to_string());
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 #[cfg(test)]
@@ -433,9 +537,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
     #[tokio::test]
     async fn a_site_without_a_well_known_manifest_is_not_a_library() {
-        let got = read_site_manifest("https://plain.example.com", |_url: String| async { Ok(None) })
-            .await
-            .unwrap();
+        let got =
+            read_site_manifest("https://plain.example.com", |_url: String| async { Ok(None) })
+                .await
+                .unwrap();
         assert!(got.is_none());
     }
 }

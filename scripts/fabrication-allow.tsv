@@ -43,8 +43,6 @@ crates/indexer/src/lang/rust/walk.rs	R3	Err(_) => Vec::new(),	GENUINE-EMPTY	Err(
 crates/indexer/src/resolve.rs	R3	Err(_) => Vec::new(),	GENUINE-EMPTY	Err(_) => — unmintable ref -> no candidate; added	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/installer/removal.rs	R1	if fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {	GENUINE-EMPTY	.unwrap_or( — empty collection/iter	audit 2026-11-03 App. C	2026-11-03
 crates/indexer/src/libraries/advisory.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — unparseable → None	audit 2026-11-03 App. C	2026-11-03
-crates/indexer/src/libraries/dependencies.rs	R1	.ok()	GENUINE-EMPTY	.ok() — dep not installed locally	audit 2026-11-03 App. C	2026-11-03
-crates/indexer/src/libraries/dependencies.rs	R5	.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())	PARSE-DEFAULT	.ok() — installed manifest unparseable → skip	audit 2026-11-03 App. C	2026-11-03
 crates/indexer/src/libraries/mod.rs	R1	.ok()	PARSE-DEFAULT	.ok() — missing entry file logged, skipped	audit 2026-11-03 App. C	2026-11-03
 crates/indexer/src/libraries/mod.rs	R2	let text = std::fs::read_to_string(root.join(manifest::MANIFEST_FILENAME)).ok()?;	GENUINE-EMPTY	.ok() — no manifest file	audit 2026-11-03 App. C	2026-11-03
 crates/indexer/src/libraries/registry.rs	R5	let v: serde_json::Value = serde_json::from_str(body).ok()?;	PARSE-DEFAULT	.ok() — unparseable body → None	audit 2026-11-03 App. C	2026-11-03
@@ -313,3 +311,5 @@ crates/engine/src/assistants/muse.rs	R6	let Ok(value) = serde_json::from_str::<s
 crates/engine/src/auth_mode.rs	R6	let Ok(map) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(raw) else {	PARSE-DEFAULT	malformed assistants.auth_modes -> api_key defaults (today's behavior); modes surface in doctor/status	assistant-auth-modes 2026-12-15	2026-12-15
 crates/engine/src/assistants/mcp_file.rs	R6	let Ok(text) = std::fs::read_to_string(config_path) else { return false };	GENUINE-EMPTY	let Ok( — absent Desktop config reads as no login (presence probe)	sensei assistant-auth-modes 2026-12-15	2026-12-15
 crates/engine/src/assistants/mcp_file.rs	R6	let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };	PARSE-DEFAULT	let Ok( — malformed Desktop config reads as no login (presence probe)	sensei assistant-auth-modes 2026-12-15	2026-12-15
+crates/indexer/src/libraries/dependencies.rs	R3	Err(_) => return None,	GENUINE-EMPTY	Err(_) => return None — installed package.json unreadable/unparseable → dependency skipped (scan input, best-effort)	sensei issue #21 2026-12-15	2026-12-15
+crates/engine/src/tasks/handlers/discover_library.rs	R5	let site_payload = serde_json::from_str::<serde_json::Value>(payload).ok().and_then(|v| {	PARSE-DEFAULT	.ok() — unreadable payload is not a site payload; the dependency parse below reports it by name	sensei issue #21 2026-12-15	2026-12-15
