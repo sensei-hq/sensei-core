@@ -20,3 +20,4 @@ pub mod contribute;
 pub mod delivery;
 pub mod memberships;
 pub mod routing;
+pub mod team_connect;

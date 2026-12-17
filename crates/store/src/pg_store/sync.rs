@@ -865,6 +865,21 @@ impl PgStore {
     ///
     /// The sync switch asks before it asks the dōjō: a key the scanner never saw
     /// is a 404 here, and the person's session is not spent on it.
+    /// The canonical repository id for a normalized `repo_key`, if the
+    /// scanner has ever registered it (#19 1.3 team connect matching).
+    pub async fn repository_id_for_key(
+        &self,
+        repo_key: &str,
+    ) -> Result<Option<uuid::Uuid>, String> {
+        sqlx_core::query_scalar::query_scalar(
+            "SELECT id FROM sensei.repositories WHERE repo_key = $1",
+        )
+        .bind(repo_key)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| format!("repository_id_for_key({repo_key}): {e}"))
+    }
+
     pub async fn has_repository_key(&self, repo_key: &str) -> Result<bool, String> {
         sqlx_core::query_scalar::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM sensei.repositories WHERE repo_key = $1)",

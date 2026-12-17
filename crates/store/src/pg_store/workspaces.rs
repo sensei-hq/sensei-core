@@ -2,6 +2,29 @@ use super::*;
 
 #[allow(dead_code, clippy::type_complexity)]
 impl PgStore {
+    /// Link one canonical repository into a workspace (#19 1.3 team
+    /// connect). Idempotent: `true` only when the junction row is new.
+    /// `source` is check-constrained by the DDL to `scan`/`manual` —
+    /// a user-confirmed connect is `manual`.
+    pub async fn link_repository_to_workspace(
+        &self,
+        workspace_id: &uuid::Uuid,
+        repository_id: &uuid::Uuid,
+        source: &str,
+    ) -> Result<bool, String> {
+        let r = sqlx_core::query::query(
+            "INSERT INTO sensei.repositories_in_workspaces (workspace_id, repository_id, source) \
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace_id)
+        .bind(repository_id)
+        .bind(source)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(r.rows_affected() > 0)
+    }
+
     pub async fn create_workspace(
         &self,
         name: &str,
