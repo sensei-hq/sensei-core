@@ -12,6 +12,7 @@ pub mod github;
 pub mod gitlab;
 pub mod history;
 pub mod jira;
+pub mod refs;
 pub mod runtime;
 pub mod secret;
 pub mod sync;

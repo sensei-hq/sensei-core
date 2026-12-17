@@ -1806,3 +1806,54 @@ async fn workspace_for_repository_path_prefers_junction_and_unlink_removes_it() 
     drop_folder(&s, &fid).await;
     s.delete_workspace(&ws).await.ok();
 }
+
+#[tokio::test]
+async fn tracker_task_refs_for_workspace_returns_live_tasks_only() {
+    let s = pg_store().await;
+    let suffix = format!("refs_{}", uuid::Uuid::new_v4());
+    let (ws, fid) = create_test_workspace_and_folder(&s, &suffix).await;
+    let other = s.create_workspace(&format!("_test:{suffix}_other"), None, None).await.unwrap();
+    let tid = insert_tracker(&s, ws, "https://jira.example.com", "AUTH", "svc-refs")
+        .await
+        .unwrap();
+    let (other_tid,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO sensei.trackers (workspace_id, kind, base_url, account, external_scope, board_ref, secret_service) \
+         VALUES ($1, 'github', 'https://github.com', 'dev@example.com', '', '', 'svc-refs') RETURNING id",
+    )
+    .bind(other)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    for (tracker, key, removed) in [
+        (tid, "AUTH-1", false),
+        (tid, "AUTH-2", true),
+        (other_tid, "x/y#1", false),
+    ] {
+        sqlx_core::query::query(
+            "INSERT INTO sensei.tracker_tasks (tracker_id, external_id, key, summary, removed_at) \
+             VALUES ($1, $2, $3, 'sum', CASE WHEN $4 THEN now() END)",
+        )
+        .bind(tracker)
+        .bind(key)
+        .bind(key)
+        .bind(removed)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    }
+
+    let rows = s.tracker_task_refs_for_workspace(ws).await.unwrap();
+    assert_eq!(rows.len(), 1, "tombstoned and other-workspace tasks excluded: {rows:?}");
+    assert_eq!(rows[0].key, "AUTH-1");
+    assert_eq!(rows[0].provider, "jira");
+    assert_eq!(rows[0].base_url, "https://jira.example.com");
+
+    sqlx_core::query::query("DELETE FROM sensei.trackers WHERE id = ANY($1)")
+        .bind(&[tid, other_tid])
+        .execute(s.pool())
+        .await
+        .unwrap();
+    drop_folder(&s, &fid).await;
+    s.delete_workspace(&ws).await.ok();
+    s.delete_workspace(&other).await.ok();
+}

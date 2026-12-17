@@ -39,6 +39,23 @@ pub struct TrackerRow {
     pub writeback_error: Option<String>,
 }
 
+/// One live `tracker_tasks` row joined with its tracker's provider
+/// identity — the input row for dojo-protocol `IssueRef` production
+/// (#19 phase 2.1). `scope` is the task's repo_key when known.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackerTaskRefRow {
+    pub id: uuid::Uuid,
+    /// `trackers.kind` (`github` | `gitlab` | `jira`).
+    pub provider: String,
+    pub base_url: String,
+    pub external_id: String,
+    pub key: String,
+    pub summary: Option<String>,
+    pub status: Option<String>,
+    pub status_category: Option<String>,
+    pub scope: Option<String>,
+}
+
 impl TrackerRow {
     /// The board this tracker row names.
     pub fn board_scope(&self) -> sensei_model::model::tracker::BoardScope {
@@ -103,6 +120,23 @@ impl<'r> sqlx_core::from_row::FromRow<'r, sqlx_postgres::PgRow> for TrackerRow {
             owner_error: r.try_get("owner_error")?,
             writeback_enabled: r.try_get("writeback_enabled")?,
             writeback_error: r.try_get("writeback_error")?,
+        })
+    }
+}
+
+impl<'r> sqlx_core::from_row::FromRow<'r, sqlx_postgres::PgRow> for TrackerTaskRefRow {
+    fn from_row(r: &'r sqlx_postgres::PgRow) -> Result<Self, sqlx_core::Error> {
+        use sqlx_core::row::Row;
+        Ok(TrackerTaskRefRow {
+            id: r.try_get("id")?,
+            provider: r.try_get("provider")?,
+            base_url: r.try_get("base_url")?,
+            external_id: r.try_get("external_id")?,
+            key: r.try_get("key")?,
+            summary: r.try_get("summary")?,
+            status: r.try_get("status")?,
+            status_category: r.try_get("status_category")?,
+            scope: r.try_get("scope")?,
         })
     }
 }
@@ -608,6 +642,27 @@ impl PgStore {
         sqlx_core::query_as::query_as::<_, TrackerRow>(&format!(
             "{TRACKER_SELECT} WHERE workspace_id = $1 ORDER BY level, created_at, id"
         ))
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// Live task rows of every tracker in the workspace, for IssueRef
+    /// production (#19 phase 2.1). Tombstoned tasks are excluded;
+    /// state/scope mapping happens in the engine, not SQL.
+    pub async fn tracker_task_refs_for_workspace(
+        &self,
+        workspace_id: uuid::Uuid,
+    ) -> Result<Vec<TrackerTaskRefRow>, String> {
+        sqlx_core::query_as::query_as::<_, TrackerTaskRefRow>(
+            "SELECT t.id, k.kind::text AS provider, k.base_url, t.external_id, t.key, \
+                    t.summary, t.status, t.status_category, t.scope \
+               FROM sensei.tracker_tasks t \
+               JOIN sensei.trackers k ON k.id = t.tracker_id \
+              WHERE k.workspace_id = $1 AND t.removed_at IS NULL \
+              ORDER BY t.key, t.id",
+        )
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
