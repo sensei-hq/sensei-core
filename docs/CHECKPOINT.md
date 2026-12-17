@@ -1,13 +1,13 @@
 # Checkpoint (current)
 
-**Slice:** sensei-core #23 — full re-index (ops, last).
+**Slice:** sensei-core burndown complete — zero open issues.
 
-**Done:** #24 closed — Java SCIP engine shipped in core v0.29.32 (tag pushed; note: first tag attempt pointed at the feat commit after an ENOSPC-blocked bump, repaired by moving the tag to the bump commit 6eee3236), sensei pinned (5c183e6ba), daemon rebuilt, `sensei doctor` java ready, e2e Maven compile verified. Python emitter blocked (no scip-python wheel for 3.11/3.12/3.13; Bazel monorepo source), C# blocked (no dotnet SDK) — unblocks recorded on #24. #28 + #30 closed earlier; Builds volume freed to 60G by clearing core debug artifacts (58G regenerable).
+**Done:** #33, #31, #21, #4, #28 (common B1–B9 bar, measured capability matrix), #30 (builds volume phases 1–3 + 4.1 spike-gated opt-ins; 4.2 transient TTL left in spec), #24 (Java SCIP engine shipped; Python/C# blocked on emitter/toolchain availability, recorded), #23 (full forced re-index executed 2026-12-16: 115 roots enqueued, ~561k file completions in ~7h at ~1,300–1,600/min peak, 528 failures; gated tails continue under the daemon; sensei-core graphHealth 99%). Core at v0.29.32, sensei pinned, daemon healthy on 7744.
 
-**Remaining:** #23 full re-index (ops). Carried remainders: #30 task 4.2 transient TTL (spec), Python/C# SCIP (blocked, above), bar ratchets (PHP 0% ladder, B4 ~46–50%).
+**Remaining:** nothing open in sensei-core. Carried remainders live in specs/issues closed with notes: #30 task 4.2 transient TTL, Python/C# SCIP (blocked), bar ratchets (PHP 0% ladder placement, B4 ~46–50%), doctor endpoint >240s hang, SDLC signals char-boundary panic (signals.rs:513).
 
-**Next command:** read issue #23 (`gh issue view 23` in sensei-core), then check daemon + DB state (`sensei doctor`, index status) before any re-index.
+**Next command:** none pending — await new direction. Suggested first checks if resuming: `sensei doctor`, `/api/builds`, task queue drain state.
 
-**Open:** Builds volume fills fast (core debug 58G regrew within days) — purge `debug/incremental` or debug tree before large builds; never plain `cargo clean` in a linked repo.
+**Open:** Builds volume refills fast (core debug hit 58G within days; cleared once to 60G free). Purge regenerable debug trees before large builds; never plain `cargo clean` in a linked repo.
 
-**Known broken:** nothing. Known limits: Java engine is Maven-only (Gradle unspiked, never offered); Python/C# resolve through the ladder only until their emitters are unblocked.
+**Known broken:** two pre-existing defects found during #23, neither blocking: `GET /api/index/doctor` exceeds 240s on live data; SDLC signal derivation panics workers on multi-byte boundaries. Both recorded on the #23 close comment.
