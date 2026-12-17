@@ -75,26 +75,16 @@ pub async fn connect_team(
             .repository_id_for_key(key)
             .await?
             .ok_or_else(|| format!("matched repository vanished: {key}"))?;
-        pg.link_repository_to_workspace(&workspace_id, &repository_id, "manual")
-            .await?;
+        pg.link_repository_to_workspace(&workspace_id, &repository_id, "manual").await?;
     }
-    Ok(ConnectReport {
-        workspace_id,
-        workspace_created,
-        matched,
-        missing,
-    })
+    Ok(ConnectReport { workspace_id, workspace_created, matched, missing })
 }
 
 /// Where a missing team repo clones: `<watch_root>/<workspace>/<repo>`
 /// for a multi-repo workspace, `<watch_root>/<repo>` for a single-repo
 /// one (`workspace_slug=None`). The watch root is the user's choice —
 /// `~/Developer` here is one person's convention, not a default.
-pub fn clone_dest(
-    watch_root: &Path,
-    workspace_slug: Option<&str>,
-    repo_name: &str,
-) -> PathBuf {
+pub fn clone_dest(watch_root: &Path, workspace_slug: Option<&str>, repo_name: &str) -> PathBuf {
     match workspace_slug {
         Some(slug) => watch_root.join(slug).join(repo_name),
         None => watch_root.join(repo_name),
@@ -127,8 +117,7 @@ pub async fn clone_repository(clone_url: &str, dest: &Path) -> Result<(), String
         return Err(format!("already cloned: {}", dest.display()));
     }
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("create {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
     let url = ssh_clone_url(clone_url);
     let dest_s = dest.to_string_lossy().into_owned();
@@ -143,7 +132,8 @@ pub async fn clone_repository(clone_url: &str, dest: &Path) -> Result<(), String
             Ok(())
         } else {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            let tail: String = stderr.chars().rev().take(500).collect::<String>().chars().rev().collect();
+            let tail: String =
+                stderr.chars().rev().take(500).collect::<String>().chars().rev().collect();
             Err(format!("git clone {url} failed ({}): {tail}", out.status))
         }
     })

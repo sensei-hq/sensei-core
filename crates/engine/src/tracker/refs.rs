@@ -13,15 +13,13 @@ use sensei_store::pg_store::trackers::TrackerTaskRefRow;
 /// whose issue number does not parse.
 pub fn issue_ref(row: &TrackerTaskRefRow) -> Option<IssueRef> {
     let repo_key = row.scope.clone()?;
-    let state = row
-        .status_category
-        .as_deref()
-        .and_then(IssueState::from_status_category)
-        .or_else(|| match row.status.as_deref() {
+    let state = row.status_category.as_deref().and_then(IssueState::from_status_category).or_else(
+        || match row.status.as_deref() {
             Some("open") | Some("opened") | Some("OPEN") => Some(IssueState::Open),
             Some("closed") | Some("CLOSED") => Some(IssueState::Closed),
             _ => None,
-        })?;
+        },
+    )?;
     let url = issue_url(row, &repo_key)?;
     Some(IssueRef {
         id: row.id.to_string(),
@@ -48,11 +46,7 @@ fn issue_url(row: &TrackerTaskRefRow, repo_key: &str) -> Option<String> {
             let n = issue_number(&row.key)?;
             Some(format!("https://{repo_key}/-/issues/{n}"))
         }
-        "jira" => Some(format!(
-            "{}/browse/{}",
-            row.base_url.trim_end_matches('/'),
-            row.key
-        )),
+        "jira" => Some(format!("{}/browse/{}", row.base_url.trim_end_matches('/'), row.key)),
         _ => None,
     }
 }
@@ -60,11 +54,7 @@ fn issue_url(row: &TrackerTaskRefRow, repo_key: &str) -> Option<String> {
 /// The trailing `#<number>` of a forge issue key (`org/repo#42`).
 fn issue_number(key: &str) -> Option<&str> {
     let n = key.rsplit('#').next()?;
-    if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
-        Some(n)
-    } else {
-        None
-    }
+    if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) { Some(n) } else { None }
 }
 
 /// Every mappable live issue of a workspace, as wire references.
@@ -72,7 +62,8 @@ pub async fn issue_refs_for_workspace(
     pg: &PgStore,
     workspace_id: uuid::Uuid,
 ) -> Result<Vec<IssueRef>, String> {
-    Ok(pg.tracker_task_refs_for_workspace(workspace_id)
+    Ok(pg
+        .tracker_task_refs_for_workspace(workspace_id)
         .await?
         .iter()
         .filter_map(issue_ref)

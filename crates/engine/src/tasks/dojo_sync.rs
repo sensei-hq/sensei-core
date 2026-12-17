@@ -1071,9 +1071,7 @@ fn parse_ls_remote_symref_head(output: &str) -> Option<String> {
 fn parse_ls_remote_heads(output: &str) -> Vec<String> {
     output
         .lines()
-        .filter_map(|line| {
-            line.split_once('\t').and_then(|(_, r)| r.strip_prefix("refs/heads/"))
-        })
+        .filter_map(|line| line.split_once('\t').and_then(|(_, r)| r.strip_prefix("refs/heads/")))
         .map(str::to_string)
         .collect()
 }
@@ -1103,18 +1101,13 @@ fn ls_remote(dir: &str, args: &[&str]) -> Result<Option<String>, String> {
 /// branch + `develop` from any checkout via `git ls-remote` and store
 /// the seed. A remote that cannot be asked leaves the set empty (the
 /// caller records the resulting skips) — seeding retries next cycle.
-async fn ensure_tracked_branches(
-    pg: &PgStore,
-    repo_key: &str,
-) -> Result<Vec<String>, String> {
+async fn ensure_tracked_branches(pg: &PgStore, repo_key: &str) -> Result<Vec<String>, String> {
     let existing = pg.repository_tracked_branches(repo_key).await?;
     if !existing.is_empty() {
         return Ok(existing);
     }
     for checkout in pg.graph_checkouts(repo_key).await? {
-        let Some(symref) =
-            ls_remote(&checkout.abs_path, &["--symref", "origin", "HEAD"])?
-        else {
+        let Some(symref) = ls_remote(&checkout.abs_path, &["--symref", "origin", "HEAD"])? else {
             continue;
         };
         let Some(default) = parse_ls_remote_symref_head(&symref) else {
@@ -5102,11 +5095,7 @@ mod tests {
 
         #[test]
         fn seed_rule_is_default_plus_develop_when_present() {
-            let heads = vec![
-                "main".to_string(),
-                "develop".to_string(),
-                "feat/x".to_string(),
-            ];
+            let heads = vec!["main".to_string(), "develop".to_string(), "feat/x".to_string()];
             assert_eq!(
                 seed_tracked_branches("main", &heads),
                 vec!["main".to_string(), "develop".to_string()]
@@ -5379,9 +5368,7 @@ mod tests {
             let c = checkout(&pg, "develop").await;
             let plane = StubPlane::default();
             // The fixture seeded tracked=[develop]; the plan echoes nothing.
-            push_graphs(&pg, "p", "tok", &plane, &plan_tracking(&c.repo_key, &[]))
-                .await
-                .unwrap();
+            push_graphs(&pg, "p", "tok", &plane, &plan_tracking(&c.repo_key, &[])).await.unwrap();
             assert!(plane.graph_pushes.lock().unwrap().is_empty());
             assert_eq!(
                 state(&pg, &format!("{}@develop", c.repo_key)).await,
@@ -5396,9 +5383,7 @@ mod tests {
             let c = checkout(&pg, "develop").await;
             // Locally only main is tracked; the plan offering develop must not
             // make the daemon push a branch it does not track (#19 1.5).
-            pg.set_repository_tracked_branches(&c.repo_key, &["main".to_string()])
-                .await
-                .unwrap();
+            pg.set_repository_tracked_branches(&c.repo_key, &["main".to_string()]).await.unwrap();
             let plane = StubPlane::default();
             push_graphs(&pg, "p", "tok", &plane, &plan_tracking(&c.repo_key, &["develop"]))
                 .await

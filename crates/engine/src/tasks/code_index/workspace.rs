@@ -39,10 +39,7 @@ pub async fn resolve_workspace(
     // Stored membership first (#19 2.1): a junction row for this repo's
     // canonical repository is a user placement, and placements outrank
     // every hint the scan can derive from disk.
-    if let Some(stored) = pg
-        .workspace_for_repository_path(&repo_path.to_string_lossy())
-        .await?
-    {
+    if let Some(stored) = pg.workspace_for_repository_path(&repo_path.to_string_lossy()).await? {
         return Ok((stored, false));
     }
     let fm = sensei_indexer::adapters::metadata::read_frontmatter(repo_path).unwrap_or_default();

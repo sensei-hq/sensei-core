@@ -1611,9 +1611,7 @@ async fn repository_tracked_branches_round_trip_and_unknown_repo_is_empty() {
         "the column default is the empty set (not yet seeded)"
     );
     assert!(
-        s.set_repository_tracked_branches(&key, &["main".into(), "develop".into()])
-            .await
-            .unwrap()
+        s.set_repository_tracked_branches(&key, &["main".into(), "develop".into()]).await.unwrap()
     );
     assert_eq!(
         s.repository_tracked_branches(&key).await.unwrap(),
@@ -1625,11 +1623,7 @@ async fn repository_tracked_branches_round_trip_and_unknown_repo_is_empty() {
             .unwrap(),
         "unknown repo_key → false, never a silent insert"
     );
-    assert!(s
-        .repository_tracked_branches("test/no-such-repo-xyz")
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(s.repository_tracked_branches("test/no-such-repo-xyz").await.unwrap().is_empty());
     sqlx_core::query::query("DELETE FROM sensei.repositories WHERE repo_key = $1")
         .bind(&key)
         .execute(s.pool())

@@ -1864,10 +1864,7 @@ impl PgStore {
     /// that is a proper ancestor of it (#19 1.6). `None` when no root
     /// encloses the path (detach is then not honourable). A root never
     /// covers itself: the match requires a `/` boundary below the root.
-    pub async fn covering_watch_root(
-        &self,
-        path: &str,
-    ) -> Result<Option<uuid::Uuid>, String> {
+    pub async fn covering_watch_root(&self, path: &str) -> Result<Option<uuid::Uuid>, String> {
         let p = path.trim_end_matches('/');
         sqlx_core::query_scalar::query_scalar(
             "SELECT id FROM sensei.folders_to_watch \
@@ -1891,14 +1888,13 @@ impl PgStore {
         parent_id: &uuid::Uuid,
     ) -> Result<u64, String> {
         let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
-        let moved = sqlx_core::query::query(
-            "UPDATE sensei.folders SET root_id = $2 WHERE root_id = $1",
-        )
-        .bind(id)
-        .bind(parent_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+        let moved =
+            sqlx_core::query::query("UPDATE sensei.folders SET root_id = $2 WHERE root_id = $1")
+                .bind(id)
+                .bind(parent_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
         sqlx_core::query::query("DELETE FROM sensei.folders_to_watch WHERE id = $1")
             .bind(id)
             .execute(&mut *tx)

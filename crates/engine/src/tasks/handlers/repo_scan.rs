@@ -3192,18 +3192,12 @@ public class Customer { public int Id { get; set; } public string Name { get; se
         let leaf = format!("proj-{uniq}");
         let repo = t.path().join(&leaf);
         std::fs::create_dir_all(&repo).unwrap();
-        std::fs::write(
-            repo.join("README.md"),
-            format!("---\nworkspace: fm-{uniq}\n---\n# r\n"),
-        )
-        .unwrap();
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: fm-{uniq}\n---\n# r\n"))
+            .unwrap();
 
         // The stored placement: workspace Y owns this repository.
-        let stored = ctx
-            .pg()
-            .create_workspace(&format!("stored-{uniq}"), None, None)
-            .await
-            .unwrap();
+        let stored =
+            ctx.pg().create_workspace(&format!("stored-{uniq}"), None, None).await.unwrap();
         let (fa, rid) = sensei_store::pg_store::test_support::create_test_repo_folder(
             ctx.pg(),
             &leaf,
@@ -3212,10 +3206,7 @@ public class Customer { public int Id { get; set; } public string Name { get; se
             "git",
         )
         .await;
-        ctx.pg()
-            .link_repository_to_workspace(&stored, &rid, "manual")
-            .await
-            .unwrap();
+        ctx.pg().link_repository_to_workspace(&stored, &rid, "manual").await.unwrap();
 
         let (resolved, created) =
             crate::tasks::code_index::workspace::resolve_workspace(ctx.pg(), &repo, &leaf)

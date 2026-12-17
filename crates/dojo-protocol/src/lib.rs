@@ -583,10 +583,7 @@ mod reference_contract_tests {
         assert_eq!(serde_json::to_value(IssueState::Closed).unwrap(), "closed");
         assert_eq!(IssueState::from_status_category("done"), Some(IssueState::Closed));
         assert_eq!(IssueState::from_status_category("new"), Some(IssueState::Open));
-        assert_eq!(
-            IssueState::from_status_category("indeterminate"),
-            Some(IssueState::Open)
-        );
+        assert_eq!(IssueState::from_status_category("indeterminate"), Some(IssueState::Open));
         assert_eq!(IssueState::from_status_category("undefined"), None);
         assert_eq!(IssueState::from_status_category("bogus"), None);
     }
