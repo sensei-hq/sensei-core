@@ -1844,7 +1844,7 @@ async fn tracker_task_refs_for_workspace_returns_live_tasks_only() {
     assert_eq!(rows[0].base_url, "https://jira.example.com");
 
     sqlx_core::query::query("DELETE FROM sensei.trackers WHERE id = ANY($1)")
-        .bind(&[tid, other_tid])
+        .bind([tid, other_tid])
         .execute(s.pool())
         .await
         .unwrap();
