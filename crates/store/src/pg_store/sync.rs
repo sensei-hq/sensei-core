@@ -894,6 +894,24 @@ impl PgStore {
         .map_err(|e| format!("list_canonical_repositories: {e}"))
     }
 
+    /// Canonical repositories NOT linked to `workspace_id` — the
+    /// membership picker's candidate set (#19 phase 2.1 UI).
+    pub async fn candidate_repositories_for_workspace(
+        &self,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, String, String)>, String> {
+        sqlx_core::query_as::query_as(
+            "SELECT r.id, r.repo_key, r.name FROM sensei.repositories r \
+              WHERE NOT EXISTS (SELECT 1 FROM sensei.repositories_in_workspaces j \
+                                 WHERE j.repository_id = r.id AND j.workspace_id = $1) \
+              ORDER BY r.repo_key",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("candidate_repositories_for_workspace: {e}"))
+    }
+
     pub async fn has_repository_key(&self, repo_key: &str) -> Result<bool, String> {
         sqlx_core::query_scalar::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM sensei.repositories WHERE repo_key = $1)",
