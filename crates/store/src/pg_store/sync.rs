@@ -875,6 +875,48 @@ impl PgStore {
         .map_err(|e| format!("has_repository_key({repo_key}): {e}"))
     }
 
+    /// The branches this daemon tracks for graph sync of `repo_key` — the
+    /// single local source (#19 phase 1.5). Empty when the repository is
+    /// unknown or not yet seeded; seeding (default branch + `develop` from
+    /// remote heads) is the engine's job, this is only the store.
+    pub async fn repository_tracked_branches(
+        &self,
+        repo_key: &str,
+    ) -> Result<Vec<String>, String> {
+        let branches: Option<Vec<String>> = sqlx_core::query_scalar::query_scalar(
+            "SELECT tracked_branches FROM sensei.repositories WHERE repo_key = $1",
+        )
+        .bind(repo_key)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| format!("repository_tracked_branches({repo_key}): {e}"))?;
+        // No row (unknown repo_key) reads as the empty set, like unseeded.
+        Ok(match branches {
+            Some(b) => b,
+            None => Vec::new(),
+        })
+    }
+
+    /// Replace the tracked-branch set for `repo_key`, stored verbatim
+    /// (callers normalise). `false` when no repository row matches —
+    /// never a silent insert of a repository the scanner never saw.
+    pub async fn set_repository_tracked_branches(
+        &self,
+        repo_key: &str,
+        branches: &[String],
+    ) -> Result<bool, String> {
+        let r = sqlx_core::query::query(
+            "UPDATE sensei.repositories SET tracked_branches = $2, modified_at = now() \
+             WHERE repo_key = $1",
+        )
+        .bind(repo_key)
+        .bind(branches)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| format!("set_repository_tracked_branches({repo_key}): {e}"))?;
+        Ok(r.rows_affected() > 0)
+    }
+
     /// **THE OFFER SET** — every locally-scanned repository with a cross-install
     /// identity, i.e. every repository the user CLONED.
     ///

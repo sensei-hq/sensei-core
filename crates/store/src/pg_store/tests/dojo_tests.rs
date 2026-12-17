@@ -1594,3 +1594,45 @@ async fn a_sync_row_says_which_identity_synced_it() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn repository_tracked_branches_round_trip_and_unknown_repo_is_empty() {
+    let s = pg_store().await;
+    let key = format!("test/tracked-{}", uuid::Uuid::new_v4());
+    sqlx_core::query::query(
+        "INSERT INTO sensei.repositories (repo_key, name) VALUES ($1, 'tracked-test')",
+    )
+    .bind(&key)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    assert!(
+        s.repository_tracked_branches(&key).await.unwrap().is_empty(),
+        "the column default is the empty set (not yet seeded)"
+    );
+    assert!(
+        s.set_repository_tracked_branches(&key, &["main".into(), "develop".into()])
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        s.repository_tracked_branches(&key).await.unwrap(),
+        vec!["main".to_string(), "develop".to_string()]
+    );
+    assert!(
+        !s.set_repository_tracked_branches("test/no-such-repo-xyz", &["main".into()])
+            .await
+            .unwrap(),
+        "unknown repo_key → false, never a silent insert"
+    );
+    assert!(s
+        .repository_tracked_branches("test/no-such-repo-xyz")
+        .await
+        .unwrap()
+        .is_empty());
+    sqlx_core::query::query("DELETE FROM sensei.repositories WHERE repo_key = $1")
+        .bind(&key)
+        .execute(s.pool())
+        .await
+        .unwrap();
+}

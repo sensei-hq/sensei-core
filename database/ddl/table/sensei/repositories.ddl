@@ -33,6 +33,7 @@ create table if not exists repositories (
 , modified_at  timestamptz not null default now()
 , visibility   repo_visibility not null default 'private'
 , synced_at    timestamptz
+, tracked_branches text[] not null default '{}'
 );
 
 comment on table repositories is
@@ -69,3 +70,5 @@ comment on column repositories.modified_at
      is 'Timestamp of the last modification to this row.';
 comment on column repositories.visibility
      is 'Whether this repository participates in sync. Private by default: sync is gated on authentication, but signing in should not silently start sharing a repo the user never chose to share.';
+comment on column repositories.tracked_branches
+     is 'Branches whose code graph this daemon tracks for sync — the single local source (#19 phase 1.5): seeded default branch + develop from remote heads, user-extensible. Empty = not yet seeded. The dōjō plan only echoes acceptance; it never originates this set.';
