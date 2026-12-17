@@ -880,6 +880,20 @@ impl PgStore {
         .map_err(|e| format!("repository_id_for_key({repo_key}): {e}"))
     }
 
+    /// Every canonical repository the scanner has registered, for the
+    /// workspace membership picker (#19 phase 2.1 UI). Ordered by
+    /// `repo_key` so the picker reads/dedupes predictably.
+    pub async fn list_canonical_repositories(
+        &self,
+    ) -> Result<Vec<(uuid::Uuid, String, String)>, String> {
+        sqlx_core::query_as::query_as(
+            "SELECT id, repo_key, name FROM sensei.repositories ORDER BY repo_key",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("list_canonical_repositories: {e}"))
+    }
+
     pub async fn has_repository_key(&self, repo_key: &str) -> Result<bool, String> {
         sqlx_core::query_scalar::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM sensei.repositories WHERE repo_key = $1)",

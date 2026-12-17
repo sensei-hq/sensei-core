@@ -889,26 +889,34 @@ impl PgStore {
         workspace_id: &uuid::Uuid,
         roots_only: bool,
     ) -> Result<Vec<serde_json::Value>, String> {
-        let rows: Vec<(uuid::Uuid, String, String, String, String, Option<String>)> =
-            sqlx_core::query_as::query_as(
-                "SELECT f.id, f.kind::text, f.name, f.path, f.abs_path, f.role::text
+        let rows: Vec<(
+            uuid::Uuid,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<uuid::Uuid>,
+        )> = sqlx_core::query_as::query_as(
+            "SELECT f.id, f.kind::text, f.name, f.path, f.abs_path, f.role::text, f.repository_id
              FROM sensei.folders f
              JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
              WHERE fp.workspace_id = $1
                AND ($2 = false OR f.kind::text IN ('git','standalone'))
              ORDER BY f.path",
-            )
-            .bind(workspace_id)
-            .bind(roots_only)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| e.to_string())?;
+        )
+        .bind(workspace_id)
+        .bind(roots_only)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
         Ok(rows
             .into_iter()
-            .map(|(id, kind, name, path, abs, role)| {
+            .map(|(id, kind, name, path, abs, role, repository_id)| {
                 serde_json::json!({
                     "id": id, "kind": kind, "name": name,
                     "path": path, "abs_path": abs, "role": role,
+                    "repository_id": repository_id,
                 })
             })
             .collect())
