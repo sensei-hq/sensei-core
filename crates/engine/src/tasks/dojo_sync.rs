@@ -606,9 +606,33 @@ async fn plan_persona(
         return Ok(None);
     }
 
-    let inputs: Vec<RepoInput<'_>> = offered
-        .iter()
-        .map(|r| RepoInput {
+    // The mark is taken BEFORE the first network call, not just before the plan.
+    // Registration is the first thing that talks to the dōjō, so a `?` here
+    // aborted the persona before any `mark_sync_error` could run — leaving the
+    // row from the last good pass reading `synced` while nothing worked. That is
+    // the exact failure the plan row exists to prevent, and it was unguarded for
+    // the call that fails FIRST when a dōjō is down. Tracked-branch seeding
+    // (ls-remote) is a network call too, so the mark precedes it (#19 1.5).
+    let mark = SyncMark { entity: PLAN_ENTITY, key: persona, direction: "pull", persona };
+
+    let mut inputs: Vec<RepoInput<'_>> = Vec::with_capacity(offered.len());
+    for r in &offered {
+        // Seed + carry the daemon-owned tracked set (#19 1.5): the dōjō
+        // echoes acceptance in the plan, it never originates branches.
+        let tracked_branches = match ensure_tracked_branches(pg, &r.repo_key).await {
+            Ok(b) => b,
+            Err(e) => {
+                return Err(record_plane_failure(
+                    pg,
+                    std::slice::from_ref(&mark),
+                    persona,
+                    "tracked-branch seeding",
+                    e,
+                )
+                .await);
+            }
+        };
+        inputs.push(RepoInput {
             repo_key: &r.repo_key,
             remote_url: r.remote_url.as_deref(),
             name: &r.name,
@@ -617,16 +641,9 @@ async fn plan_persona(
                 .workspace
                 .as_ref()
                 .map(|p| RepoWorkspaceInput { slug: &p.slug, name: &p.name }),
-        })
-        .collect();
-
-    // The mark is taken BEFORE the first network call, not just before the plan.
-    // Registration is the first thing that talks to the dōjō, so a `?` here
-    // aborted the persona before any `mark_sync_error` could run — leaving the
-    // row from the last good pass reading `synced` while nothing worked. That is
-    // the exact failure the plan row exists to prevent, and it was unguarded for
-    // the call that fails FIRST when a dōjō is down.
-    let mark = SyncMark { entity: PLAN_ENTITY, key: persona, direction: "pull", persona };
+            tracked_branches,
+        });
+    }
 
     let registered = register_offer(pg, persona, token, plane, &inputs, &mark).await?;
 
@@ -1030,12 +1047,97 @@ fn offer_digest(
     digest_of("registration offer", &(offer, memberships, day.to_string()))
 }
 
+/// The seed rule for a repository's tracked-branch set (#19 1.5): the
+/// remote's default branch, plus `develop` when the remote has it.
+/// User-extensible afterwards; this is only the initial set.
+fn seed_tracked_branches(default: &str, heads: &[String]) -> Vec<String> {
+    let mut out = vec![default.to_string()];
+    if default != "develop" && heads.iter().any(|h| h == "develop") {
+        out.push("develop".to_string());
+    }
+    out
+}
+
+/// `ref: refs/heads/<default>\tHEAD` out of `git ls-remote --symref`.
+fn parse_ls_remote_symref_head(output: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let rest = line.strip_prefix("ref: refs/heads/")?;
+        let (branch, _) = rest.split_once('\t')?;
+        Some(branch.to_string())
+    })
+}
+
+/// Branch names out of `git ls-remote --heads` (`<sha>\trefs/heads/<name>`).
+fn parse_ls_remote_heads(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            line.split_once('\t').and_then(|(_, r)| r.strip_prefix("refs/heads/"))
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// `git ls-remote` in a checkout. A remote that refuses (offline, no
+/// auth) is `Ok(None)` — seeding stays pending and the push gate records
+/// the resulting skips. A git binary that cannot run at all is a real
+/// error and propagates: silently unseeded would mask a broken machine.
+fn ls_remote(dir: &str, args: &[&str]) -> Result<Option<String>, String> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .arg("ls-remote")
+        .args(args)
+        .output()
+        .map_err(|e| format!("ls-remote in {dir} could not run: {e}"))?;
+    if out.status.success() {
+        Ok(Some(String::from_utf8_lossy(&out.stdout).into_owned()))
+    } else {
+        tracing::warn!(dir, args = ?args, status = %out.status, "dojo_sync: ls-remote failed");
+        Ok(None)
+    }
+}
+
+/// The repository's daemon-owned tracked-branch set, seeded on first use
+/// (#19 1.5): read the store; when empty, learn the remote's default
+/// branch + `develop` from any checkout via `git ls-remote` and store
+/// the seed. A remote that cannot be asked leaves the set empty (the
+/// caller records the resulting skips) — seeding retries next cycle.
+async fn ensure_tracked_branches(
+    pg: &PgStore,
+    repo_key: &str,
+) -> Result<Vec<String>, String> {
+    let existing = pg.repository_tracked_branches(repo_key).await?;
+    if !existing.is_empty() {
+        return Ok(existing);
+    }
+    for checkout in pg.graph_checkouts(repo_key).await? {
+        let Some(symref) =
+            ls_remote(&checkout.abs_path, &["--symref", "origin", "HEAD"])?
+        else {
+            continue;
+        };
+        let Some(default) = parse_ls_remote_symref_head(&symref) else {
+            continue;
+        };
+        let heads = match ls_remote(&checkout.abs_path, &["--heads", "origin"])? {
+            Some(o) => parse_ls_remote_heads(&o),
+            None => Vec::new(),
+        };
+        let seeded = seed_tracked_branches(&default, &heads);
+        pg.set_repository_tracked_branches(repo_key, &seeded).await?;
+        return Ok(seeded);
+    }
+    Ok(vec![])
+}
+
 /// Push the code graph of every tracked branch this persona has a checkout of
 /// (#225; graph-sync.md §5, §9). Returns the number of batches sent.
 ///
 /// Each (repository, branch) records its outcome in `sensei.sync_state` under
 /// `repository_graph`, keyed `<repo_key>@<branch>`: synced, skipped with why
-/// (`not_a_tracked_branch`, `index_not_current`), or the error. One checkout's
+/// (`not_a_tracked_branch`, `not_in_dojo_plan`, `index_not_current`), or the
+/// error. One checkout's
 /// failure does not stop the others.
 async fn push_graphs(
     pg: &PgStore,
@@ -1045,8 +1147,14 @@ async fn push_graphs(
     plan: &user_plane::SyncPlan,
 ) -> Result<usize, String> {
     let mut sent = 0;
-    for repo in plan.allowed.iter().filter(|r| !r.graph_branches.is_empty()) {
-        let tracked: std::collections::HashSet<&str> =
+    for repo in plan.allowed.iter() {
+        // Two gates, one source each (#19 1.5): the branch must be in the
+        // daemon-owned tracked set AND echoed in the dōjō plan. The plan
+        // can only narrow (acceptance) — it can never widen the local set.
+        let local = ensure_tracked_branches(pg, &repo.repo_key).await?;
+        let tracked_local: std::collections::HashSet<&str> =
+            local.iter().map(|b| b.as_str()).collect();
+        let accepted: std::collections::HashSet<&str> =
             repo.graph_branches.iter().map(|b| b.branch.as_str()).collect();
         // Two checkouts of one branch (two clones of main): the first one pushed
         // speaks for the branch this cycle.
@@ -1055,8 +1163,12 @@ async fn push_graphs(
             let Some(branch) = checkout.branch.clone() else { continue };
             let key = format!("{}@{}", repo.repo_key, branch);
             let mark = SyncMark { entity: GRAPH_ENTITY, key: &key, direction: "push", persona };
-            if !tracked.contains(branch.as_str()) {
+            if !tracked_local.contains(branch.as_str()) {
                 pg.mark_sync_skipped(&mark, "not_a_tracked_branch").await?;
+                continue;
+            }
+            if !accepted.contains(branch.as_str()) {
+                pg.mark_sync_skipped(&mark, "not_in_dojo_plan").await?;
                 continue;
             }
             if pushed_branches.contains(&branch) {
@@ -3802,16 +3914,15 @@ mod tests {
     #[test]
     fn the_offer_fingerprint_moves_with_the_day_the_offer_and_the_memberships() {
         let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
-        let offer = [RepoInput {
-            repo_key: "github.com/a/b",
+        let bare = |repo_key: &'static str, name: &'static str| RepoInput {
+            repo_key,
             remote_url: None,
-            name: "b",
+            name,
             workspace: None,
-        }];
-        let more = [
-            RepoInput { repo_key: "github.com/a/b", remote_url: None, name: "b", workspace: None },
-            RepoInput { repo_key: "github.com/a/c", remote_url: None, name: "c", workspace: None },
-        ];
+            tracked_branches: vec![],
+        };
+        let offer = [bare("github.com/a/b", "b")];
+        let more = [bare("github.com/a/b", "b"), bare("github.com/a/c", "c")];
         let joined = ["m1:github.com/acme".to_string()];
         let base = offer_digest(&offer, &[], day).unwrap();
 
@@ -4929,6 +5040,11 @@ mod tests {
             .fetch_one(pg.pool())
             .await
             .unwrap();
+            // The daemon-owned tracked set (#19 1.5): the fixture's checkout is
+            // tracked locally, so gate tests exercise the dojo-acceptance side.
+            pg.set_repository_tracked_branches(&repo_key, &[indexed_branch.to_string()])
+                .await
+                .unwrap();
             let folder = uuid::Uuid::new_v4();
             sqlx_core::query::query(
                 "insert into sensei.folders(id, root_id, kind, name, path, abs_path, repository_id, branch) \
@@ -4982,6 +5098,41 @@ mod tests {
                 .execute(pg.pool())
                 .await
                 .unwrap();
+        }
+
+        #[test]
+        fn seed_rule_is_default_plus_develop_when_present() {
+            let heads = vec![
+                "main".to_string(),
+                "develop".to_string(),
+                "feat/x".to_string(),
+            ];
+            assert_eq!(
+                seed_tracked_branches("main", &heads),
+                vec!["main".to_string(), "develop".to_string()]
+            );
+            assert_eq!(
+                seed_tracked_branches("master", &["master".into(), "main".into()]),
+                vec!["master".to_string()],
+                "no develop on the remote → default only, never a guessed main"
+            );
+            assert_eq!(
+                seed_tracked_branches("develop", &heads),
+                vec!["develop".to_string()],
+                "develop as default is not duplicated"
+            );
+        }
+
+        #[test]
+        fn ls_remote_parsing_reads_symref_and_heads() {
+            let symref = "ref: refs/heads/main\tHEAD\n0123abc\tHEAD\n";
+            assert_eq!(parse_ls_remote_symref_head(symref).as_deref(), Some("main"));
+            assert_eq!(parse_ls_remote_symref_head("0123abc\tHEAD\n"), None);
+            let heads = "0123\trefs/heads/main\n4567\trefs/heads/feature/x\n";
+            assert_eq!(
+                parse_ls_remote_heads(heads),
+                vec!["main".to_string(), "feature/x".to_string()]
+            );
         }
 
         fn plan_tracking(repo_key: &str, branches: &[&str]) -> SyncPlan {
@@ -5217,6 +5368,44 @@ mod tests {
             assert!(plane.graph_pushes.lock().unwrap().is_empty());
             assert_eq!(
                 state(&pg, &format!("{}@main", c.repo_key)).await,
+                Some(("skipped".into(), Some("not_in_dojo_plan".into())))
+            );
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn a_locally_tracked_branch_absent_from_the_plan_is_skipped_as_not_in_dojo_plan() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "develop").await;
+            let plane = StubPlane::default();
+            // The fixture seeded tracked=[develop]; the plan echoes nothing.
+            push_graphs(&pg, "p", "tok", &plane, &plan_tracking(&c.repo_key, &[]))
+                .await
+                .unwrap();
+            assert!(plane.graph_pushes.lock().unwrap().is_empty());
+            assert_eq!(
+                state(&pg, &format!("{}@develop", c.repo_key)).await,
+                Some(("skipped".into(), Some("not_in_dojo_plan".into())))
+            );
+            drop_checkout(&pg, c).await;
+        }
+
+        #[tokio::test]
+        async fn the_dojo_plan_cannot_widen_the_local_tracked_set() {
+            let pg = PgStore::connect_test().await.unwrap();
+            let c = checkout(&pg, "develop").await;
+            // Locally only main is tracked; the plan offering develop must not
+            // make the daemon push a branch it does not track (#19 1.5).
+            pg.set_repository_tracked_branches(&c.repo_key, &["main".to_string()])
+                .await
+                .unwrap();
+            let plane = StubPlane::default();
+            push_graphs(&pg, "p", "tok", &plane, &plan_tracking(&c.repo_key, &["develop"]))
+                .await
+                .unwrap();
+            assert!(plane.graph_pushes.lock().unwrap().is_empty());
+            assert_eq!(
+                state(&pg, &format!("{}@develop", c.repo_key)).await,
                 Some(("skipped".into(), Some("not_a_tracked_branch".into())))
             );
             drop_checkout(&pg, c).await;

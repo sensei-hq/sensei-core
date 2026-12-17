@@ -204,6 +204,11 @@ pub struct RepoInput<'a> {
     /// Omitted, never `null`, when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace: Option<RepoWorkspaceInput<'a>>,
+    /// Branches this daemon tracks for graph sync (#19 1.5): offered so the
+    /// dōjō echoes acceptance in the plan; the local set is authoritative.
+    /// Omitted when none are tracked (not yet seeded).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracked_branches: Vec<String>,
 }
 
 /// A workspace as a registration names it — the slug and name a relay run
@@ -935,7 +940,13 @@ mod tests {
     }
 
     fn input(key: &str) -> RepoInput<'_> {
-        RepoInput { repo_key: key, remote_url: None, name: key, workspace: None }
+        RepoInput {
+            repo_key: key,
+            remote_url: None,
+            name: key,
+            workspace: None,
+            tracked_branches: vec![],
+        }
     }
 
     /// The dōjō runs on Cloudflare Workers, which cap the outbound calls one
@@ -1421,13 +1432,22 @@ mod repo_input_workspace_tests {
             remote_url: None,
             name: "b",
             workspace: Some(RepoWorkspaceInput { slug: "sensei", name: "sensei" }),
+            tracked_branches: vec!["main".into(), "develop".into()],
         };
         let v = serde_json::to_value(&with).unwrap();
         assert_eq!(v["workspace"], serde_json::json!({ "slug": "sensei", "name": "sensei" }));
         assert!(v.get("project").is_none(), "the old key is gone from the wire");
-        let without =
-            RepoInput { repo_key: "github.com/a/b", remote_url: None, name: "b", workspace: None };
-        assert!(serde_json::to_value(&without).unwrap().get("workspace").is_none());
+        assert_eq!(v["tracked_branches"], serde_json::json!(["main", "develop"]));
+        let without = RepoInput {
+            repo_key: "github.com/a/b",
+            remote_url: None,
+            name: "b",
+            workspace: None,
+            tracked_branches: vec![],
+        };
+        let without_v = serde_json::to_value(&without).unwrap();
+        assert!(without_v.get("workspace").is_none());
+        assert!(without_v.get("tracked_branches").is_none(), "empty tracked set is omitted");
     }
 
     #[test]
