@@ -894,6 +894,57 @@ impl PgStore {
         .map_err(|e| format!("list_canonical_repositories: {e}"))
     }
 
+    /// One workspace member's clone state (#19 phase 2.2 group-together):
+    /// the shallowest folder carrying the repository (the anchor — child
+    /// folders sort deeper), or None when the member was never cloned
+    /// locally. `remote_url` is the clone source for the uncloned case.
+    pub async fn workspace_member_folders(
+        &self,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<
+        Vec<(uuid::Uuid, String, String, Option<String>, Option<uuid::Uuid>, Option<String>)>,
+        String,
+    > {
+        sqlx_core::query_as::query_as(
+            "SELECT r.id, r.repo_key, r.name, r.remote_url, f.id, f.abs_path \
+             FROM sensei.repositories_in_workspaces j \
+             JOIN sensei.repositories r ON r.id = j.repository_id \
+             LEFT JOIN LATERAL ( \
+               SELECT id, abs_path FROM sensei.folders f2 \
+               WHERE f2.repository_id = r.id \
+               ORDER BY length(f2.abs_path) ASC \
+               LIMIT 1 \
+             ) f ON true \
+             WHERE j.workspace_id = $1 \
+             ORDER BY r.repo_key",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("workspace_member_folders: {e}"))
+    }
+
+    /// Point a folder row at a new absolute path after its directory was
+    /// physically moved (#19 phase 2.2). Child folder rows under the old
+    /// path go stale until the rescan the caller enqueues re-registers
+    /// them. Returns rows affected — 0 for an unknown folder, never a
+    /// silent success.
+    pub async fn set_folder_path(
+        &self,
+        folder_id: &uuid::Uuid,
+        abs_path: &str,
+    ) -> Result<u64, String> {
+        sqlx_core::query::query(
+            "UPDATE sensei.folders SET abs_path = $2, modified_at = now() WHERE id = $1",
+        )
+        .bind(folder_id)
+        .bind(abs_path)
+        .execute(&self.pool)
+        .await
+        .map(|r| r.rows_affected())
+        .map_err(|e| format!("set_folder_path({folder_id}): {e}"))
+    }
+
     /// Canonical repositories NOT linked to `workspace_id` — the
     /// membership picker's candidate set (#19 phase 2.1 UI).
     pub async fn candidate_repositories_for_workspace(
@@ -926,10 +977,7 @@ impl PgStore {
     /// single local source (#19 phase 1.5). Empty when the repository is
     /// unknown or not yet seeded; seeding (default branch + `develop` from
     /// remote heads) is the engine's job, this is only the store.
-    pub async fn repository_tracked_branches(
-        &self,
-        repo_key: &str,
-    ) -> Result<Vec<String>, String> {
+    pub async fn repository_tracked_branches(&self, repo_key: &str) -> Result<Vec<String>, String> {
         let branches: Option<Vec<String>> = sqlx_core::query_scalar::query_scalar(
             "SELECT tracked_branches FROM sensei.repositories WHERE repo_key = $1",
         )
@@ -1186,5 +1234,87 @@ mod shortfall_tracker_tests {
             n = t.record_shortfall(&never);
         }
         assert_eq!(n, ShortfallTracker::LOUD_AFTER, "the unconfirmed date still goes loud at 3");
+    }
+}
+
+#[cfg(test)]
+mod group_together_tests {
+    use super::*;
+
+    // #19 phase 2.2: grouping a workspace together on disk needs each
+    // member's repo-root (anchor) folder — never a child folder — and an
+    // honest None for a member that was never cloned locally.
+    #[tokio::test]
+    async fn member_folders_returns_shallowest_folder_and_none_for_uncloned() {
+        let pg = PgStore::test_store().await;
+        let ws = pg
+            .create_workspace(&format!("_test:group:{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let uniq = uuid::Uuid::new_v4();
+        let rid = crate::pg_store::test_support::seed_bare_repository(&pg, &ws, &uniq).await;
+        sqlx_core::query::query(
+            "INSERT INTO sensei.folders(root_id, kind, name, path, abs_path, repository_id) \
+             VALUES('00000000-0000-0000-0000-000000000001', 'folder'::sensei.folder_kind, 'sub', 'sub', $1, $2)",
+        )
+        .bind(format!("/_test/bare-{uniq}/sub"))
+        .bind(rid)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+        let (rid2,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+            "INSERT INTO sensei.repositories(repo_key, name) VALUES($1, $2) RETURNING id",
+        )
+        .bind(format!("test/group-uncloned-{uniq}"))
+        .bind(format!("group-uncloned-{uniq}"))
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        pg.link_workspace_repository(&ws, &rid2).await.unwrap();
+
+        let members = pg.workspace_member_folders(&ws).await.unwrap();
+        assert_eq!(members.len(), 2);
+        let cloned = members.iter().find(|m| m.0 == rid).expect("seeded member");
+        assert_eq!(
+            cloned.5.as_deref(),
+            Some(format!("/_test/bare-{uniq}").as_str()),
+            "the anchor folder, not its child"
+        );
+        assert!(cloned.4.is_some(), "cloned member carries its folder id");
+        let uncloned = members.iter().find(|m| m.0 == rid2).expect("uncloned member");
+        assert_eq!(uncloned.4, None);
+        assert_eq!(uncloned.5, None);
+    }
+
+    #[tokio::test]
+    async fn set_folder_path_moves_the_row_and_reports_a_missing_folder() {
+        let pg = PgStore::test_store().await;
+        let ws = pg
+            .create_workspace(&format!("_test:groupmove:{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let uniq = uuid::Uuid::new_v4();
+        let rid = crate::pg_store::test_support::seed_bare_repository(&pg, &ws, &uniq).await;
+        let (fid,): (uuid::Uuid,) =
+            sqlx_core::query_as::query_as("SELECT id FROM sensei.folders WHERE repository_id = $1")
+                .bind(rid)
+                .fetch_one(pg.pool())
+                .await
+                .unwrap();
+
+        let moved = format!("/_test/grouped-{uniq}");
+        assert_eq!(pg.set_folder_path(&fid, &moved).await.unwrap(), 1);
+        let (path,): (String,) =
+            sqlx_core::query_as::query_as("SELECT abs_path FROM sensei.folders WHERE id = $1")
+                .bind(fid)
+                .fetch_one(pg.pool())
+                .await
+                .unwrap();
+        assert_eq!(path, moved);
+        assert_eq!(
+            pg.set_folder_path(&uuid::Uuid::new_v4(), "/_test/nope").await.unwrap(),
+            0,
+            "an unknown folder reports zero rows, never a silent success"
+        );
     }
 }
