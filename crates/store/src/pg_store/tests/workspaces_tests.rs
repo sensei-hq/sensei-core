@@ -1754,3 +1754,55 @@ async fn merge_and_split_carry_membership_source() {
     s.delete_workspace(&mb[0].0).await.ok();
     s.delete_workspace(&mw).await.ok();
 }
+
+#[tokio::test]
+async fn workspace_for_repository_path_prefers_junction_and_unlink_removes_it() {
+    let s = pg_store().await;
+    let suffix = format!("prec_{}", uuid::Uuid::new_v4());
+    let (ws, fid) = create_test_workspace_and_folder(&s, &suffix).await;
+    let (abs_path,): (String,) = sqlx_core::query_as::query_as(
+        "SELECT abs_path FROM sensei.folders WHERE id = $1",
+    )
+    .bind(fid)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    let (rid,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO sensei.repositories (repo_key, name) VALUES ($1, 'prec') RETURNING id",
+    )
+    .bind(format!("github.com/test/prec-{}", uuid::Uuid::new_v4()))
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    sqlx_core::query::query("UPDATE sensei.folders SET repository_id = $2 WHERE id = $1")
+        .bind(fid)
+        .bind(rid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+
+    // No junction row yet: scan-derived grouping applies (None).
+    assert_eq!(s.workspace_for_repository_path(&abs_path).await.unwrap(), None);
+
+    assert!(s.link_repository_to_workspace(&ws, &rid, "manual").await.unwrap());
+    assert_eq!(
+        s.workspace_for_repository_path(&abs_path).await.unwrap(),
+        Some(ws),
+        "stored membership wins over scan-derived grouping"
+    );
+
+    assert!(s.unlink_repository_from_workspace(&ws, &rid).await.unwrap());
+    assert_eq!(s.workspace_for_repository_path(&abs_path).await.unwrap(), None);
+    assert!(
+        !s.unlink_repository_from_workspace(&ws, &rid).await.unwrap(),
+        "a second unlink finds nothing to remove"
+    );
+
+    sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = $1")
+        .bind(rid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    drop_folder(&s, &fid).await;
+    s.delete_workspace(&ws).await.ok();
+}

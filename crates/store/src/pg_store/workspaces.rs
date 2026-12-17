@@ -25,6 +25,56 @@ impl PgStore {
         Ok(r.rows_affected() > 0)
     }
 
+    /// Remove one repository from a workspace (#19 phase 2.1): deletes the
+    /// junction row only — the repository, its folders and other
+    /// workspaces' claims are untouched. `true` when a row was removed;
+    /// an empty workspace left behind is the pruner's business, not
+    /// unlink's (a just-emptied workspace may be about to gain members).
+    pub async fn unlink_repository_from_workspace(
+        &self,
+        workspace_id: &uuid::Uuid,
+        repository_id: &uuid::Uuid,
+    ) -> Result<bool, String> {
+        let r = sqlx_core::query::query(
+            "DELETE FROM sensei.repositories_in_workspaces \
+              WHERE workspace_id = $1 AND repository_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(repository_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(r.rows_affected() > 0)
+    }
+
+    /// The workspace a repository at `abs_path` is STORED as belonging to
+    /// (#19 phase 2.1 precedence): the junction row for the folder's
+    /// canonical repository, preferring a folder-bearing workspace when a
+    /// repository serves several (the phantom-avoidance rule
+    /// `get_or_create_workspace_by_name` documents). `None` when the
+    /// folder/repo is unknown or unlinked — scan-derived grouping applies.
+    pub async fn workspace_for_repository_path(
+        &self,
+        abs_path: &str,
+    ) -> Result<Option<uuid::Uuid>, String> {
+        sqlx_core::query_scalar::query_scalar(
+            "SELECT w.id FROM sensei.folders f \
+               JOIN sensei.repositories_in_workspaces j ON j.repository_id = f.repository_id \
+               JOIN sensei.workspaces w ON w.id = j.workspace_id \
+              WHERE f.abs_path = $1 AND f.repository_id IS NOT NULL \
+              ORDER BY EXISTS ( \
+                SELECT 1 FROM sensei.folders f2 \
+                  JOIN sensei.repositories_in_workspaces j2 \
+                    ON j2.repository_id = f2.repository_id \
+                 WHERE j2.workspace_id = w.id) DESC \
+              LIMIT 1",
+        )
+        .bind(abs_path)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
     pub async fn create_workspace(
         &self,
         name: &str,

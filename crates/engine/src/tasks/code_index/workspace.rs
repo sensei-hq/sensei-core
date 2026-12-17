@@ -25,12 +25,26 @@ use std::path::Path;
 /// The default folder-name path reuses only a same-name workspace the new
 /// repo nests with — otherwise it mints a distinct row, so unrelated
 /// same-named repos never merge (#541).
+///
+/// One precedence above all of that (#19 phase 2.1): a STORED junction
+/// membership — set by team connect or the workspace UI — wins over every
+/// scan-derived grouping, frontmatter included. The scan proposes; the
+/// user's placement disposes, and a re-scan never undoes it.
 pub async fn resolve_workspace(
     pg: &sensei_store::pg_store::PgStore,
     repo_path: &Path,
     folder_name: &str,
 ) -> Result<(uuid::Uuid, bool), String> {
     sensei_indexer::adapters::metadata::migrate_readme_workspace_key(repo_path)?;
+    // Stored membership first (#19 2.1): a junction row for this repo's
+    // canonical repository is a user placement, and placements outrank
+    // every hint the scan can derive from disk.
+    if let Some(stored) = pg
+        .workspace_for_repository_path(&repo_path.to_string_lossy())
+        .await?
+    {
+        return Ok((stored, false));
+    }
     let fm = sensei_indexer::adapters::metadata::read_frontmatter(repo_path).unwrap_or_default();
     let (name, reuse_by_name): (String, bool) = match folder_name.split_once(':') {
         Some((parent_repo, _)) if fm.workspace.is_none() => {

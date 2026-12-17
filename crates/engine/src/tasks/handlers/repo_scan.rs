@@ -3180,4 +3180,60 @@ public class Customer { public int Id { get; set; } public string Name { get; se
             .await
             .unwrap();
     }
+
+    /// #19 phase 2.1 precedence: a STORED junction membership (set by
+    /// connect/UI) overrides every scan-derived grouping — frontmatter
+    /// included — so a user-placed repo stays placed across re-scans.
+    #[tokio::test]
+    async fn resolve_workspace_prefers_stored_junction_over_frontmatter() {
+        let ctx = make_ctx().await;
+        let t = tempfile::tempdir().unwrap();
+        let uniq = uuid::Uuid::new_v4().simple().to_string();
+        let leaf = format!("proj-{uniq}");
+        let repo = t.path().join(&leaf);
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(
+            repo.join("README.md"),
+            format!("---\nworkspace: fm-{uniq}\n---\n# r\n"),
+        )
+        .unwrap();
+
+        // The stored placement: workspace Y owns this repository.
+        let stored = ctx
+            .pg()
+            .create_workspace(&format!("stored-{uniq}"), None, None)
+            .await
+            .unwrap();
+        let (fa, rid) = sensei_store::pg_store::test_support::create_test_repo_folder(
+            ctx.pg(),
+            &leaf,
+            &repo.to_string_lossy(),
+            &format!("test/prec219-{uniq}"),
+            "git",
+        )
+        .await;
+        ctx.pg()
+            .link_repository_to_workspace(&stored, &rid, "manual")
+            .await
+            .unwrap();
+
+        let (resolved, created) =
+            crate::tasks::code_index::workspace::resolve_workspace(ctx.pg(), &repo, &leaf)
+                .await
+                .unwrap();
+        assert_eq!(resolved, stored, "junction membership beats frontmatter");
+        assert!(!created, "the stored workspace is reused, not minted");
+
+        ctx.pg().unlink_repository_from_workspace(&stored, &rid).await.unwrap();
+        sqlx_core::query::query("DELETE FROM sensei.folders WHERE id = $1")
+            .bind(fa)
+            .execute(ctx.pg().pool())
+            .await
+            .unwrap();
+        sqlx_core::query::query("DELETE FROM sensei.workspaces WHERE id = $1")
+            .bind(stored)
+            .execute(ctx.pg().pool())
+            .await
+            .unwrap();
+    }
 }
