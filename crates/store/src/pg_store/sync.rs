@@ -986,7 +986,8 @@ impl PgStore {
         .await
         .map_err(|e| format!("repository_tracked_branches({repo_key}): {e}"))?;
         // No row (unknown repo_key) reads as the empty set, like unseeded.
-        #[allow(clippy::manual_unwrap_or_default)] // genuine empty: unseeded = no branches tracked yet
+        #[allow(clippy::manual_unwrap_or_default)]
+        // genuine empty: unseeded = no branches tracked yet
         Ok(match branches {
             Some(b) => b,
             None => Vec::new(),
