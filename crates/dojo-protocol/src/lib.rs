@@ -1,7 +1,7 @@
 //! Shared wire contract for sensei Dōjō federation.
 //!
-//! This crate carries two wire contracts over the Dōjō federation transport,
-//! sharing one hashing/normalization discipline (DRY):
+//! This crate carries three wire contracts over the Dōjō federation
+//! transport, sharing one hashing/normalization discipline (DRY):
 //!
 //! 1. The **rules** contract — [`PublishedRule`] / [`PublishResponse`] /
 //!    [`PulledRule`] / [`PullResponse`] plus the [`content_hash`] dedup key,
@@ -15,6 +15,9 @@
 //!    Serializes to/from the `dojo.artifacts` DDL shape: a `kind` enum, a jsonb
 //!    `payload` keyed by kind, plus scope / signature / attribution /
 //!    dereferenced / status fields.
+//! 3. The **reference** contract — [`RepoRef`] / [`IssueRef`] /
+//!    [`IssueState`]: canonical workspace/repo/issue references sibling
+//!    daemons (relay) consume instead of reading sensei-owned tables.
 //!
 //! No daemon or DB dependencies — pure serde wire types. The artifact
 //! `signature` reuses the same [`content_hash`] normalization as the rules
@@ -485,6 +488,125 @@ pub struct PulledArtifact {
 pub struct ArtifactPullResponse {
     pub artifacts: Vec<PulledArtifact>,
     pub cursor: i64,
+}
+
+// ---------------------------------------------------------------------------
+// Reference contract (#19): canonical workspace/repo/issue references that
+// sibling sensei-family daemons (relay) consume instead of reading
+// sensei-owned tables. `repo_key` (`host/org/repo`) is the stable repo
+// identity; uuids travel as strings, like `PublishResponse.id`.
+// ---------------------------------------------------------------------------
+
+/// A canonical repository reference: `repo_key` is the identity (stable
+/// across clones/machines), the ids locate the sensei-owned rows, and
+/// `workspace_name` is a display snapshot (mutable — never an identity).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoRef {
+    /// Normalized `host/org/repo`, lowercased (e.g. `github.com/sensei-hq/sensei-core`).
+    pub repo_key: String,
+    /// `sensei.repositories.id` (uuid as string).
+    pub repository_id: String,
+    /// `sensei.workspaces.id` (uuid as string).
+    pub workspace_id: String,
+    /// Display snapshot of the workspace name.
+    pub workspace_name: String,
+    /// Repository display name (usually the repo basename).
+    pub name: String,
+    /// A representative raw remote URL, when one is known.
+    pub remote_url: Option<String>,
+}
+
+/// A normalized tracker issue reference. `provider` is the tracker
+/// `kind` (`github` | `gitlab` | `jira`); `external_id` is the
+/// provider's id as a string; `key` is the display key (`org/repo#n`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueRef {
+    /// `sensei.tracker_tasks.id` (uuid as string).
+    pub id: String,
+    pub provider: String,
+    pub external_id: String,
+    pub key: String,
+    pub title: String,
+    pub state: IssueState,
+    pub url: String,
+    /// The `repo_key` this issue belongs to (`host/org/repo`).
+    pub repo_key: String,
+}
+
+/// Open/closed, normalized from the provider-native status by the
+/// producer (sensei). The tracker `status_category` vocabulary is
+/// `new | indeterminate | done | undefined` across providers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueState {
+    Open,
+    Closed,
+}
+
+impl IssueState {
+    /// Map a tracker `status_category` onto open/closed. `undefined`
+    /// and anything unrecognized map to `None` — the caller decides
+    /// what an unmapped issue means; the contract never guesses.
+    pub fn from_status_category(category: &str) -> Option<Self> {
+        match category {
+            "done" => Some(Self::Closed),
+            "new" | "indeterminate" => Some(Self::Open),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod reference_contract_tests {
+    use super::{IssueRef, IssueState, RepoRef};
+
+    #[test]
+    fn repo_ref_wire_carries_repo_key_identity() {
+        let r = RepoRef {
+            repo_key: "github.com/sensei-hq/sensei-core".into(),
+            repository_id: "11111111-2222-3333-4444-555555555555".into(),
+            workspace_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into(),
+            workspace_name: "sensei".into(),
+            name: "sensei-core".into(),
+            remote_url: Some("git@github.com:sensei-hq/sensei-core.git".into()),
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["repo_key"], "github.com/sensei-hq/sensei-core");
+        assert_eq!(v["workspace_id"], "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        let back: RepoRef = serde_json::from_value(v).unwrap();
+        assert_eq!(back, r);
+    }
+
+    #[test]
+    fn issue_state_spelling_and_category_mapping() {
+        assert_eq!(serde_json::to_value(IssueState::Open).unwrap(), "open");
+        assert_eq!(serde_json::to_value(IssueState::Closed).unwrap(), "closed");
+        assert_eq!(IssueState::from_status_category("done"), Some(IssueState::Closed));
+        assert_eq!(IssueState::from_status_category("new"), Some(IssueState::Open));
+        assert_eq!(
+            IssueState::from_status_category("indeterminate"),
+            Some(IssueState::Open)
+        );
+        assert_eq!(IssueState::from_status_category("undefined"), None);
+        assert_eq!(IssueState::from_status_category("bogus"), None);
+    }
+
+    #[test]
+    fn issue_ref_round_trip() {
+        let issue = IssueRef {
+            id: "id-1".into(),
+            provider: "github".into(),
+            external_id: "123".into(),
+            key: "sensei-hq/sensei-core#123".into(),
+            title: "Fix the thing".into(),
+            state: IssueState::Open,
+            url: "https://github.com/sensei-hq/sensei-core/issues/123".into(),
+            repo_key: "github.com/sensei-hq/sensei-core".into(),
+        };
+        let json = serde_json::to_string(&issue).unwrap();
+        let back: IssueRef = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, issue);
+    }
 }
 
 #[cfg(test)]
