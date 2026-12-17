@@ -195,6 +195,28 @@ pub async fn set_orgs(
     pg.set_dojo_membership_orgs(membership_id, &normalize_org_slugs(org_slugs)).await
 }
 
+/// Tag every membership bound to the persona with session slot
+/// `persona_slot` with the org slugs its GitHub token can see — the
+/// sign-in half of org-tagging (the connections-pane edit is the manual
+/// override). Without this, `org_slugs` stays empty on rows provisioned
+/// before tagging existed and `infer_binding` can never suggest a
+/// binding. Returns how many memberships were tagged.
+pub async fn tag_orgs_for_persona(
+    pg: &PgStore,
+    persona_slot: &str,
+    org_slugs: &[String],
+) -> Result<usize, String> {
+    let mut tagged = 0;
+    for view in list(pg).await? {
+        if view.persona_slot.as_deref() == Some(persona_slot)
+            && set_orgs(pg, &view.id, org_slugs).await?
+        {
+            tagged += 1;
+        }
+    }
+    Ok(tagged)
+}
+
 /// Update a connection's sync status (validated). Returns `false` if unknown.
 /// `heartbeat` stamps `last_heartbeat_at`: the sync cycle passes it on
 /// plan acceptance (#582); refusals pass false so the last good
