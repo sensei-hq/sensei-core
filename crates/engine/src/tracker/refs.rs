@@ -13,13 +13,15 @@ use sensei_store::pg_store::trackers::TrackerTaskRefRow;
 /// whose issue number does not parse.
 pub fn issue_ref(row: &TrackerTaskRefRow) -> Option<IssueRef> {
     let repo_key = row.scope.clone()?;
-    let state = row.status_category.as_deref().and_then(IssueState::from_status_category).or_else(
-        || match row.status.as_deref() {
+    let state =
+        row.status_category.as_deref().and_then(IssueState::from_status_category).or(match row
+            .status
+            .as_deref()
+        {
             Some("open") | Some("opened") | Some("OPEN") => Some(IssueState::Open),
             Some("closed") | Some("CLOSED") => Some(IssueState::Closed),
             _ => None,
-        },
-    )?;
+        })?;
     let url = issue_url(row, &repo_key)?;
     Some(IssueRef {
         id: row.id.to_string(),

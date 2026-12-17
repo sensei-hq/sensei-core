@@ -63,10 +63,11 @@ pub async fn connect_team(
         pg.get_or_create_workspace_by_name(workspace_name).await?;
     let mut existing = HashSet::new();
     for repo in repos {
-        if let Some(key) = normalize_repo_key(&repo.clone_url) {
-            if pg.repository_id_for_key(&key).await?.is_some() {
-                existing.insert(key);
-            }
+        let Some(key) = normalize_repo_key(&repo.clone_url) else {
+            continue;
+        };
+        if pg.repository_id_for_key(&key).await?.is_some() {
+            existing.insert(key);
         }
     }
     let (matched, missing) = plan_team_connect(repos, &existing);
@@ -121,7 +122,7 @@ pub async fn clone_repository(clone_url: &str, dest: &Path) -> Result<(), String
     }
     let url = ssh_clone_url(clone_url);
     let dest_s = dest.to_string_lossy().into_owned();
-    let joined = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let out = std::process::Command::new("git")
             .arg("clone")
             .arg(&url)
@@ -138,8 +139,7 @@ pub async fn clone_repository(clone_url: &str, dest: &Path) -> Result<(), String
         }
     })
     .await
-    .map_err(|e| format!("clone task panicked: {e}"))?;
-    joined
+    .map_err(|e| format!("clone task panicked: {e}"))?
 }
 
 #[cfg(test)]
