@@ -1902,6 +1902,52 @@ mod corpus {
         assert_eq!(a_rows, 1, "the scan never deletes the emptied workspace row");
     }
 
+    /// #19 2.1 precedence, corrected: a MANUAL placement outranks the
+    /// README declaration on every rescan — the flip test above covers
+    /// scan rows yielding, this covers manual rows sticking. A user who
+    /// placed the repo by hand (Settings · Workspaces add, team connect)
+    /// must not have the scan re-file it under the README's workspace.
+    #[tokio::test]
+    async fn a_manual_placement_outranks_the_readme_workspace_on_rescan() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let tag = uuid::Uuid::new_v4().simple().to_string();
+        let folder = format!("manual{tag}");
+        let declared = format!("declared{tag}");
+        let placed = format!("placed{tag}");
+        let repo = tmp.path().join(&folder);
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join("README.md"), format!("---\nworkspace: {declared}\n---\n# f\n"))
+            .unwrap();
+
+        let root_id = resolve_watch_root(&pg, tmp.path()).await;
+        let first = scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+        let written = first.repos.iter().find(|r| r.repository_id.is_some()).expect("repo written");
+        let repository_id = written.repository_id.expect("repository row");
+
+        // The hand placement: manual row into `placed`.
+        let placed_id = pg.create_workspace(&placed, None, None).await.unwrap();
+        pg.link_workspace_repository(&placed_id, &repository_id).await.unwrap();
+
+        let _second =
+            scan_and_write_structure(&pg, tmp.path(), &root_id, StageEvents::none()).await;
+
+        let linked: Vec<String> = sqlx_core::query_scalar::query_scalar(
+            "SELECT p.name FROM sensei.repositories_in_workspaces pr
+               JOIN sensei.workspaces p ON p.id = pr.workspace_id
+              WHERE pr.repository_id = $1 ORDER BY p.name",
+        )
+        .bind(repository_id)
+        .fetch_all(pg.pool())
+        .await
+        .expect("read junction");
+        assert_eq!(
+            linked,
+            vec![placed.clone()],
+            "the manual placement stands; the scan-derived declared row is gone"
+        );
+    }
+
     /// cargo test -p senseid --lib tasks::code_index::pipeline::corpus -- --ignored --nocapture
     /// ```
     ///

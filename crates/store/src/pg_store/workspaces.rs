@@ -47,6 +47,29 @@ impl PgStore {
         Ok(r.rows_affected() > 0)
     }
 
+    /// The MANUAL workspace stored for the repository at `abs_path`, if
+    /// any (#19 2.1 precedence, corrected): a hand placement outranks
+    /// every hint the scan derives from disk, but a SCAN-derived row does
+    /// not — it must yield when the repo's own declaration changes
+    /// (the #14 README flip), or the first scan's guess sticks forever.
+    /// `None` when no manual row exists — scan-derived grouping applies.
+    pub async fn manual_workspace_for_repository_path(
+        &self,
+        abs_path: &str,
+    ) -> Result<Option<uuid::Uuid>, String> {
+        sqlx_core::query_scalar::query_scalar(
+            "SELECT w.id FROM sensei.folders f \
+               JOIN sensei.repositories_in_workspaces j ON j.repository_id = f.repository_id \
+               JOIN sensei.workspaces w ON w.id = j.workspace_id \
+              WHERE f.abs_path = $1 AND f.repository_id IS NOT NULL AND j.source = 'manual' \
+              LIMIT 1",
+        )
+        .bind(abs_path)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
     /// The workspace a repository at `abs_path` is STORED as belonging to
     /// (#19 phase 2.1 precedence): the junction row for the folder's
     /// canonical repository, preferring a folder-bearing workspace when a

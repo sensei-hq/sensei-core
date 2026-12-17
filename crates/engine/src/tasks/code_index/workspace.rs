@@ -36,10 +36,14 @@ pub async fn resolve_workspace(
     folder_name: &str,
 ) -> Result<(uuid::Uuid, bool), String> {
     sensei_indexer::adapters::metadata::migrate_readme_workspace_key(repo_path)?;
-    // Stored membership first (#19 2.1): a junction row for this repo's
-    // canonical repository is a user placement, and placements outrank
-    // every hint the scan can derive from disk.
-    if let Some(stored) = pg.workspace_for_repository_path(&repo_path.to_string_lossy()).await? {
+    // Manual placement first (#19 2.1): a hand-made junction row for this
+    // repo's canonical repository outranks every hint the scan derives
+    // from disk. A SCAN-derived row does not: it must yield when the
+    // repo's own declaration changes, or the first scan's guess sticks
+    // forever (#14 flip — the reconcile below then moves the row).
+    if let Some(stored) =
+        pg.manual_workspace_for_repository_path(&repo_path.to_string_lossy()).await?
+    {
         return Ok((stored, false));
     }
     let fm = sensei_indexer::adapters::metadata::read_frontmatter(repo_path).unwrap_or_default();
