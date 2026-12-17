@@ -1860,6 +1860,54 @@ impl PgStore {
         Ok(())
     }
 
+    /// The watch root that COVERS `path` — the longest registered root path
+    /// that is a proper ancestor of it (#19 1.6). `None` when no root
+    /// encloses the path (detach is then not honourable). A root never
+    /// covers itself: the match requires a `/` boundary below the root.
+    pub async fn covering_watch_root(
+        &self,
+        path: &str,
+    ) -> Result<Option<uuid::Uuid>, String> {
+        let p = path.trim_end_matches('/');
+        sqlx_core::query_scalar::query_scalar(
+            "SELECT id FROM sensei.folders_to_watch \
+              WHERE starts_with($1, rtrim(path, '/') || '/') \
+              ORDER BY length(path) DESC LIMIT 1",
+        )
+        .bind(p)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// DETACH a watch root (#19 1.6): hand every folder it owns to the
+    /// covering parent root, then delete the row — one transaction, so the
+    /// `folders_root_id_fkey` cascade can never take the folders with it.
+    /// The caller resolves the parent via [`Self::covering_watch_root`]
+    /// first; this trusts it. Returns how many folders moved.
+    pub async fn detach_watch_root(
+        &self,
+        id: &uuid::Uuid,
+        parent_id: &uuid::Uuid,
+    ) -> Result<u64, String> {
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+        let moved = sqlx_core::query::query(
+            "UPDATE sensei.folders SET root_id = $2 WHERE root_id = $1",
+        )
+        .bind(id)
+        .bind(parent_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        sqlx_core::query::query("DELETE FROM sensei.folders_to_watch WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(moved.rows_affected())
+    }
+
     // ── Scan State ───────────────────────────────────────────────────
 
     /// Record that a file was indexed at this fingerprint (clears any prior
