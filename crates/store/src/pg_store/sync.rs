@@ -826,6 +826,34 @@ pub struct OfferedRepo {
     pub workspace: Option<OfferedWorkspace>,
 }
 
+/// One fetched suggestion group to persist (#19 phase 2.3). `signature`
+/// is computed by the caller (the sync fetch) over provider, owner, and
+/// the sorted repo_keys — the store only dedupes on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewWorkspaceProposal {
+    pub signature: String,
+    pub owner: String,
+    pub provider: String,
+    pub repo_keys: Vec<String>,
+    pub active_repos: i32,
+    pub last_activity_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// One stored proposal row (#19 phase 2.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceProposalRow {
+    pub id: uuid::Uuid,
+    pub signature: String,
+    pub owner: String,
+    pub provider: String,
+    pub repo_keys: Vec<String>,
+    pub active_repos: i32,
+    pub last_activity_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub status: String,
+    pub workspace_id: Option<uuid::Uuid>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
 impl PgStore {
     /// Opt a repository into — or out of — sharing. The write side of GATE 1.
     ///
@@ -952,6 +980,119 @@ impl PgStore {
         .await
         .map(|r| r.rows_affected())
         .map_err(|e| format!("set_folder_path({folder_id}): {e}"))
+    }
+
+    /// Insert fetched suggestion groups (#19 phase 2.3). `signature`
+    /// dedupes: a group already known — open, accepted, or dismissed —
+    /// inserts nothing, so a dismissed proposal is never resurrected by
+    /// a later sync fetch. Returns how many rows were inserted.
+    pub async fn upsert_workspace_proposals(
+        &self,
+        proposals: &[NewWorkspaceProposal],
+    ) -> Result<u64, String> {
+        let mut inserted = 0u64;
+        for p in proposals {
+            let repo_keys = serde_json::json!(p.repo_keys);
+            let r = sqlx_core::query::query(
+                "INSERT INTO sensei.workspace_proposals \
+                 (signature, owner, provider, repo_keys, active_repos, last_activity_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6) \
+                 ON CONFLICT (signature) DO NOTHING",
+            )
+            .bind(&p.signature)
+            .bind(&p.owner)
+            .bind(&p.provider)
+            .bind(repo_keys)
+            .bind(p.active_repos)
+            .bind(p.last_activity_at)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| format!("upsert_workspace_proposals({}): {e}", p.signature))?;
+            inserted += r.rows_affected();
+        }
+        Ok(inserted)
+    }
+
+    /// Proposals in one lifecycle state, newest first (#19 phase 2.3).
+    pub async fn list_workspace_proposals(
+        &self,
+        status: &str,
+    ) -> Result<Vec<WorkspaceProposalRow>, String> {
+        let rows: Vec<(
+            uuid::Uuid,
+            String,
+            String,
+            String,
+            serde_json::Value,
+            i32,
+            Option<chrono::DateTime<chrono::Utc>>,
+            String,
+            Option<uuid::Uuid>,
+            chrono::DateTime<chrono::Utc>,
+        )> = sqlx_core::query_as::query_as(
+            "SELECT id, signature, owner, provider, repo_keys, active_repos, \
+                    last_activity_at, status, workspace_id, created_at \
+             FROM sensei.workspace_proposals \
+             WHERE status = $1 ORDER BY created_at DESC",
+        )
+        .bind(status)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("list_workspace_proposals({status}): {e}"))?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (
+            id,
+            signature,
+            owner,
+            provider,
+            repo_keys,
+            active_repos,
+            last_activity_at,
+            status,
+            workspace_id,
+            created_at,
+        ) in rows
+        {
+            let repo_keys: Vec<String> = serde_json::from_value(repo_keys)
+                .map_err(|e| format!("workspace_proposals({id}) repo_keys decode: {e}"))?;
+            out.push(WorkspaceProposalRow {
+                id,
+                signature,
+                owner,
+                provider,
+                repo_keys,
+                active_repos,
+                last_activity_at,
+                status,
+                workspace_id,
+                created_at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Decide an OPEN proposal (#19 phase 2.3): terminal transition to
+    /// accepted (carrying its workspace) or dismissed. A proposal that
+    /// was already decided reports `false` — deciding twice is refused,
+    /// never silently repeated.
+    pub async fn decide_workspace_proposal(
+        &self,
+        proposal_id: &uuid::Uuid,
+        status: &str,
+        workspace_id: Option<&uuid::Uuid>,
+    ) -> Result<bool, String> {
+        let r = sqlx_core::query::query(
+            "UPDATE sensei.workspace_proposals \
+             SET status = $2, workspace_id = COALESCE($3, workspace_id), updated_at = now() \
+             WHERE id = $1 AND status = 'open'",
+        )
+        .bind(proposal_id)
+        .bind(status)
+        .bind(workspace_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| format!("decide_workspace_proposal({proposal_id}): {e}"))?;
+        Ok(r.rows_affected() > 0)
     }
 
     /// Canonical repositories NOT linked to `workspace_id` — the
@@ -1366,5 +1507,85 @@ mod group_together_tests {
             0,
             "an unknown folder reports zero rows, never a silent success"
         );
+    }
+}
+
+#[cfg(test)]
+mod proposal_tests {
+    use super::*;
+
+    fn proposal(signature: &str) -> NewWorkspaceProposal {
+        NewWorkspaceProposal {
+            signature: signature.to_string(),
+            owner: "acme".to_string(),
+            provider: "github".to_string(),
+            repo_keys: vec!["github.com/acme/api".to_string(), "github.com/acme/web".to_string()],
+            active_repos: 2,
+            last_activity_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn upsert_dedupes_by_signature() {
+        let pg = PgStore::test_store().await;
+        let sig = format!("sig-{}", uuid::Uuid::new_v4());
+        assert_eq!(pg.upsert_workspace_proposals(&[proposal(&sig)]).await.unwrap(), 1);
+        assert_eq!(
+            pg.upsert_workspace_proposals(&[proposal(&sig)]).await.unwrap(),
+            0,
+            "a re-fetch of the same group inserts nothing"
+        );
+        let open = pg.list_workspace_proposals("open").await.unwrap();
+        let row = open.iter().find(|r| r.signature == sig).expect("the proposal");
+        assert_eq!(row.owner, "acme");
+        assert_eq!(row.repo_keys.len(), 2);
+        assert_eq!(row.active_repos, 2);
+        assert_eq!(row.workspace_id, None);
+    }
+
+    #[tokio::test]
+    async fn decide_is_terminal_and_dismissed_never_resurrects() {
+        let pg = PgStore::test_store().await;
+        let ws = pg
+            .create_workspace(&format!("_test:proposal-ws:{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let sig = format!("sig-{}", uuid::Uuid::new_v4());
+        pg.upsert_workspace_proposals(&[proposal(&sig)]).await.unwrap();
+        let id = pg
+            .list_workspace_proposals("open")
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|r| r.signature == sig)
+            .expect("open proposal")
+            .id;
+
+        assert!(pg.decide_workspace_proposal(&id, "accepted", Some(&ws)).await.unwrap());
+        assert!(
+            !pg.decide_workspace_proposal(&id, "dismissed", None).await.unwrap(),
+            "a decided proposal cannot be decided again"
+        );
+        let accepted = pg.list_workspace_proposals("accepted").await.unwrap();
+        let row = accepted.iter().find(|r| r.id == id).expect("accepted row");
+        assert_eq!(row.workspace_id, Some(ws));
+
+        let sig2 = format!("sig-{}", uuid::Uuid::new_v4());
+        pg.upsert_workspace_proposals(&[proposal(&sig2)]).await.unwrap();
+        let id2 = pg
+            .list_workspace_proposals("open")
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|r| r.signature == sig2)
+            .expect("second proposal")
+            .id;
+        assert!(pg.decide_workspace_proposal(&id2, "dismissed", None).await.unwrap());
+        assert_eq!(
+            pg.upsert_workspace_proposals(&[proposal(&sig2)]).await.unwrap(),
+            0,
+            "dismissed stays dismissed across refetches"
+        );
+        assert!(pg.list_workspace_proposals("open").await.unwrap().iter().all(|r| r.id != id2));
     }
 }
