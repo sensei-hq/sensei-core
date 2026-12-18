@@ -340,6 +340,8 @@ fn verify_signature_bytes(
 /// `every_api_route_has_a_module` test enforces it against routes.rs.
 const MODULE_ROUTES: &[(&str, &str)] = &[
     ("/api/workspaces", "observatory-home"),
+    // Dōjō workspace suggestions (#19 2.3) — same surface as workspaces.
+    ("/api/workspace-proposals", "observatory-home"),
     ("/api/runs", "runs-planning"),
     ("/api/playbook", "runs-planning"),
     ("/api/planner", "runs-planning"),
