@@ -65,7 +65,9 @@ use crate::dojo_client::user_plane::{
     self, HttpUserPlane, MyMembership, RepoInput, RepoWorkspaceInput, UserPlane,
 };
 use sensei_store::pg_store::PgStore;
-use sensei_store::pg_store::sync::{RepositoryVerdict, RepositoryVerdictState, SyncMark};
+use sensei_store::pg_store::sync::{
+    NewWorkspaceProposal, RepositoryVerdict, RepositoryVerdictState, SyncMark,
+};
 
 /// How many repositories one pass will offer for registration at a time.
 ///
@@ -385,6 +387,58 @@ pub async fn join_memberships(
     Ok(joined)
 }
 
+/// Fetch the persona's dōjō-detected workspace suggestions and persist
+/// the new ones as local proposals (#19 phase 2.3). Failures are `Err`
+/// for the caller to log: a dōjō that cannot answer suggestions yet
+/// (the endpoint ships with the dōjō service), a transport fault, or a
+/// group whose timestamp does not parse. Signature dedupe in the store
+/// makes re-fetches and decided groups converge (a dismissed group is
+/// never resurrected).
+async fn fetch_suggestion_proposals(
+    pg: &PgStore,
+    persona: &str,
+    token: &str,
+    plane: &dyn UserPlane,
+) -> Result<(), String> {
+    let groups =
+        plane.my_suggestions(token).await.map_err(|e| format!("suggestions fetch: {e}"))?;
+    if groups.is_empty() {
+        return Ok(());
+    }
+    let mut proposals = Vec::with_capacity(groups.len());
+    for g in &groups {
+        let last_activity_at = match &g.last_activity_at {
+            None => None,
+            Some(s) => Some(
+                chrono::DateTime::parse_from_rfc3339(s)
+                    .map_err(|e| {
+                        format!(
+                            "suggestion (owner={}): unparseable last_activity_at {s:?}: {e}",
+                            g.owner
+                        )
+                    })?
+                    .with_timezone(&chrono::Utc),
+            ),
+        };
+        proposals.push(NewWorkspaceProposal {
+            signature: g.signature(),
+            owner: g.owner.clone(),
+            provider: g.provider.clone(),
+            repo_keys: g.repo_keys.clone(),
+            active_repos: g.active_repos.min(i32::MAX as u32) as i32,
+            last_activity_at,
+        });
+    }
+    let inserted = pg
+        .upsert_workspace_proposals(&proposals)
+        .await
+        .map_err(|e| format!("storing proposals: {e}"))?;
+    if inserted > 0 {
+        tracing::info!(persona, inserted, "dojo_sync: workspace proposals fetched");
+    }
+    Ok(())
+}
+
 /// Fetch one tenant's signed overrides and layer them over the manifest
 /// states (#549 early access). Best-effort by design: any failure (fetch,
 /// tenant mismatch, bad signature, expired) is logged and skipped — sync
@@ -570,6 +624,15 @@ async fn plan_persona(
     // next pass and does not stop the cycle — but it is said, never swallowed.
     if let Err(e) = join_memberships(pg, persona, token, plane, &dojo_url(), toggles, key).await {
         tracing::warn!(persona, error = %e, "dojo_sync: joining memberships skipped");
+    }
+
+    // #19 2.3: pull this persona's dōjō-detected workspace suggestions
+    // into local proposals. Best-effort like the overrides refresh: a
+    // dōjō that cannot answer suggestions yet (the endpoint ships with
+    // the dōjō service) must not fail the cycle — the failure is logged
+    // here and the proposals already held stand unchanged.
+    if let Err(e) = fetch_suggestion_proposals(pg, persona, token, plane).await {
+        tracing::warn!(persona, error = %e, "dojo_sync: suggestions skipped");
     }
 
     // #307 A2d: keep the member's repository roles current with the forge.
@@ -1976,6 +2039,8 @@ mod tests {
         plan_err: Option<String>,
         /// What `GET /v1/you/memberships` answers — `None` is an empty list.
         memberships: Option<Result<Vec<MyMembership>, String>>,
+        /// What `GET /v1/you/suggestions` answers — `None` is no groups.
+        suggestions: Option<Result<Vec<dojo_protocol::SuggestionGroup>, String>>,
         membership_calls: Mutex<usize>,
         /// What the overrides endpoint answers — `None` is no overrides.
         overrides: Option<Result<String, String>>,
@@ -2030,6 +2095,12 @@ mod tests {
         async fn my_memberships(&self, _t: &str) -> Result<Vec<MyMembership>, String> {
             *self.membership_calls.lock().unwrap() += 1;
             self.memberships.clone().unwrap_or(Ok(vec![]))
+        }
+        async fn my_suggestions(
+            &self,
+            _t: &str,
+        ) -> Result<Vec<dojo_protocol::SuggestionGroup>, String> {
+            self.suggestions.clone().unwrap_or(Ok(vec![]))
         }
         async fn toggle_overrides(&self, _t: &str, _tenant: &str) -> Result<String, String> {
             self.overrides.clone().unwrap_or(Ok(String::new()))
@@ -4638,6 +4709,56 @@ mod tests {
         .expect("join runs");
         assert_eq!(bound, 1);
         drop_binding_fixture(&pg, persona, &[mine]).await;
+    }
+
+    /// #19 2.3: a fetched suggestion group lands as an open proposal, a
+    /// refetch dedupes by signature, and a fetch failure (the endpoint
+    /// does not exist on this dōjō yet) leaves proposals unchanged.
+    #[tokio::test]
+    async fn suggestion_fetch_stores_proposals_and_tolerates_failure() {
+        let pg = PgStore::connect_test().await.unwrap();
+        let group = dojo_protocol::SuggestionGroup {
+            owner: "acme".to_string(),
+            provider: "github".to_string(),
+            repo_keys: vec!["github.com/acme/api".into(), "github.com/acme/web".into()],
+            active_repos: 2,
+            last_activity_at: Some("2026-12-01T10:00:00Z".into()),
+        };
+        let plane = StubPlane { suggestions: Some(Ok(vec![group.clone()])), ..Default::default() };
+        fetch_suggestion_proposals(&pg, "persona-x", "jwt", &plane).await.expect("fetch stores");
+        let open = pg.list_workspace_proposals("open").await.unwrap();
+        let row = open
+            .iter()
+            .find(|r| r.signature == group.signature())
+            .expect("fetched group stored as an open proposal");
+        assert_eq!(row.owner, "acme");
+        assert_eq!(row.repo_keys.len(), 2);
+        assert!(row.last_activity_at.is_some(), "the RFC3339 instant parsed");
+
+        fetch_suggestion_proposals(&pg, "persona-x", "jwt", &plane).await.expect("fetch stores");
+        let count = pg
+            .list_workspace_proposals("open")
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.signature == group.signature())
+            .count();
+        assert_eq!(count, 1, "a refetch dedupes by signature");
+
+        let failing =
+            StubPlane { suggestions: Some(Err("no such endpoint".into())), ..Default::default() };
+        assert!(
+            fetch_suggestion_proposals(&pg, "persona-x", "jwt", &failing).await.is_err(),
+            "an absent endpoint is a loud Err, never an empty success"
+        );
+        let count = pg
+            .list_workspace_proposals("open")
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.signature == group.signature())
+            .count();
+        assert_eq!(count, 1, "a failed fetch changes nothing");
     }
 
     /// A verified blob persists under its tenant for the offline restore

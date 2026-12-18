@@ -194,6 +194,12 @@ pub struct MyMemberships {
     pub memberships: Vec<MyMembership>,
 }
 
+/// The `GET /v1/you/suggestions` envelope (#19 2.3).
+#[derive(Debug, Deserialize)]
+pub struct MySuggestions {
+    pub groups: Vec<dojo_protocol::SuggestionGroup>,
+}
+
 /// One repository being offered for registration.
 #[derive(Debug, serde::Serialize)]
 pub struct RepoInput<'a> {
@@ -328,6 +334,13 @@ pub trait UserPlane: Send + Sync {
 
     /// The person's own memberships (`GET /v1/you/memberships`).
     async fn my_memberships(&self, token: &str) -> Result<Vec<MyMembership>, String>;
+
+    /// The person's workspace suggestions (`GET /v1/you/suggestions`,
+    /// #19 2.3): dōjō-detected repo groups awaiting a local decision.
+    async fn my_suggestions(
+        &self,
+        token: &str,
+    ) -> Result<Vec<dojo_protocol::SuggestionGroup>, String>;
 
     /// The tenant's signed toggle overrides, raw (`GET
     /// /v1/t/{tenant_key}/toggles/overrides`, #549). Raw JSON text —
@@ -566,6 +579,12 @@ impl UserPlane for HttpUserPlane {
     async fn my_memberships(&self, token: &str) -> Result<Vec<MyMembership>, String> {
         my_memberships(&self.dojo_url, token).await
     }
+    async fn my_suggestions(
+        &self,
+        token: &str,
+    ) -> Result<Vec<dojo_protocol::SuggestionGroup>, String> {
+        my_suggestions(&self.dojo_url, token).await
+    }
     async fn toggle_overrides(&self, token: &str, tenant_key: &str) -> Result<String, String> {
         let req = crate::http::http_client().get(toggle_overrides_url(&self.dojo_url, tenant_key));
         send(req, token, "toggle overrides").await
@@ -763,6 +782,19 @@ pub async fn my_memberships(dojo_url: &str, token: &str) -> Result<Vec<MyMembers
     let req = crate::http::http_client().get(endpoint(dojo_url, "memberships"));
     decode::<MyMemberships>("membership list", &send(req, token, "membership list").await?)
         .map(|m| m.memberships)
+}
+
+/// `GET /v1/you/suggestions` — the signed-in person's dōjō-detected
+/// workspace suggestion groups (#19 2.3). An unreadable or absent
+/// endpoint is an `Err`, never an empty list: "the dōjō cannot answer
+/// yet" and "the dōjō suggests nothing" are different facts.
+pub async fn my_suggestions(
+    dojo_url: &str,
+    token: &str,
+) -> Result<Vec<dojo_protocol::SuggestionGroup>, String> {
+    let req = crate::http::http_client().get(endpoint(dojo_url, "suggestions"));
+    decode::<MySuggestions>("suggestions", &send(req, token, "suggestions").await?)
+        .map(|m| m.groups)
 }
 
 /// `PATCH /v1/you/metrics/activation`.
