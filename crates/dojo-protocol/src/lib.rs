@@ -556,6 +556,47 @@ impl IssueState {
     }
 }
 
+/// One dōjō-detected workspace suggestion group (#19 phase 2.3):
+/// repositories of one forge owner the caller actively worked in,
+/// not already placed in a workspace. Produced dojo-side
+/// (`dojo.my_suggested_groups`), carried to the daemon by
+/// `GET /v1/you/suggestions`, and persisted locally as a proposal
+/// the user accepts or dismisses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SuggestionGroup {
+    /// Forge owner/org the repositories belong to (second segment of
+    /// each repo_key).
+    pub owner: String,
+    /// Forge provider vocabulary (`github`, …).
+    pub provider: String,
+    /// Normalized repo_keys (`host/org/repo`), sorted.
+    pub repo_keys: Vec<String>,
+    /// How many of `repo_keys` carry the caller's recent activity.
+    pub active_repos: u32,
+    /// RFC3339 instant of the most recent activity in the group.
+    pub last_activity_at: Option<String>,
+}
+
+impl SuggestionGroup {
+    /// Stable dedup key (sha256 hex) over provider, owner, and the
+    /// sorted repo_keys — the same group fetched twice signs identically
+    /// regardless of member order, so a decided proposal is never
+    /// resurrected by a later fetch.
+    pub fn signature(&self) -> String {
+        let mut keys = self.repo_keys.clone();
+        keys.sort();
+        let mut h = Sha256::new();
+        h.update(self.provider.as_bytes());
+        h.update(b"\n");
+        h.update(self.owner.as_bytes());
+        for key in &keys {
+            h.update(b"\n");
+            h.update(key.as_bytes());
+        }
+        format!("{:x}", h.finalize())
+    }
+}
+
 #[cfg(test)]
 mod reference_contract_tests {
     use super::{IssueRef, IssueState, RepoRef};
@@ -804,6 +845,29 @@ mod tests {
         let b = artifact_signature(ArtifactKind::Principle, "Title", "Body", None, &payload);
         assert_eq!(a, b);
         assert_eq!(a.len(), 64); // sha256 hex, same as the rules content_hash
+    }
+
+    #[test]
+    fn suggestion_group_signature_is_order_insensitive_and_scoped() {
+        let group = |keys: Vec<&str>, owner: &str| SuggestionGroup {
+            owner: owner.to_string(),
+            provider: "github".to_string(),
+            repo_keys: keys.iter().map(|k| k.to_string()).collect(),
+            active_repos: 2,
+            last_activity_at: None,
+        };
+        let a = group(vec!["github.com/acme/api", "github.com/acme/web"], "acme");
+        let b = group(vec!["github.com/acme/web", "github.com/acme/api"], "acme");
+        assert_eq!(a.signature(), b.signature(), "member order must not matter");
+        assert_eq!(a.signature().len(), 64);
+        let other_owner = group(vec!["github.com/acme/api", "github.com/acme/web"], "beta");
+        assert_ne!(a.signature(), other_owner.signature());
+        let other_members = group(vec!["github.com/acme/api"], "acme");
+        assert_ne!(a.signature(), other_members.signature());
+        // Wire shape round-trips (the daemon parses the dojo's JSON).
+        let wire = serde_json::to_value(&a).unwrap();
+        let back: SuggestionGroup = serde_json::from_value(wire).unwrap();
+        assert_eq!(back, a);
     }
 
     #[test]
