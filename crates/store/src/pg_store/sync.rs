@@ -883,9 +883,11 @@ impl PgStore {
     /// Every canonical repository the scanner has registered, for the
     /// workspace membership picker (#19 phase 2.1 UI). Ordered by
     /// `repo_key` so the picker reads/dedupes predictably.
+    /// `repo_key` is nullable (remote-less checkouts carry none — 30
+    /// rows on the dev machine); it decodes as `None`, never a 500.
     pub async fn list_canonical_repositories(
         &self,
-    ) -> Result<Vec<(uuid::Uuid, String, String)>, String> {
+    ) -> Result<Vec<(uuid::Uuid, Option<String>, String)>, String> {
         sqlx_core::query_as::query_as(
             "SELECT id, repo_key, name FROM sensei.repositories ORDER BY repo_key",
         )
@@ -902,7 +904,14 @@ impl PgStore {
         &self,
         workspace_id: &uuid::Uuid,
     ) -> Result<
-        Vec<(uuid::Uuid, String, String, Option<String>, Option<uuid::Uuid>, Option<String>)>,
+        Vec<(
+            uuid::Uuid,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<uuid::Uuid>,
+            Option<String>,
+        )>,
         String,
     > {
         sqlx_core::query_as::query_as(
@@ -950,7 +959,7 @@ impl PgStore {
     pub async fn candidate_repositories_for_workspace(
         &self,
         workspace_id: &uuid::Uuid,
-    ) -> Result<Vec<(uuid::Uuid, String, String)>, String> {
+    ) -> Result<Vec<(uuid::Uuid, Option<String>, String)>, String> {
         sqlx_core::query_as::query_as(
             "SELECT r.id, r.repo_key, r.name FROM sensei.repositories r \
               WHERE NOT EXISTS (SELECT 1 FROM sensei.repositories_in_workspaces j \
@@ -1286,6 +1295,45 @@ mod group_together_tests {
         let uncloned = members.iter().find(|m| m.0 == rid2).expect("uncloned member");
         assert_eq!(uncloned.4, None);
         assert_eq!(uncloned.5, None);
+    }
+
+    // Live schema fact (found by the 2.2 live check): remote-less
+    // checkouts carry repo_key = NULL (30 rows on the dev machine).
+    // The candidate/member reads must decode that as an honest None,
+    // never 500 — and the row must still be listable/linkable by id.
+    #[tokio::test]
+    async fn candidates_and_members_tolerate_a_null_repo_key() {
+        let pg = PgStore::test_store().await;
+        let ws = pg
+            .create_workspace(&format!("_test:nullkey:{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let uniq = uuid::Uuid::new_v4();
+        let (rid,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+            "INSERT INTO sensei.repositories(name) VALUES($1) RETURNING id",
+        )
+        .bind(format!("nullkey-{uniq}"))
+        .fetch_one(pg.pool())
+        .await
+        .unwrap();
+        pg.link_workspace_repository(&ws, &rid).await.unwrap();
+
+        let members = pg.workspace_member_folders(&ws).await.unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].1, None, "null repo_key decodes as None");
+
+        let ws2 = pg
+            .create_workspace(&format!("_test:nullkey2:{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let candidates = pg.candidate_repositories_for_workspace(&ws2).await.unwrap();
+        let found = candidates
+            .iter()
+            .find(|c| c.0 == rid)
+            .expect("the null-key repository is still a candidate");
+        assert_eq!(found.1, None);
+        let canonical = pg.list_canonical_repositories().await.unwrap();
+        assert!(canonical.iter().any(|c| c.0 == rid && c.1.is_none()));
     }
 
     #[tokio::test]
