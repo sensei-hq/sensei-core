@@ -32,7 +32,7 @@ Decisions D1–D9 are the analysis's. This spec resolves the design as P1–P9.
 |---|---|---|
 | analysis §4 "Monotone": a boundary earlier than the one before it is raised to it | each boundary is **capped by the next phase's** boundary (P4) | forward raising would push execute later to meet a late plan marker; the analysis's own examples need the backward cap |
 | analysis D8: `phase_marker.ref` holds only the phase name | `ref` holds `<phase>:<entry name>`, where the entry name comes from the stage table, never from prompt text | the Tickets screen must name the evidence (D7); a catalogued name reveals no command text, which was D8's intent |
-| parent S6 / blueprint B9: a version-stale session counts as current, so a backfill blanks no figure | holds for every existing figure. The **four phase figures** read `not_derived` while any linked session's mark is not at `DERIVE_VERSION` 3 (`version_current` false, P6) | phase signals don't exist in a v2 derivation. Counting it would report "plan 0, skipped", a fabricated value that write-back would send to the tracker |
+| parent S6 / blueprint B9: a version-stale session counts as current, so a backfill blanks no figure | holds for every existing figure. The **four phase figures** read `not_derived` while any linked session's mark is not at `DERIVE_VERSION` 4 (`version_current` false, P6) | phase signals don't exist in a v3 or older derivation. Counting it would report "plan 0, skipped", a fabricated value that write-back would send to the tracker |
 | analysis D2 / §4: a plan marker sets the plan boundary whenever one exists; the first `spec_edit` only when none does | plan starts at the **earlier** of the first plan marker and the first `spec_edit`, the same rule the analysis already gives execute; a marker wins a tie (P3) | one rule for both phases. A spec file written by hand before the framework command is planning, and starting plan at the later command would count it as analysis |
 | analysis §4 null table: plan and execute null `not_started`; review null `not_submitted` | plan and execute null **`phase_not_reached`** (a new code); review null with **`submitted_at`'s reason** (P5) | the parent's `not_started` means "no code file edited", which doesn't describe an unreached plan. Review mirrors `submitted_at`, so the two never disagree on one ticket |
 | analysis §Stage markers: a skill matches on its name after any `plugin:` prefix | a skill matches when it **equals** the entry or **ends with `:` + the entry** (P2) | the entries themselves carry colons (`sensei:plan`, `openspec:proposal`, `opsx:apply`); stripping the prefix would turn `sensei:plan` into `plan` and match none of them. `framework.rs`'s `rsplit(':')` rule is right for framework detection and wrong here |
@@ -91,8 +91,10 @@ the repository root not considered, as `is_code` already does for framework `pat
 worth a signature change. Requiring `!is_code` keeps `spec_edit` and
 `code_edit` disjoint, because `is_code` treats a non-doc file under `docs/` as code (C9).
 
-`DERIVE_VERSION` goes from 2 to 3. The pin test `the_code_rule_is_the_derive_version_s`
-asserts the literal version, so it is **updated** to 3 (C22). A new test,
+`DERIVE_VERSION` goes from 3 to 4. (The slice was designed against 2 → 3; develop then
+shipped 3 for core#31 in `core-v0.29.42`, so a session derived at 3 has no phase markers
+and must be derived again.) The pin test `the_code_rule_is_the_derive_version_s`
+asserts the literal version, so it is **updated** to 4 (C22). A new test,
 `the_stage_table_is_the_derive_version_s`, records the stage table's entries next to the
 version the same way, so a table edit without a bump fails.
 
@@ -220,7 +222,7 @@ applied in `compute()` after the blocked early return fills `SIGNAL_FIGURES` (ov
 the four phase keys there too), and after `from_signals` on the unblocked path. Write-back's existing
 `awaits_derivation` then holds **the whole ticket** for that pass whenever a phase key is
 mapped (`writeback.rs:747`, parent S9). No fabricated phase value is written, and the
-ticket's other mapped fields resume once its sessions reach version 3. That pause is the
+ticket's other mapped fields resume once its sessions reach version 4. That pause is the
 backfill's only visible cost, and it falls only on trackers that map a phase key.
 
 `PhaseBoundary.at` is an `i64` serialized as RFC 3339. The existing `rfc3339` serializer
@@ -379,7 +381,7 @@ sha256. The script keeps only allowlisted tool, skill and command names.
    - Skill `openspec:proposal` yields `plan:openspec:proposal`.
    - Skills `opsx:apply`, `opsx:ff` and `openspec-update-change` yield `execute:opsx:apply`, `plan:opsx:ff` and `plan:openspec-update-change`.
    - Prompt `/openspec-apply-change x` yields `execute:/openspec-apply-change`, and `/openspec-explore` yields none.
-2. **Pins:** `DERIVE_VERSION == 3`, and `the_code_rule_is_the_derive_version_s` records 3. `the_stage_table_is_the_derive_version_s` fails when an entry is added without a bump.
+2. **Pins:** `DERIVE_VERSION == 4`, and `the_code_rule_is_the_derive_version_s` records 4. `the_stage_table_is_the_derive_version_s` fails when an entry is added without a bump.
 3. **OpenSpec fixture** (recorded stream):
    - Read at the default idle threshold, 15 minutes (`settings(15)`). The fixture has four base slices, 12:30:32.830–12:31:48.011, 12:33:50.999–12:36:23.764, 16:22:47.783–16:31:17.534 and a session-end tail 19:00:43.949–19:01:00.013; at 15 minutes the first two merge, giving three union intervals and `Z` = 19:01:00.013.
    - `A` is inferred `slice` at the first event (12:30:32.830); `P` is a marker `openspec-ff-change` at the Skill's `PreToolUse`, 12:34:00.147.
@@ -395,9 +397,9 @@ sha256. The script keeps only allowlisted tool, skill and command names.
    - A `spec_edit` after the first `code_edit` with no earlier plan evidence: plan 0, `clamped`, evidence `spec_edit`.
    - Marker-only execute (`/sensei:build`, then reads, no edits): `execute_ms` equals the worked time after the marker. `work_started_at` is null `not_started`, and `reasons["review_minutes"] == reasons["submitted_at"] == "not_started"`.
 7. **Null table:** one test per row of P5's table asserts each phase's value or reason. Row 3's failed session sets `version_current: true` (a `..Default::default()` one is version-stale, so row 2). T6 adds a no-`P`-no-`E` input to `every_reason_is_a_registered_code`, so the registry check sees `phase_not_reached`.
-8. **Version guard:** a ticket with one session's mark at version 2 and only v2 signals (code edits, no markers) gives all four phase keys `not_derived` and an empty `phase_boundaries`, while `worked_minutes` and `execution_hours` keep their values. One session failed and one at version 2 gives `reasons["plan_minutes"] == "not_derived"`. These are T5's. T7's (it needs `TrackerMetric::PlanMinutes`):
+8. **Version guard:** a ticket with one session's mark at version 3 and only pre-phase signals (code edits, no markers) gives all four phase keys `not_derived` and an empty `phase_boundaries`, while `worked_minutes` and `execution_hours` keep their values. One session failed and one at version 3 gives `reasons["plan_minutes"] == "not_derived"`. These are T5's. T7's (it needs `TrackerMetric::PlanMinutes`):
    - `awaits_derivation(PlanMinutes, …)` is true for that ticket.
-   - A ticket mapping both `plan_minutes` and `sessions`, with a version-2 session, gets no field request at all in that pass.
+   - A ticket mapping both `plan_minutes` and `sessions`, with a version-3 session, gets no field request at all in that pass.
 9. **Multi-session:** two sessions a day apart on one ticket, where the gap counts toward no phase. One session linked to two tickets gives both tickets the same phases (D9).
 10. **No regression:** apart from the pin updated in item 2 and `version_current: true` added to the two exhaustive `SessionSignals` literals (`ticket.rs` `current()`, `delivery.rs`'s test), and the four phase fields added to the exhaustive `Numerators` literal in `fixture_a_exposes_the_numerators_the_merge_sums` (analyze 0, plan 0, execute 4 min, review 3 min), the existing `ticket.rs`, `signals.rs`, `writeback.rs` and `delivery.rs` tests pass unchanged. A test computes figures for an existing fixture with and without the new signal kinds and asserts every pre-existing field is equal.
 11. **Write-back:** the `TrackerMetric::ALL` label test covers 38 values in DDL order. `metric_value(PlanMinutes, …)` writes `mins(plan_minutes)`. A freshly connected tracker has no `tracker_fields` row for the four.
@@ -428,7 +430,7 @@ sha256. The script keeps only allowlisted tool, skill and command names.
 | C2 | the projection reads every event type of a session | the `WHERE` of `session_events_for_signals` | only `session_id = $1` | :183 | CONFIRMED |
 | C3 | `typed_command` exists, is private, rejects leading text | `framework.rs:225`; tests :384–397 | present | as expected | CONFIRMED |
 | C4 | `under` is the segment rule of `in_framework_dir` | `framework.rs:195–216` | private fn | also used by `in_spec_dir` | CONFIRMED |
-| C5 | `DERIVE_VERSION` is 2; a changed version re-selects every session | `signals.rs:24`; `session_signals.rs:118` | 2; `<>` | as expected | CONFIRMED |
+| C5 | `DERIVE_VERSION` is 2; a changed version re-selects every session | `signals.rs:24`; `session_signals.rs:118` | 2; `<>` | as expected | CONFIRMED (2026-12-14). Superseded 2026-12-18: develop shipped 3 for core#31, so this slice takes 4 |
 | C6 | `compute()` orders `(at, session index, position)` and unions slices | `ticket.rs:223–240` | yes | yes | CONFIRMED |
 | C7 | `submitted_at` = first PR, else push, at or after the first `code_edit` | `ticket.rs:350–358` | yes | yes | CONFIRMED |
 | C8 | `SIGNAL_FIGURES` gives every listed key the blocked reason | `ticket.rs:205–212` | yes | 32 keys | CONFIRMED |

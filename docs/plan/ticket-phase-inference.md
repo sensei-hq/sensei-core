@@ -12,7 +12,7 @@ at the start of T1.
 |---|---|---|---|---|
 | T1 | Stage table `model/sdlc/stages.rs`: `Phase`, `StageMarker`, `STAGE_MARKERS`, skill/typed-command matchers | P2 | — | 1 (matching rows) |
 | T2 | Schema: append `phase_marker`, `spec_edit` to `session_signal_kind` (DDL + `design.dbml`), fix the `code_edit` comment, the `ref` comments; `SignalKind` variants, `as_str`, `parse` | P1 | — | 14 (template) |
-| T3 | `derive_signals` emits `phase_marker` (Skill deduped by `tool_use_id`; typed prompts) and `spec_edit`; `typed_command`/`under` `pub(crate)`; `DERIVE_VERSION` 3; both pin tests | P1 | T1, T2 | 1, 2 |
+| T3 | `derive_signals` emits `phase_marker` (Skill deduped by `tool_use_id`; typed prompts) and `spec_edit`; `typed_command`/`under` `pub(crate)`; `DERIVE_VERSION` 4 (3 went to core#31 on develop); both pin tests | P1 | T1, T2 | 1, 2 |
 
 ## Phase 2 — core figures
 

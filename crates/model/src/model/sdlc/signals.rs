@@ -23,9 +23,9 @@ pub const TEXT_TAIL_BYTES: i64 = 65_536;
 
 /// The derivation code's version, stored on every mark: a mark below it is derived
 /// again (blueprint B9). Bump it when a change must reach sessions already derived.
-/// Version 3: Bash writes and `sed -i` task ticks derive (#31); phase markers and spec
-/// edits derive (ticket-phase-inference).
-pub const DERIVE_VERSION: i32 = 3;
+/// Version 3: Bash writes and `sed -i` task ticks derive (#31). Version 4: phase markers
+/// and spec edits derive (ticket-phase-inference).
+pub const DERIVE_VERSION: i32 = 4;
 
 /// The tools that write a file: a `PostToolUse` of one is a completed edit.
 pub const EDIT_TOOLS: &[&str] = &["Edit", "MultiEdit", "Write", "NotebookEdit"];
