@@ -958,7 +958,8 @@ mod tests {
 
     /// A change to what counts as code must reach sessions already derived, so it
     /// bumps [`DERIVE_VERSION`] (B9). Version 2: SDD framework and `.kiro` folders (#392).
-    /// Version 3: Bash writes and `sed -i` task ticks derive (#31).
+    /// Version 3: Bash writes and `sed -i` task ticks derive (#31). Version 4: phase markers
+    /// and spec edits (ticket-phase-inference P1).
     #[test]
     fn the_code_rule_is_the_derive_version_s() {
         let probes = [
@@ -978,7 +979,7 @@ mod tests {
         assert_eq!(
             (DERIVE_VERSION, not_code),
             (
-                3,
+                4,
                 vec![
                     "/r/openspec/a.ts",
                     "/r/.specify/a.sh",
@@ -1109,7 +1110,7 @@ mod tests {
     }
 
     /// A change to the stage table must reach sessions already derived, so it bumps
-    /// [`DERIVE_VERSION`] (B9). Version 3: phase markers and spec edits (spec
+    /// [`DERIVE_VERSION`] (B9). Version 4: phase markers and spec edits (spec
     /// ticket-phase-inference P1).
     #[test]
     fn the_stage_table_is_the_derive_version_s() {
@@ -1128,7 +1129,7 @@ mod tests {
         }
         assert_eq!(
             (DERIVE_VERSION, h),
-            (3, 3_161_534_276_994_352_148),
+            (4, 3_161_534_276_994_352_148),
             "a change to the stage table bumps DERIVE_VERSION and this record"
         );
     }
