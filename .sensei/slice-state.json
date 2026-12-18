@@ -32,9 +32,11 @@
   "open_questions": [],
   "known_broken": [
     "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value \u2014 probed for not_private. Needs a user decision / separate fix.",
-    "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split."
+    "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split.",
+    "PRE-EXISTING on develop: clippy nonminimal_bool at model signals.rs:544 and engine builds_volume.rs:390 under current clippy.",
+    "make release-core uses BSD `sed -i ''` (Makefile:157); fails on Linux."
   ],
-  "next_command": "T9: make release-core (HUMAN GATE \u2014 user approval required), then /sensei:build T10",
+  "next_command": "T9: core reaches develop (PR) then release core-v0.29.43 on develop (HUMAN GATE), then /sensei:build T10",
   "commits": {
     "spec_fix": "5e15d276",
     "T1_red": "bb60eca7",
@@ -76,5 +78,6 @@
     "P1": "pass 2026-12-14 (review: 0 critical/high in code; 1 HIGH + 2 MEDIUM doc findings fixed in 6bea8b1e; LOWs recorded)",
     "P2": "pass 2026-12-15 (review: security 2M 3L, conformance 1H 3M 1L, tests 2M, data none; all fixed red-first in 40d3044f/61e7050b except the execute<-review cap, proved unreachable (R >= first code_edit >= E) and pinned by a test; fixture ts kept real, by choice)"
   },
-  "p3_review": "2026-12-15: conformance 2 MEDIUM (S6 Otherwise antecedent; Order of work vs C46) fixed in 9cfd05be; tests 2 LOW (deploy_upgrade not in CI \u2014 pre-existing, gate 14 run by hand 13/13 at T7; hold DB test asserts presence not value \u2014 mapping pinned by a_phase_metric_writes_its_minutes). Mutations caught."
+  "p3_review": "2026-12-15: conformance 2 MEDIUM (S6 Otherwise antecedent; Order of work vs C46) fixed in 9cfd05be; tests 2 LOW (deploy_upgrade not in CI \u2014 pre-existing, gate 14 run by hand 13/13 at T7; hold DB test asserts presence not value \u2014 mapping pinned by a_phase_metric_writes_its_minutes). Mutations caught.",
+  "rebase_2026_12_18": "Rebased onto origin/develop f7947d54 (core-v0.29.42, 106 new commits incl. #31/#33). Only conflicts: docs/CHECKPOINT.md (took develop's) and the DERIVE_VERSION comment. develop shipped DERIVE_VERSION 3 for #31, so this slice now bumps to 4 (89f32036 red, 4542a485 green; spec+plan amended). Backup ref: backup/ticket-phase-inference-pre-rebase. Tests: model sdlc 93, engine sdlc 72, writeback 85, session_signals 2, make test-fast green. Clippy clean except pre-existing develop nonminimal_bool lints (signals.rs:544, builds_volume.rs:390) under current clippy."
 }
