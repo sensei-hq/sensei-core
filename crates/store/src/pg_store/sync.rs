@@ -839,6 +839,22 @@ pub struct NewWorkspaceProposal {
     pub last_activity_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// The wire tuple behind [`WorkspaceProposalRow`] (sqlx caps tuple
+/// `FromRow` at 16 columns; a struct decode would need a derive this
+/// crate does not use).
+type WorkspaceProposalTuple = (
+    uuid::Uuid,
+    String,
+    String,
+    String,
+    serde_json::Value,
+    i32,
+    Option<chrono::DateTime<chrono::Utc>>,
+    String,
+    Option<uuid::Uuid>,
+    chrono::DateTime<chrono::Utc>,
+);
+
 /// One stored proposal row (#19 phase 2.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceProposalRow {
@@ -1018,18 +1034,7 @@ impl PgStore {
         &self,
         status: &str,
     ) -> Result<Vec<WorkspaceProposalRow>, String> {
-        let rows: Vec<(
-            uuid::Uuid,
-            String,
-            String,
-            String,
-            serde_json::Value,
-            i32,
-            Option<chrono::DateTime<chrono::Utc>>,
-            String,
-            Option<uuid::Uuid>,
-            chrono::DateTime<chrono::Utc>,
-        )> = sqlx_core::query_as::query_as(
+        let rows: Vec<WorkspaceProposalTuple> = sqlx_core::query_as::query_as(
             "SELECT id, signature, owner, provider, repo_keys, active_repos, \
                     last_activity_at, status, workspace_id, created_at \
              FROM sensei.workspace_proposals \
