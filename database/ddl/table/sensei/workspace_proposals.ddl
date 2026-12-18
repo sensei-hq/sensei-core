@@ -32,5 +32,10 @@ create table if not exists workspace_proposals (
 create index if not exists workspace_proposals_status_created
     on workspace_proposals (status, created_at desc);
 
+-- Covers the workspace_id FK (on delete set null): the cascading-FK
+-- index rule (misc_tests::every_cascading_foreign_key_has_a_covering_index).
+create index if not exists workspace_proposals_workspace_id
+    on workspace_proposals (workspace_id);
+
 comment on table workspace_proposals is
 'Dōjō-suggested workspace groups (#19 2.3): one row per fetched suggestion group, signature-deduped, decided terminally (accepted with its workspace, or dismissed) and never resurrected by a later sync fetch.';
