@@ -7,4 +7,5 @@ pub mod framework;
 pub mod replay;
 pub mod settings;
 pub mod signals;
+pub mod stages;
 pub mod ticket;

@@ -211,7 +211,7 @@ pub fn in_requirement_dir(rel: &str) -> bool {
 }
 
 /// Whether `path` starts with the folder `dir` (ending `/`) or holds it after a `/`.
-fn under(path: &str, dir: &str) -> bool {
+pub(crate) fn under(path: &str, dir: &str) -> bool {
     path.starts_with(dir) || path.match_indices(dir).any(|(i, _)| path.as_bytes()[i - 1] == b'/')
 }
 
@@ -222,7 +222,7 @@ fn find(matches: impl Fn(&Signature) -> bool) -> Option<SddFramework> {
 /// The command a typed prompt starts with (B8): leading `<ide_…>…</ide_…>` blocks
 /// are what the IDE prepends and are skipped; anything else leading (a relayed
 /// `<task-notification>` or `<agent-message>`, prose) means no command.
-fn typed_command(prompt: &str) -> Option<&str> {
+pub(crate) fn typed_command(prompt: &str) -> Option<&str> {
     let mut rest = prompt.trim_start();
     while let Some(tag) = rest.strip_prefix("<ide_") {
         let name_end = tag.find(|c: char| c == '>' || c.is_whitespace())?;

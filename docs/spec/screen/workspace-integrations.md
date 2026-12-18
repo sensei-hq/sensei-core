@@ -102,8 +102,8 @@ in place of the checkbox; no registered tracker is in that state.
   (Jira), opens the board's mapping in a
   `data-section="fields"` editor:
   - one row per mapped field (`data-field-row=<i>`): a metric select and a "Jira field
-    id" input. The select offers the 13 usage metrics, then the 21 SDLC
-    metrics (`tracker-sdlc-metrics.md` S9), in the daemon's write order (`METRICS`, pinned
+    id" input. The select offers the 13 usage metrics, then the 25 SDLC
+    metrics (`tracker-sdlc-metrics.md` S9 and `ticket-phase-inference.md` P7), in the daemon's write order (`METRICS`, pinned
     to the `tracker_metric` enum by the state spec)
   - Remove per row, **Add a field**, and **Save fields**, which sends the whole set with
     `PUT …/fields`

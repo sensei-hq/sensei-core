@@ -9,7 +9,8 @@ analysis: docs/analysis/2026-10-26-tracker-metrics-writeback.md
 # Tracker metrics write-back
 
 > **Extended 2026-10-31** by [`tracker-sdlc-metrics.md`](tracker-sdlc-metrics.md) S9:
-> write-back now carries usage and SDLC metrics. The 21 SDLC keys follow the 13 usage keys
+> write-back now carries usage and SDLC metrics. The 25 SDLC keys (21, then
+> [`ticket-phase-inference.md`](ticket-phase-inference.md)'s four phase keys) follow the 13 usage keys
 > in `sensei.tracker_metric`. A mapped figure still being derived holds that ticket's field
 > writes back for the pass (A9). The comment surface is unchanged.
 

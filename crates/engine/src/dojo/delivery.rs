@@ -731,6 +731,7 @@ mod tests {
         let sessions = [sensei_model::model::sdlc::ticket::SessionSignals {
             current: true,
             failed: false,
+            version_current: true,
             signals: vec![
                 sig(K::CodeEdit, 0, None, None),
                 sig(K::BuildFail, 1, None, Some(Category::Build)),

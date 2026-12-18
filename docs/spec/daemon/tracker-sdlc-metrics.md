@@ -185,13 +185,14 @@ incremental pass). It never fails the pass.
 | `until` timestamptz | `slice` only: last event time |
 | `category` text | run signals: `build`, `typecheck`, `test`, `e2e` |
 | `reason` `sensei.hold_reason` | `slice` only |
-| `ref` text | `review`: reviewer name. `review_fix`: the matched token from the review text (repo-relative, e.g. `crates/cli/src/lib.rs`). `task_tick`: `path: <task text>` (an Edit carries no line number) or `plan:<task id>` |
+| `ref` text | `review`: reviewer name. `review_fix`: the matched token from the review text (repo-relative, e.g. `crates/cli/src/lib.rs`). `task_tick`: `path: <task text>` (an Edit carries no line number) or `plan:<task id>`. `phase_marker`: `<phase>:<entry name>`; `spec_edit`: empty (ticket-phase-inference P1) |
 
 `sensei.session_signal_kind` takes these values:
 - `slice`, `prompt`, `code_edit`
 - `build_ok`, `build_fail`, `test_ok`, `test_fail`
 - `run_unknown`, `unclassified_fail`, `unmatched_call`
 - `pr_created`, `pushed`, `task_tick`, `review`, `review_fix`
+- `phase_marker`, `spec_edit` (appended by [`ticket-phase-inference.md`](ticket-phase-inference.md) P1)
 
 `sensei.hold_reason` takes these values: `build_failure`, `test_failure`, `permission_wait`,
 `interrupted`, `session_ended`, `unknown`.
@@ -213,7 +214,8 @@ projects only what derivation reads:
   **last 64 KiB**, where result lines are
 - `agent_id`, `notification_type`, `is_interrupt`
 - `prompt` (a `UserPromptSubmit`'s `payload.prompt`) and `skill` (a `Skill` call's `tool_input.skill`), for
-  SDD-framework detection (below)
+  SDD-framework detection (below) and phase markers (ticket-phase-inference P1, P2), and
+  `tool_use_id`, which dedupes a Skill call's `PreToolUse`/`PostToolUse` pair into one marker
 
 The existing `get_hook_events_for_session_with_id` (whole payloads, `ts` order only) is not
 used.
@@ -233,6 +235,8 @@ are cut at the fixed base.
 | `task_tick` | (a) an `Edit` on a path ending `tasks.md`: one per line that is `- [ ] …` in `old_string` and `- [x] …` in `new_string`. (b) a `Write` with `tool_response.type = "update"` on such a path: one per line that is unchecked in `tool_response.originalFile` and checked in `tool_input.content` (matched on the text after the box). (c) `mcp__plugin_sensei_sensei__update_task_status` with `tool_input.state = "done"` (`crates/mcp/src/lib.rs:878`) |
 | `review` | (a) an `Agent` review: the `PostToolUse` of `Agent` whose `tool_input.subagent_type` (after any `plugin:` prefix) contains `review`, `auditor`, `verifier` or `hunter` is a launch receipt (`tool_response.status = async_launched`, no text). The review is the matching `SubagentHandback` `PostToolUse` (`payload.agent_id` = the launch's `tool_response.agentId`), at **its** time, with text `tool_input.message`; failing that, the matching `SubagentStop`'s `last_assistant_message`. A launch with neither yields no review. (b) a Bash whose first word after S3 prefix-stripping is in {`codex`, `gemini`, `aider`, `cursor-agent`, `opencode`, `claude`}, with its output text. (c) any `mcp__*__consensus` tool, with its output text |
 | `review_fix` (D10) | a `code_edit` after a `review` (its text's arrival) of a file **named** in that review's text. Every review stays open for the session (A4), because parallel reviewers hand back minutes apart. One edit is at most one fix, credited to the earliest open review that named the file and has not yet been credited for it. Path tokens are taken from the text: runs of non-space characters containing `/`. Strip surrounding quotes and backticks and trailing `.,;:)]`, then strip a `:N`, `:N-M` or `:N:M` suffix, with any `,N(-M)` list after it. Expand a brace list (`api/{server.rs,routes.rs}` gives two tokens). Keep tokens ending in `.<ext>`. Over 66 real reviewer responses, this keeps the 73 tokens the plain rule missed (`main.rs.`, `server.rs,`). The edited path is named when a token with ≥2 segments equals a **segment-aligned suffix** of it. `crates/cli/src/lib.rs` names `/repo/crates/cli/src/lib.rs` but not `/repo/crates/senseid/src/lib.rs`. A bare basename never matches (`mod.rs` ×42, `+page.svelte` ×82 in this repo). One per distinct file per review |
+| `phase_marker` | a framework stage marker: a `Skill` call (one per `tool_use_id`) or a typed prompt command found in the stage table. Rule in [`ticket-phase-inference.md`](ticket-phase-inference.md) P1, P2 |
+| `spec_edit` | a `PostToolUse` edit of a non-code path in a plan folder. Rule in [`ticket-phase-inference.md`](ticket-phase-inference.md) P1 |
 | `slice` | **base slices**: the session's events cut where consecutive `ts` differ by more than **1 minute** (`BASE_SLICE_GAP`). `at` is the first event, `until` the last. The workspace threshold T (1–240 min) is applied at read (S6) by merging consecutive base slices whose gap ≤ T. Because T ≥ 1 minute, that gives exactly the slices a cut at T would |
 
 **Slice reason** (per base slice). A base slice of only tail events (below) stores **no** reason. A merged slice takes the reason of its last base slice that has one, which is what a cut at T would give (A4):
@@ -577,6 +581,9 @@ consecutive base slices are ≤ T apart, with T = the tracker's workspace
 `idle_threshold_minutes` (S1; a tracker belongs to exactly one workspace). Below, "slices"
 means these merged slices.
 
+The ticket figures also include `analyze_minutes`, `plan_minutes`, `execute_minutes`,
+`review_minutes` and `phase_boundaries`, defined in [`ticket-phase-inference.md`](ticket-phase-inference.md) P3–P6.
+
 *Amendment A5 (F4 pre-implementation audit):*
 - *the sessions' merged slices are unioned, and rework, worked time and holds all use that union, so the rework ratio stays ≤ 100%;*
 - *a hold whose slice has no reason counts under `unknown`;*
@@ -591,10 +598,11 @@ means these merged slices.
 `through_event_id` and `event_count` equal its events' `max(id)` and `count(*)`, and whose
 catalogue hash is current. The mark's `derive_version` does not enter it: an older version
 re-selects the session for the pass (S2), but its signals still reflect these events and keep
-counting until it is derived again. Otherwise every
-signal-based figure (everything below except `ai_token_cost`, `estimated_points` and
-`expected_minutes`) is null with reason `not_derived`. A not-yet-derived session never reads
-as zeros.
+counting until it is derived again. When a session is not current, every signal-based figure
+(everything below except `ai_token_cost`, `estimated_points` and `expected_minutes`) is null
+with reason `not_derived`. A not-yet-derived session never reads as zeros. The one exception
+to the version rule is the four phase figures, which also read `not_derived` while any
+session's mark is not at `DERIVE_VERSION` (ticket-phase-inference P6).
 
 | key | definition | null when (reason) |
 |---|---|---|
@@ -674,11 +682,13 @@ per-response vocabulary has nowhere to travel. **`GET /api/reason-codes/{domain}
 domain whole, keyed by code. It reuses the metric-status endpoint's `reason_vocabulary`,
 now parameterised by domain. A domain with no codes is a 404, never `{}`. The Tickets screen
 reads `sdlc_metrics` with the boards, and a failed read is its daemon-error state. The
-Fields editor's metric list gains the 21 S9 keys (F7 swarm).
+Fields editor's metric list gains the 21 S9 keys (F7 swarm), and four more from
+ticket-phase-inference P7 (25 SDLC keys).
 
 The screen spec `docs/spec/screen/workspace-tickets.md` gains these elements, with done and
 wrong gates, in this slice (P-SCREEN):
-- **Ticket detail → "SDLC" group**, in four rows: cost (`ai_token_cost`,
+- **Ticket detail → "SDLC" group**, in four rows (a fifth, Phases, after timing comes from
+  ticket-phase-inference P8): cost (`ai_token_cost`,
   `cost_per_prompt_cycle`, `effort_cost`), defects (`compile`/`test`/`review`/`escaped`,
   shown "≥ n" when `runs_unknown > 0`, followed by "n runs with unknown outcome"), timing
   (`execution_hours`, `lead_hours`, `on_hold_*`), and rework. Each null renders its reason
@@ -710,6 +720,9 @@ Otherwise a null S6 figure is
 | `mean_build_recovery_minutes`, `on_hold_minutes`, `rework_minutes`, `worked_minutes` | decimal | minutes, `(secs * 100.0 / 60.0).round() / 100.0` |
 | `execution_hours`, `lead_hours` | decimal | hours, as W3's `cycle_hours`; a negative span is null |
 | `cost_per_prompt_cycle` | decimal | as W3's costs |
+
+[`ticket-phase-inference.md`](ticket-phase-inference.md) P7 appends `analyze_minutes`, `plan_minutes`, `execute_minutes` and
+`review_minutes` after `cost_per_prompt_cycle`, rounded as minutes like `worked_minutes`.
 
 **Never mappable:** `effort_cost`, `rework_cost`, `expected_minutes` and
 `time_variance_minutes` (rate- or

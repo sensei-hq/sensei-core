@@ -342,7 +342,7 @@ def self_test() -> int:
             fails.append(what)
 
     metrics = load_metrics(ENUM_DDL.read_text(), app_metrics_path(dict(os.environ)).read_text())
-    check(metrics[0] == ("sessions", "Sessions") and len(metrics) == 34, "the repo's 34 metrics load in enum order")
+    check(metrics[0] == ("sessions", "Sessions") and len(metrics) == 38, "the repo's 38 metrics load in enum order")
     try:
         load_metrics("create type tracker_metric as enum ('a', 'b');", "{ metric: 'a', label: 'A' }")
         check(False, "an enum/app disagreement stops")

@@ -610,6 +610,8 @@ Enum "sensei"."session_signal_kind" {
   "task_tick"
   "review"
   "review_fix"
+  "phase_marker"
+  "spec_edit"
 }
 
 Enum "sensei"."snapshot_kind" {
@@ -831,6 +833,10 @@ Enum "sensei"."tracker_metric" {
   "execution_hours"
   "lead_hours"
   "cost_per_prompt_cycle"
+  "analyze_minutes"
+  "plan_minutes"
+  "execute_minutes"
+  "review_minutes"
 }
 
 Enum "sensei"."tracker_owner_state" {
@@ -4129,7 +4135,7 @@ Table "activity"."session_signals" {
   "until" timestamptz [note: 'slice only: its last event\'s time.']
   "category" text [note: 'Run signals and unmatched calls: build, typecheck, test or e2e.']
   "reason" sensei.hold_reason [note: 'slice only: why it ended.']
-  "ref" text [note: 'review: the reviewer. review_fix: the path token the review named. task_tick: the task.']
+  "ref" text [note: 'review: the reviewer. review_fix: the path token the review named. task_tick: the task. phase_marker: <phase>:<entry name>.']
 
   checks {
     `category IN ('build', 'typecheck', 'test', 'e2e')`

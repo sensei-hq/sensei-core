@@ -10,6 +10,8 @@
 use crate::model::sdlc::classify::{
     Catalogue, Category, Exit, FolderCommand, RunSignal, classify, run_categories, stage_commands,
 };
+use crate::model::sdlc::framework::{in_framework_dir, typed_command, under};
+use crate::model::sdlc::stages::{Phase, command_stage, skill_stage};
 
 /// Base slices are cut where consecutive events are more than this apart. The
 /// workspace threshold (1–240 minutes) merges them at read, which gives exactly
@@ -21,8 +23,9 @@ pub const TEXT_TAIL_BYTES: i64 = 65_536;
 
 /// The derivation code's version, stored on every mark: a mark below it is derived
 /// again (blueprint B9). Bump it when a change must reach sessions already derived.
-/// Version 3: Bash writes and `sed -i` task ticks derive (#31).
-pub const DERIVE_VERSION: i32 = 3;
+/// Version 3: Bash writes and `sed -i` task ticks derive (#31). Version 4: phase markers
+/// and spec edits derive (ticket-phase-inference).
+pub const DERIVE_VERSION: i32 = 4;
 
 /// The tools that write a file: a `PostToolUse` of one is a completed edit.
 pub const EDIT_TOOLS: &[&str] = &["Edit", "MultiEdit", "Write", "NotebookEdit"];
@@ -85,9 +88,34 @@ pub enum SignalKind {
     TaskTick,
     Review,
     ReviewFix,
+    /// A stage-table skill or typed command; `ref` is `<phase>:<entry name>`.
+    PhaseMarker,
+    /// An edit of a non-code file in a plan, spec or SDD framework folder.
+    SpecEdit,
 }
 
 impl SignalKind {
+    /// Every kind, in `sensei.session_signal_kind`'s order.
+    pub const ALL: [SignalKind; 17] = [
+        SignalKind::Slice,
+        SignalKind::Prompt,
+        SignalKind::CodeEdit,
+        SignalKind::BuildOk,
+        SignalKind::BuildFail,
+        SignalKind::TestOk,
+        SignalKind::TestFail,
+        SignalKind::RunUnknown,
+        SignalKind::UnclassifiedFail,
+        SignalKind::UnmatchedCall,
+        SignalKind::PrCreated,
+        SignalKind::Pushed,
+        SignalKind::TaskTick,
+        SignalKind::Review,
+        SignalKind::ReviewFix,
+        SignalKind::PhaseMarker,
+        SignalKind::SpecEdit,
+    ];
+
     /// The `sensei.session_signal_kind` label.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -106,30 +134,13 @@ impl SignalKind {
             SignalKind::TaskTick => "task_tick",
             SignalKind::Review => "review",
             SignalKind::ReviewFix => "review_fix",
+            SignalKind::PhaseMarker => "phase_marker",
+            SignalKind::SpecEdit => "spec_edit",
         }
     }
 
     pub fn parse(s: &str) -> Option<SignalKind> {
-        use SignalKind::*;
-        [
-            Slice,
-            Prompt,
-            CodeEdit,
-            BuildOk,
-            BuildFail,
-            TestOk,
-            TestFail,
-            RunUnknown,
-            UnclassifiedFail,
-            UnmatchedCall,
-            PrCreated,
-            Pushed,
-            TaskTick,
-            Review,
-            ReviewFix,
-        ]
-        .into_iter()
-        .find(|k| k.as_str() == s)
+        SignalKind::ALL.into_iter().find(|k| k.as_str() == s)
     }
 }
 
@@ -203,6 +214,9 @@ pub fn derive_signals(
     let push = |out: &mut Vec<Signal>, kind, at, category, reference| {
         out.push(Signal { kind, at, until: None, category, reason: None, reference });
     };
+    let marker = |(phase, entry): (Phase, &str)| Some(format!("{}:{entry}", phase.as_str()));
+    // A skill's `PreToolUse` and `PostToolUse` share a `tool_use_id`: one call, one marker.
+    let mut skill_calls: std::collections::HashSet<&str> = Default::default();
 
     for e in events {
         let tool = e.tool_name.as_deref().unwrap_or("");
@@ -211,7 +225,19 @@ pub fn derive_signals(
             open_reviews.push((path_tokens(text), Default::default()));
         }
         match (e.event_type.as_str(), tool) {
-            ("UserPromptSubmit", _) => push(&mut out, SignalKind::Prompt, e.ts, None, None),
+            ("UserPromptSubmit", _) => {
+                push(&mut out, SignalKind::Prompt, e.ts, None, None);
+                let stage = e.prompt.as_deref().and_then(typed_command).and_then(command_stage);
+                if let Some(stage) = stage {
+                    push(&mut out, SignalKind::PhaseMarker, e.ts, None, marker(stage));
+                }
+            }
+            ("PreToolUse" | "PostToolUse", "Skill") => {
+                let first = e.tool_use_id.as_deref().is_none_or(|id| skill_calls.insert(id));
+                if let Some(stage) = e.skill.as_deref().and_then(skill_stage).filter(|_| first) {
+                    push(&mut out, SignalKind::PhaseMarker, e.ts, None, marker(stage));
+                }
+            }
             ("PostToolUse" | "PostToolUseFailure", "Bash") => {
                 let command = e.command.as_deref().unwrap_or("");
                 let exit = if e.event_type == "PostToolUse" { Exit::Ok } else { Exit::Fail };
@@ -291,6 +317,9 @@ pub fn derive_signals(
                     );
                 }
                 if !is_code(path) {
+                    if in_plan_folder(path) {
+                        push(&mut out, SignalKind::SpecEdit, e.ts, None, None);
+                    }
                     continue;
                 }
                 push(&mut out, SignalKind::CodeEdit, e.ts, None, None);
@@ -390,7 +419,16 @@ fn is_code(path: &str) -> bool {
         .map(|(_, x)| x.to_ascii_lowercase());
     !ext.is_some_and(|x| DOC_TYPES.contains(&x.as_str()))
         && !path.split('/').any(|seg| AGENT_DIRS.contains(&seg))
-        && !crate::model::sdlc::framework::in_framework_dir(path)
+        && !in_framework_dir(path)
+}
+
+/// Folders where plans and specs are written, matched at any path segment (spec
+/// ticket-phase-inference P1). Numbered `specs/<n>-…/` folders are not among them.
+const PLAN_DIRS: &[&str] = &["docs/plan/", "docs/plans/", "docs/spec/", "docs/blueprints/"];
+
+/// Whether `path` lies in a plan folder: an SDD framework's folder or one of [`PLAN_DIRS`].
+fn in_plan_folder(path: &str) -> bool {
+    in_framework_dir(path) || PLAN_DIRS.iter().any(|d| under(path, d))
 }
 
 /// The tasks an edit of a `tasks.md` ticked: unchecked before, checked after.
@@ -920,7 +958,8 @@ mod tests {
 
     /// A change to what counts as code must reach sessions already derived, so it
     /// bumps [`DERIVE_VERSION`] (B9). Version 2: SDD framework and `.kiro` folders (#392).
-    /// Version 3: Bash writes and `sed -i` task ticks derive (#31).
+    /// Version 3: Bash writes and `sed -i` task ticks derive (#31). Version 4: phase markers
+    /// and spec edits (ticket-phase-inference P1).
     #[test]
     fn the_code_rule_is_the_derive_version_s() {
         let probes = [
@@ -940,7 +979,7 @@ mod tests {
         assert_eq!(
             (DERIVE_VERSION, not_code),
             (
-                3,
+                4,
                 vec![
                     "/r/openspec/a.ts",
                     "/r/.specify/a.sh",
@@ -954,6 +993,144 @@ mod tests {
                 ]
             ),
             "a change to is_code bumps DERIVE_VERSION and this record"
+        );
+    }
+
+    fn skill(
+        id: i64,
+        minute: i64,
+        event_type: &str,
+        name: &str,
+        use_id: Option<&str>,
+    ) -> SignalEvent {
+        SignalEvent {
+            skill: Some(name.into()),
+            tool_use_id: use_id.map(str::to_string),
+            ..ev(id, minute, event_type, Some("Skill"))
+        }
+    }
+    fn typed(id: i64, minute: i64, text: &str) -> SignalEvent {
+        SignalEvent { prompt: Some(text.into()), ..ev(id, minute, "UserPromptSubmit", None) }
+    }
+    fn write(id: i64, minute: i64, path: &str) -> SignalEvent {
+        SignalEvent { path: Some(path.into()), ..ev(id, minute, "PostToolUse", Some("Write")) }
+    }
+    /// The `phase_marker` refs, with their minute.
+    fn markers(signals: &[Signal]) -> Vec<(String, i64)> {
+        signals
+            .iter()
+            .filter(|s| s.kind == SignalKind::PhaseMarker)
+            .map(|s| (s.reference.clone().unwrap_or_default(), (s.at - T0) / MIN))
+            .collect()
+    }
+    fn of_kind(signals: &[Signal], kind: SignalKind) -> Vec<i64> {
+        signals.iter().filter(|s| s.kind == kind).map(|s| (s.at - T0) / MIN).collect()
+    }
+
+    /// Spec gate 1: a skill pair marks once, at the earlier event; a lone event marks.
+    #[test]
+    fn a_stage_skill_marks_once_per_call() {
+        let s = derive(&[
+            skill(1, 0, "PreToolUse", "openspec-ff-change", Some("tu1")),
+            skill(2, 3, "PostToolUse", "openspec-ff-change", Some("tu1")),
+            skill(3, 5, "PostToolUse", "sensei:plan", None),
+            skill(4, 6, "PreToolUse", "sensei:planner", Some("tu4")),
+            skill(5, 7, "PreToolUse", "openspec:proposal", Some("tu5")),
+            skill(6, 8, "PreToolUse", "opsx:ff", Some("tu6")),
+            skill(7, 9, "PreToolUse", "openspec-update-change", Some("tu7")),
+            skill(8, 10, "PreToolUse", "opsx:apply", Some("tu8")),
+        ]);
+        assert_eq!(
+            markers(&s),
+            [
+                ("plan:openspec-ff-change".to_string(), 0),
+                ("plan:sensei:plan".to_string(), 5),
+                ("plan:sensei:planner".to_string(), 6),
+                ("plan:openspec:proposal".to_string(), 7),
+                ("plan:opsx:ff".to_string(), 8),
+                ("plan:openspec-update-change".to_string(), 9),
+                ("execute:opsx:apply".to_string(), 10),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_skills_mark_no_phase() {
+        let s = derive(&[
+            skill(1, 0, "PreToolUse", "openspec-explore", Some("tu1")),
+            skill(2, 1, "PreToolUse", "bmad-agent-pm", Some("tu2")),
+            skill(3, 2, "PreToolUse", "sensei:review", Some("tu3")),
+        ]);
+        assert_eq!(markers(&s), []);
+    }
+
+    /// Spec gate 1: a typed command marks; text that is not a typed command does not.
+    #[test]
+    fn a_typed_stage_command_marks() {
+        let s = derive(&[
+            typed(1, 0, "/opsx:apply x"),
+            typed(2, 1, "/sensei-build x"),
+            typed(3, 2, "/openspec-apply-change x"),
+            typed(4, 3, "/OPSX:FF"),
+            typed(5, 4, "<ide_selection>/opsx:apply</ide_selection>"),
+            typed(6, 5, "please run /opsx:apply"),
+            typed(7, 6, "/openspec-explore"),
+            typed(8, 7, "<ide_opened_file>a.py</ide_opened_file>\n/openspec-apply-change x"),
+        ]);
+        assert_eq!(
+            markers(&s),
+            [
+                ("execute:/opsx:apply".to_string(), 0),
+                ("execute:/sensei-build".to_string(), 1),
+                ("execute:/openspec-apply-change".to_string(), 2),
+                ("plan:/opsx:ff".to_string(), 3),
+                ("execute:/openspec-apply-change".to_string(), 7),
+            ]
+        );
+        assert_eq!(of_kind(&s, SignalKind::Prompt).len(), 8, "every prompt is still a prompt");
+    }
+
+    /// Spec gate 1: a non-code edit in a plan folder is a spec edit; code never is.
+    #[test]
+    fn a_plan_folder_edit_is_a_spec_edit() {
+        let s = derive(&[
+            write(1, 0, "/r/openspec/changes/x/proposal.md"),
+            edit(2, 1, "/r/docs/plans/a.md"),
+            edit(3, 2, "/r/docs/plan/p/plan.md"),
+            edit(4, 3, "/r/docs/spec/daemon/a.md"),
+            edit(5, 4, "/r/docs/blueprints/b.md"),
+            edit(6, 5, "/r/docs/spec/a.ts"),
+            edit(7, 6, "/r/README.md"),
+            edit(8, 7, "/r/specs/001-auth/plan.md"),
+            edit(9, 8, "/r/tests/specs/001-login/notes.md"),
+            edit(10, 9, "/r/docs/plansx/a.md"),
+        ]);
+        assert_eq!(of_kind(&s, SignalKind::SpecEdit), [0, 1, 2, 3, 4]);
+        assert_eq!(of_kind(&s, CodeEdit), [5]);
+    }
+
+    /// A change to the stage table must reach sessions already derived, so it bumps
+    /// [`DERIVE_VERSION`] (B9). Version 4: phase markers and spec edits (spec
+    /// ticket-phase-inference P1).
+    #[test]
+    fn the_stage_table_is_the_derive_version_s() {
+        use crate::model::sdlc::stages::STAGE_MARKERS;
+        // FNV-1a over every entry, phase by phase: stable across toolchains.
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for m in STAGE_MARKERS {
+            for e in std::iter::once(m.phase.as_str())
+                .chain(m.skills.iter().copied())
+                .chain(m.prompts.iter().copied())
+            {
+                for b in e.bytes().chain(std::iter::once(0)) {
+                    h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(
+            (DERIVE_VERSION, h),
+            (4, 3_161_534_276_994_352_148),
+            "a change to the stage table bumps DERIVE_VERSION and this record"
         );
     }
 

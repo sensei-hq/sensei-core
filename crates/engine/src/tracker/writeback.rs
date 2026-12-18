@@ -183,11 +183,15 @@ pub enum TrackerMetric {
     ExecutionHours,
     LeadHours,
     CostPerPromptCycle,
+    AnalyzeMinutes,
+    PlanMinutes,
+    ExecuteMinutes,
+    ReviewMinutes,
 }
 
 impl TrackerMetric {
     /// In the enum's declared order, the order fields are written and hashed in.
-    pub const ALL: [TrackerMetric; 34] = [
+    pub const ALL: [TrackerMetric; 38] = [
         TrackerMetric::Sessions,
         TrackerMetric::ActiveHours,
         TrackerMetric::ClaudeHours,
@@ -222,6 +226,10 @@ impl TrackerMetric {
         TrackerMetric::ExecutionHours,
         TrackerMetric::LeadHours,
         TrackerMetric::CostPerPromptCycle,
+        TrackerMetric::AnalyzeMinutes,
+        TrackerMetric::PlanMinutes,
+        TrackerMetric::ExecuteMinutes,
+        TrackerMetric::ReviewMinutes,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -260,6 +268,10 @@ impl TrackerMetric {
             TrackerMetric::ExecutionHours => "execution_hours",
             TrackerMetric::LeadHours => "lead_hours",
             TrackerMetric::CostPerPromptCycle => "cost_per_prompt_cycle",
+            TrackerMetric::AnalyzeMinutes => "analyze_minutes",
+            TrackerMetric::PlanMinutes => "plan_minutes",
+            TrackerMetric::ExecuteMinutes => "execute_minutes",
+            TrackerMetric::ReviewMinutes => "review_minutes",
         }
     }
     pub fn parse(s: &str) -> Option<TrackerMetric> {
@@ -332,6 +344,10 @@ pub fn metric_value(
         TrackerMetric::CostPerPromptCycle => money(s.cost_per_prompt_cycle),
         TrackerMetric::ExecutionHours => span(s.execution_hours),
         TrackerMetric::LeadHours => span(s.lead_hours),
+        TrackerMetric::AnalyzeMinutes => mins(s.analyze_minutes),
+        TrackerMetric::PlanMinutes => mins(s.plan_minutes),
+        TrackerMetric::ExecuteMinutes => mins(s.execute_minutes),
+        TrackerMetric::ReviewMinutes => mins(s.review_minutes),
     }
 }
 
@@ -1249,6 +1265,82 @@ mod tests {
             assert_eq!(TrackerMetric::parse(m.as_str()), Some(m));
         }
         assert_eq!(TrackerMetric::parse("active_secs"), None);
+    }
+
+    /// Spec ticket-phase-inference P7: the four phase metrics are appended, in phase
+    /// order, to the DDL, the dbml and `ALL` alike.
+    #[test]
+    fn the_phase_metrics_are_appended_after_cost_per_prompt_cycle() {
+        let ours: Vec<&str> = TrackerMetric::ALL.iter().map(|m| m.as_str()).collect();
+        assert_eq!(ours.len(), 38);
+        assert!(
+            ours.ends_with(&[
+                "cost_per_prompt_cycle",
+                "analyze_minutes",
+                "plan_minutes",
+                "execute_minutes",
+                "review_minutes"
+            ]),
+            "{ours:?}"
+        );
+        assert_eq!(crate::tracker::test_support::dbml_enum_labels("tracker_metric"), ours);
+    }
+
+    /// Each phase metric writes its own figure, rounded as `worked_minutes` is.
+    #[test]
+    fn a_phase_metric_writes_its_minutes() {
+        use crate::sdlc::ticket::TicketSdlc;
+        let u = Usage::default();
+        let sdlc = TicketSdlc {
+            analyze_minutes: Some(1.25),
+            plan_minutes: Some(2.5),
+            execute_minutes: Some(30.125),
+            review_minutes: Some(0.0),
+            ..Default::default()
+        };
+        let f = TicketFigures { usage: &u, sdlc: &sdlc };
+        let as_worked = |m: Option<f64>| {
+            let w = TicketSdlc { worked_minutes: m, ..Default::default() };
+            metric_value(TrackerMetric::WorkedMinutes, &TicketFigures { usage: &u, sdlc: &w })
+        };
+        assert_eq!(metric_value(TrackerMetric::AnalyzeMinutes, &f), as_worked(Some(1.25)));
+        assert_eq!(metric_value(TrackerMetric::PlanMinutes, &f), as_worked(Some(2.5)));
+        assert_eq!(metric_value(TrackerMetric::ExecuteMinutes, &f), as_worked(Some(30.125)));
+        assert_eq!(metric_value(TrackerMetric::ReviewMinutes, &f), as_worked(Some(0.0)));
+        let none = TicketSdlc::default();
+        assert_eq!(
+            metric_value(TrackerMetric::PlanMinutes, &TicketFigures { usage: &u, sdlc: &none }),
+            sensei_model::model::tracker::FieldValue::Null
+        );
+    }
+
+    /// Done gate 8 (T7's half): a version-stale session makes a phase metric wait,
+    /// while the figures it does not touch are ready.
+    #[test]
+    fn a_phase_metric_awaits_a_version_stale_session() {
+        use crate::sdlc::ticket::{Estimate, TicketInput, compute};
+        use sensei_model::model::sdlc::settings::MetricSettings;
+        use sensei_model::model::sdlc::ticket::SessionSignals;
+        let stale =
+            [SessionSignals { current: true, version_current: false, ..Default::default() }];
+        let (u, settings) = (Usage::default(), MetricSettings::default());
+        let sdlc = compute(&TicketInput {
+            sessions: &stale,
+            usage: &u,
+            settings: &settings,
+            issue_created_at: None,
+            estimate: Estimate::NotSynced,
+        });
+        let f = TicketFigures { usage: &u, sdlc: &sdlc };
+        for m in [
+            TrackerMetric::AnalyzeMinutes,
+            TrackerMetric::PlanMinutes,
+            TrackerMetric::ExecuteMinutes,
+            TrackerMetric::ReviewMinutes,
+        ] {
+            assert!(awaits_derivation(m, &f), "{m:?}");
+        }
+        assert!(!awaits_derivation(TrackerMetric::WorkedMinutes, &f));
     }
 
     #[test]
@@ -2537,6 +2629,118 @@ mod pass_tests {
             "derived: no defects"
         );
         assert_eq!(f.status_of("10001").await.as_deref(), Some("ok"));
+    }
+
+    /// Done gate 8 (T7's half) and gate 11: a phase metric is mapped by no one until
+    /// chosen, and once mapped, a ticket with a version-stale session gets no field
+    /// request at all; the pass after its re-derivation writes every mapped field.
+    #[tokio::test]
+    async fn a_mapped_phase_metric_holds_the_whole_ticket_while_a_session_is_version_stale() {
+        use sensei_model::model::sdlc::signals::DERIVE_VERSION;
+        let f = fixture([Some("A1"), None, None]).await;
+        let (phase_rows,): (i64,) = sqlx_core::query_as::query_as(
+            "SELECT count(*) FROM sensei.tracker_fields WHERE tracker_id = $1 \
+               AND metric::text IN ('analyze_minutes', 'plan_minutes', 'execute_minutes', 'review_minutes')",
+        )
+        .bind(f.t)
+        .fetch_one(f.pg.pool())
+        .await
+        .unwrap();
+        assert_eq!(phase_rows, 0, "nothing is mapped by default (D5)");
+
+        f.map(&[("plan_minutes", "customfield_10070"), ("sessions", "customfield_10071")]).await;
+        crate::tasks::session_signals::pass(&f.pg, chrono::Utc::now().timestamp_millis(), 10_000)
+            .await
+            .unwrap();
+        sqlx_core::query::query(
+            "UPDATE activity.session_signal_marks m SET derive_version = $2 \
+               FROM activity.sessions s WHERE s.id = m.session_id AND s.repo_folder_id = $1",
+        )
+        .bind(f.repo)
+        .bind(DERIVE_VERSION - 1)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let w = f.writes(RecordingWrites::default());
+        f.pass().await;
+        assert!(w.sent().is_empty(), "held whole, sessions too: {:?}", w.sent());
+        assert_eq!(f.status_of("10001").await, None, "nothing was recorded");
+
+        // The derivation pass re-selects the stale marks (`<>`) and brings them current.
+        crate::tasks::session_signals::pass(&f.pg, chrono::Utc::now().timestamp_millis(), 10_000)
+            .await
+            .unwrap();
+        f.pass().await;
+        let sent = w.sent();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        let fields = &sent[0].body["fields"];
+        assert!(
+            fields.get("customfield_10070").is_some() && fields.get("customfield_10071").is_some(),
+            "{fields}"
+        );
+    }
+
+    /// A mark below the running `DERIVE_VERSION` is not version-current, while its
+    /// signals stay `current` for every existing figure (spec ticket-phase-inference P6;
+    /// B9). Only the running version counts, as for the pass's re-selection. A session
+    /// with no mark is neither.
+    #[tokio::test]
+    async fn a_mark_below_the_derive_version_is_not_version_current() {
+        use sensei_model::model::sdlc::signals::DERIVE_VERSION;
+        use sensei_model::model::sdlc::ticket::SessionSignals;
+        let f = fixture([Some("A1"), None, None]).await;
+        crate::tasks::session_signals::pass(&f.pg, chrono::Utc::now().timestamp_millis(), 10_000)
+            .await
+            .unwrap();
+        let ids: Vec<uuid::Uuid> = sqlx_core::query_scalar::query_scalar(
+            "SELECT id FROM activity.sessions WHERE repo_folder_id = $1 ORDER BY id",
+        )
+        .bind(f.repo)
+        .fetch_all(f.pg.pool())
+        .await
+        .unwrap();
+        assert!(!ids.is_empty());
+        let hash = f.pg.command_catalogue().await.unwrap().hash;
+        let flags = |rows: Vec<(uuid::Uuid, SessionSignals)>| {
+            rows.into_iter().map(|(_, s)| (s.current, s.version_current)).collect::<Vec<_>>()
+        };
+
+        let fresh = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(fresh), vec![(true, true); ids.len()], "derived at the running version");
+
+        sqlx_core::query::query(
+            "UPDATE activity.session_signal_marks SET derive_version = $2 WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .bind(DERIVE_VERSION - 1)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let stale = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(stale), vec![(true, false); ids.len()], "stale version, still current");
+
+        // A newer release's mark after a downgrade: the pass re-derives it (`<>`), so
+        // it is not version-current either.
+        sqlx_core::query::query(
+            "UPDATE activity.session_signal_marks SET derive_version = $2 WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .bind(DERIVE_VERSION + 1)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let newer = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(newer), vec![(true, false); ids.len()], "newer version, still current");
+
+        sqlx_core::query::query(
+            "DELETE FROM activity.session_signal_marks WHERE session_id = ANY($1)",
+        )
+        .bind(&ids)
+        .execute(f.pg.pool())
+        .await
+        .unwrap();
+        let unmarked = f.pg.session_signals_for(&ids, &hash).await.unwrap();
+        assert_eq!(flags(unmarked), vec![(false, false); ids.len()], "never derived");
     }
 
     /// A9: a derivation that failed on its current inputs is not waited on: the

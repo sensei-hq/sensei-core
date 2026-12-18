@@ -1,62 +1,83 @@
 {
-  "slice_id": "forge-comment-writeback",
-  "spec_path": "docs/spec/daemon/tracker-forge-comment-writeback.md",
-  "plan_path": "docs/plans/2026-11-14-forge-comment-writeback.md",
-  "branch": "feature/forge-comment-writeback",
-  "mode": "unattended (user, 2026-11-14: W1\u2013W7; W8 is the user's)",
+  "slice_id": "ticket-phase-inference",
+  "spec_path": "docs/spec/daemon/ticket-phase-inference.md",
+  "plan_path": "docs/plan/ticket-phase-inference.md",
+  "analysis_path": "docs/analysis/2026-12-14-ticket-phase-inference.md",
+  "branch": "feature/ticket-phase-inference",
+  "run_id": "ca6dd906-b84a-4be2-92a6-a11eff11f321",
+  "mode": "unattended (plan passed plan-depth review at design, 2026-12-14); T9 core release is a human gate",
   "phases": [
-    "W1 #436",
-    "W2 #437",
-    "W3 #438",
-    "W4 #439",
-    "W5 #440",
-    "W6 #441",
-    "W7 #442"
+    "P1 core signals (T1-T3)",
+    "P2 core figures (T4-T5)",
+    "P3 core data and write-back (T6-T8)",
+    "P4 release (T9, human)",
+    "P5 shell (T10-T12)"
   ],
-  "current_phase": "done (W8 #443 is the user's, after merge)",
+  "current_phase": "P4 release (T9, human)",
+  "current_task": "T9",
   "completed": [
-    "W1 #436",
-    "W3 #438",
-    "W4 #439",
-    "W2 #437",
-    "W5 #440",
-    "W6 #441",
-    "W7 #442"
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T6",
+    "T7",
+    "T12",
+    "T8"
   ],
+  "claims_rerun": "2026-12-14 at build start: all hold; line drift only (SIGNAL_FIGURES ticket.rs:130, loop :208). reason_codes.jsonl rows use '\": \"' spacing.",
+  "decomposition_T1": "stages.rs: Phase{Plan,Execute}+as_str; StageMarker; STAGE_MARKERS; skill_stage(skill)->Option<(Phase,&'static str)> (equal or ends ':'+entry); command_stage(cmd)->Option<(Phase,&'static str)> (ASCII case-insensitive equality)",
   "gate_status": "pass",
   "open_questions": [],
-  "known_broken": [],
-  "amendments": [
-    {
-      "phase": "W1",
-      "what": "WriteMethod::Patch and gate 11 moved from W1 to W5",
-      "why": "clippy -D warnings: variant never constructed until GitHub's comment PATCH exists (W5); suppressing the lint would be a workaround"
-    },
-    {
-      "phase": "W2",
-      "what": "W2 renderer built and green, held in `git stash` ('W2 renderer (lands with W5)'); committed with W5. Build order now W3, W4, then W2+W5",
-      "why": "markdown/is_marked/COMMENT_MARKER have no production caller until W5; senseid is a binary crate, so clippy -D warnings flags them as dead code"
-    },
-    {
-      "phase": "W4",
-      "what": "F7 visibility check placed after writeback_target returns Go, not before it; spec F7 updated",
-      "why": "writeback_target is a read; a reassigned ticket or a stopped pass then makes no visibility request"
-    },
-    {
-      "phase": "W4",
-      "what": "forge audience_key/audience moved W5 \u2192 W4; github::is_repo_name refuses '.' and '..'",
-      "why": "clippy: Audience variants never constructed without them; the new test showed '/repos/a/..' reachable through is_repo_name"
-    },
-    {
-      "phase": "W4",
-      "what": "status_for(Audience): only 404 is final; 403/401 \u2192 error (retried); rate limit counted; non-RL failure resets the streak",
-      "why": "W4 review HIGH: a GET 403 can't be told from GitHub's rate-limit 403, and a sticky forbidden would hold a whole repository after one throttled read"
-    },
-    {
-      "phase": "W5",
-      "what": "rate-limit 403 \u2192 RateLimited on reads too; 410 \u2192 NotFound; issue_exists checks identity; sanitiser defuses line-start blocks, drops empty title; GitLab key needs a namespace; X6 probe + accepted transfer risk",
-      "why": "W5 review: HIGH (no pass-level tests \u2014 added), MEDIUM (read 403 sticky on GitHub), LOWs"
-    }
+  "known_broken": [
+    "PRE-EXISTING (not this slice): the apply/before enum hooks (not_private, classify_turn_intent, gitlab, github) make deploy_to fail on a database that predates their value \u2014 probed for not_private. Needs a user decision / separate fix.",
+    "PRE-EXISTING: no CI job runs the --ignored deploy_upgrade tests since the core split.",
+    "PRE-EXISTING on develop: clippy nonminimal_bool at model signals.rs:544 and engine builds_volume.rs:390 under current clippy.",
+    "make release-core uses BSD `sed -i ''` (Makefile:157); fails on Linux."
   ],
-  "next_command": "Open a PR feature/forge-comment-writeback \u2192 develop; after merge, W8 (#443): live check X2, X3, X5, X6 on gitlab.com and github.com test projects; then /sensei:complete"
+  "next_command": "T9: core reaches develop (PR) then release core-v0.29.43 on develop (HUMAN GATE), then /sensei:build T10",
+  "commits": {
+    "spec_fix": "5e15d276",
+    "T1_red": "bb60eca7",
+    "spec_T2": "ac31bf42",
+    "T2_red": "00daf60c",
+    "spec_T3": "82796f9b",
+    "T3_red": "2612443f",
+    "spec_T4": "e83f1335",
+    "T4_red": "6fa0ce87",
+    "spec_T5": "0bc40207",
+    "T5_red": "b191ab12",
+    "T5": "2352b8e6",
+    "T5_gate3": "cbb75472",
+    "P2_review_red": "40d3044f",
+    "P2_review_fix": "61e7050b",
+    "T6_red": "8bd97a5d",
+    "T6": "3b828eb0",
+    "T7_red": "2e2ee87a",
+    "T7": "d29a25e6",
+    "shell_T12_red": "eab537ed",
+    "shell_T12": "b79e2554",
+    "T8": "9782cf10",
+    "P3_review_fix": "9cfd05be"
+  },
+  "amendments": [
+    "T1 pre-implementation audit (2026-12-14): P2 gained opsx:* skill forms (a command run via the Skill tool is <namespace>:<command>, C40), openspec-update-change + /opsx:update + /openspec-update-change (C41), and an Overrides row for the full-name/':'+entry match rule. sensei-muse stays a follow-up: it targets a different host (.muse-plugin).",
+    "T2 (2026-12-14): no apply/before hook for the enum append; the daemon's reconcile appends it, and a hook makes the upgrade fail (C44). new deploy_upgrade test a_session_signal_kind_an_older_release_created_gains_the_phase_kinds, run by hand (no CI runs --ignored, C43). Carry to T7: tracker_metric append also needs NO hook; add a tracker_metric deploy_upgrade test (34 previous labels); P7 now says no hook.",
+    "T3 (2026-12-14): gate 3's E is the IDE-prefixed /openspec-apply-change marker at 16:22:47.783 (C45), not code_edit 16:23:15; P8 example note corrected. T5's fixture test must assert that.",
+    "Phase-1 review (2026-12-14): P9 widened (S2 rule table, projection sentence, S6 'derivation must be current', blueprint B9 + amends list); gate 14 names the real test; P7 says no hook for tracker_metric. design.yaml's 'dbd never adds a value' comment and the not_private hook guard test are #33's.",
+    "T4 audit (2026-12-15): version_current is derive_version = DERIVE_VERSION (not >=; matches the pass's <>); gate 10 / Not changed allow version_current: true in the two exhaustive SessionSignals literals; doc comments gain the phase-figure exception. T5 must override phase keys inside compute()'s parent-blocked early return (engine ticket.rs:200-208).",
+    "T5 audit (2026-12-15, 2 reviewers, 1 HIGH 2 MEDIUM 3 LOW, all spec): gate 10 allows fixture A's Numerators literal; gate 8's awaits_derivation/whole-ticket-hold parts are T7's; gate 3/C32 name threshold 15 and the 19:00:43-19:01:00 tail slice (analyze 207317, plan 143617, execute 525815, worked 876749); stale = not at DERIVE_VERSION; stale override applied after compute()'s blocked early return; T6 adds a no-P-no-E input to every_reason_is_a_registered_code.",
+    "T5 fixture (2026-12-15, user decision): the leak guard allows .jsonl in crates/engine/tests/fixtures/sdlc/ under the transcript corpus's control: scripts/anonymize-signal-events.py generates it, a .meta.json sha256 is checked by the gate-3 test. Raw capture stays out of the repo.",
+    "T7 (2026-12-15, user decision): the core's pre-commit (make test-fast -> check-jira-fields-script) requires tracker_metric to equal the shell's METRICS, so T12 (plus T11's TrackerMetric type values) was pulled ahead of T9 onto shell branch feature/ticket-phase-inference (cut from LOCAL develop, 13 behind origin; lockfile churn left uncommitted). Core commits from now on need ../sensei on that branch. The Jira script's self-test count went 34->38 (C46). deploy_upgrade 13/13 by hand."
+  ],
+  "carry_forward": [
+    "T8: counts 21->25 / 34->38 in parent S8, tracker-metrics-writeback.md header, workspace-integrations.md; parent S2/S6/S9 one-line refs; workspace-tickets.md rows + gate 9 + wrong gate; spec gate 8 wording now split. T10: rebase the shell branch onto origin/develop when bumping the pin (Cargo.lock is rewritten then anyway). T11: TrackerMetric type values already landed in b79e2554; skip that line."
+  ],
+  "phase_gates": {
+    "P1": "pass 2026-12-14 (review: 0 critical/high in code; 1 HIGH + 2 MEDIUM doc findings fixed in 6bea8b1e; LOWs recorded)",
+    "P2": "pass 2026-12-15 (review: security 2M 3L, conformance 1H 3M 1L, tests 2M, data none; all fixed red-first in 40d3044f/61e7050b except the execute<-review cap, proved unreachable (R >= first code_edit >= E) and pinned by a test; fixture ts kept real, by choice)"
+  },
+  "p3_review": "2026-12-15: conformance 2 MEDIUM (S6 Otherwise antecedent; Order of work vs C46) fixed in 9cfd05be; tests 2 LOW (deploy_upgrade not in CI \u2014 pre-existing, gate 14 run by hand 13/13 at T7; hold DB test asserts presence not value \u2014 mapping pinned by a_phase_metric_writes_its_minutes). Mutations caught.",
+  "rebase_2026_12_18": "Rebased onto origin/develop f7947d54 (core-v0.29.42, 106 new commits incl. #31/#33). Only conflicts: docs/CHECKPOINT.md (took develop's) and the DERIVE_VERSION comment. develop shipped DERIVE_VERSION 3 for #31, so this slice now bumps to 4 (89f32036 red, 4542a485 green; spec+plan amended). Backup ref: backup/ticket-phase-inference-pre-rebase. Tests: model sdlc 93, engine sdlc 72, writeback 85, session_signals 2, make test-fast green. Clippy clean except pre-existing develop nonminimal_bool lints (signals.rs:544, builds_volume.rs:390) under current clippy."
 }
