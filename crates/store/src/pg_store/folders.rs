@@ -2489,6 +2489,8 @@ impl PgStore {
     /// Nearest-ancestor folder for an absolute path: the folder whose `abs_path`
     /// is the path itself or its closest parent. Attributes a hook event (which
     /// carries a `cwd`) to the indexed folder it ran in. `None` when uncovered.
+    /// Containment is `sensei.path_is_within`, so a Windows cwd matches
+    /// whatever its separator or drive-letter case (#34).
     pub async fn find_folder_for_path(
         &self,
         path: &str,
@@ -2510,7 +2512,7 @@ impl PgStore {
                    FROM sensei.folder_path_aliases a
                    JOIN sensei.folders f ON f.id = a.folder_id
              ) c
-             WHERE $1 = c.p OR $1 LIKE c.p || '/%'
+             WHERE sensei.path_is_within($1, c.p)
              ORDER BY length(c.p) DESC, c.live DESC
              LIMIT 1",
         )
@@ -2539,7 +2541,7 @@ impl PgStore {
             // gives — both mean "no workspace resolves for this path".
             "SELECT f.abs_path, sensei.sole_workspace_of(f.id) FROM sensei.folders f
               WHERE f.kind IN ('git','standalone','subtree')
-                AND ($1 = f.abs_path OR $1 LIKE f.abs_path || '/%')
+                AND sensei.path_is_within($1, f.abs_path)
               ORDER BY length(f.abs_path) DESC
               LIMIT 1",
         )

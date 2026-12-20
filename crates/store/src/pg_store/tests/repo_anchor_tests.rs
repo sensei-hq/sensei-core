@@ -2203,3 +2203,135 @@ async fn activity_by_hour_counts_your_turns_and_every_turns_tokens() {
         .await
         .unwrap();
 }
+
+// ── #34: Windows paths resolve below a repo root ─────────────────────────
+// A Windows folder and a hook cwd both carry backslashes (`D:\src\app`), and the
+// cwd may arrive with forward slashes or a lowercase drive letter. Every resolver
+// must compare one canonical form, so a subfolder cwd reaches its repo.
+
+#[tokio::test]
+async fn repo_anchor_resolves_a_windows_subfolder_cwd() {
+    let s = pg_store().await;
+    let repo = mk_anchor_folder(&s, r"D:\_test\anchor_win\app", "git", None).await;
+    for cwd in [
+        r"D:\_test\anchor_win\app",
+        r"D:\_test\anchor_win\app\backend",
+        "D:/_test/anchor_win/app/backend",
+        r"d:\_test\anchor_win\app\backend",
+        r"D:\_test\anchor_win\app\backend\",
+    ] {
+        let a = s.resolve_repo_anchor(cwd).await.unwrap();
+        assert_eq!(
+            a.map(|a| a.repo_folder_id),
+            Some(repo),
+            "{cwd} resolves to the repo at D:\\…\\app"
+        );
+    }
+    assert!(
+        s.resolve_repo_anchor(r"D:\_test\anchor_win\app2\x").await.unwrap().is_none(),
+        "a sibling sharing the name as a prefix is not under the repo"
+    );
+}
+
+#[tokio::test]
+async fn repo_anchor_resolves_a_backslash_cwd_under_a_forward_slash_repo() {
+    let s = pg_store().await;
+    let repo = mk_anchor_folder(&s, "E:/_test/anchor_win_fwd/app", "git", None).await;
+    let a = s.resolve_repo_anchor(r"e:\_test\anchor_win_fwd\app\src").await.unwrap();
+    assert_eq!(a.map(|a| a.repo_folder_id), Some(repo));
+}
+
+#[tokio::test]
+async fn repo_anchor_underscore_is_not_a_wildcard() {
+    let s = pg_store().await;
+    let b = "/_test/anchor_us";
+    mk_anchor_folder(&s, &format!("{b}/next_js_app"), "git", None).await;
+    assert!(
+        s.resolve_repo_anchor(&format!("{b}/nextXjsXapp/src")).await.unwrap().is_none(),
+        "'_' in a repo name matches only '_'"
+    );
+}
+
+#[tokio::test]
+async fn find_folder_for_path_resolves_a_windows_subfolder_cwd() {
+    let s = pg_store().await;
+    let repo = mk_anchor_folder(&s, r"D:\_test\ffp_win\app", "git", None).await;
+    for cwd in [r"D:\_test\ffp_win\app\backend", "d:/_test/ffp_win/app/backend"] {
+        assert_eq!(
+            s.find_folder_for_path(cwd).await.unwrap().map(|(id, _)| id),
+            Some(repo),
+            "{cwd} resolves to the folder at D:\\…\\app"
+        );
+    }
+    // The LIKE escape used to eat the backslashes: `D:\_test\ffp_win\app` became
+    // `D:_testffp_winapp`, so a path with no separators at all matched it.
+    assert_eq!(s.find_folder_for_path("D:_testffp_winapp/x").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn find_folder_for_path_underscore_is_not_a_wildcard() {
+    let s = pg_store().await;
+    let b = "/_test/ffp_us";
+    mk_anchor_folder(&s, &format!("{b}/next_js_app"), "git", None).await;
+    assert_eq!(s.find_folder_for_path(&format!("{b}/nextXjsXapp/src")).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn repo_root_for_path_resolves_a_windows_subfolder_path() {
+    let s = pg_store().await;
+    mk_anchor_folder(&s, r"D:\_test\rrfp_win\app", "git", None).await;
+    let r = s.repo_root_for_path(r"d:\_test\rrfp_win\app\src\x.ts").await.unwrap();
+    assert_eq!(r.map(|(p, _)| p), Some(r"D:\_test\rrfp_win\app".to_string()));
+}
+
+#[tokio::test]
+async fn repair_orphaned_sessions_attaches_a_windows_subfolder_session() {
+    let s = pg_store().await;
+    let sess = "_test-repair-win-subfolder";
+    clear_test_session(&s, sess).await;
+    let repo = mk_anchor_folder(&s, r"D:\_test\repair_win\app", "git", None).await;
+    s.insert_hook_event(&HookEventRow {
+        session_id: sess,
+        assistant_family: "claude",
+        event_type: "PreToolUse",
+        tool_name: None,
+        cwd: Some(r"D:\_test\repair_win\app\backend"),
+        ts: 1_700_000_000,
+        success: None,
+        payload: &serde_json::json!({}),
+    })
+    .await
+    .unwrap();
+    s.repair_orphaned_sessions().await.unwrap();
+    assert_eq!(session_row_folder(&s, sess).await, Some(repo));
+}
+
+#[tokio::test]
+async fn repo_anchor_at_a_drive_root_owns_its_subfolders() {
+    let s = pg_store().await;
+    let repo = mk_anchor_folder(&s, r"Q:\", "git", None).await;
+    let a = s.resolve_repo_anchor(r"q:\_test\anchor_root\x").await.unwrap();
+    assert_eq!(
+        a.map(|a| a.repo_folder_id),
+        Some(repo),
+        "a repo at a drive root owns paths below it"
+    );
+}
+
+#[tokio::test]
+async fn repo_anchor_resolves_a_unc_subfolder_cwd() {
+    let s = pg_store().await;
+    let repo = mk_anchor_folder(&s, r"\\srv\_test_anchor_unc\app", "git", None).await;
+    let a = s.resolve_repo_anchor("//srv/_test_anchor_unc/app/src").await.unwrap();
+    assert_eq!(a.map(|a| a.repo_folder_id), Some(repo));
+}
+
+#[tokio::test]
+async fn repo_anchor_keeps_a_posix_backslash_as_a_name_character() {
+    // On POSIX `\` is a legal filename character: `/r/app\x` is the file `app\x`
+    // beside the repo `/r/app`, never inside it.
+    let s = pg_store().await;
+    let b = "/_test/anchor_posix_bs";
+    mk_anchor_folder(&s, &format!("{b}/app"), "git", None).await;
+    assert!(s.resolve_repo_anchor(&format!(r"{b}/app\x")).await.unwrap().is_none());
+}

@@ -1200,6 +1200,24 @@ impl PgStore {
 
     // ── Transcript backfill (#73) ────────────────────────────────────────────
 
+    /// The folder for the MOST-SPECIFIC of a session's cwds: the longest cwd that
+    /// [`Self::find_folder_for_path`] resolves wins. A renamed subdir aliased to
+    /// another folder is a stronger signal than a still-live parent that would
+    /// shadow it. Sorts `cwds` longest-first in place. A lookup error is
+    /// returned, never read as "unresolved".
+    async fn find_folder_for_most_specific(
+        &self,
+        cwds: &mut [String],
+    ) -> Result<Option<(uuid::Uuid, Option<uuid::Uuid>)>, String> {
+        cwds.sort_by_key(|c| std::cmp::Reverse(c.len()));
+        for cwd in cwds.iter() {
+            if let Some(found) = self.find_folder_for_path(cwd).await? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
+    }
+
     /// Re-attach orphaned sessions: `activity.assistant_events` rows whose session
     /// no longer has an `activity.sessions` row (its folder was cascade-deleted on a
     /// repo delete/rename, but the events — session-id-keyed, no FK — survived). For
@@ -1233,15 +1251,9 @@ impl PgStore {
         .map_err(|e| e.to_string())?;
         let mut repaired = 0u32;
         for (session_id, mut cwds, family, started_ms, completed_ms) in orphans {
-            cwds.sort_by_key(|c| std::cmp::Reverse(c.len())); // most-specific first
-            let mut resolved = None;
-            for cwd in &cwds {
-                if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
-                    resolved = Some(fp);
-                    break;
-                }
-            }
-            let Some((folder_id, workspace_id)) = resolved else {
+            let Some((folder_id, workspace_id)) =
+                self.find_folder_for_most_specific(&mut cwds).await?
+            else {
                 continue; // no cwd resolves (no folder, no alias) — leave orphaned
             };
             if self
@@ -1320,17 +1332,9 @@ impl PgStore {
 
         let mut repaired = 0u32;
         for (session_id, mut cwds, family, started, completed) in orphans {
-            // Most-specific first, matching repair_orphaned_sessions: a deeper path
-            // is a stronger signal than a parent that would shadow it.
-            cwds.sort_by_key(|c| std::cmp::Reverse(c.len()));
-            let mut resolved = None;
-            for cwd in &cwds {
-                if let Ok(Some(fp)) = self.find_folder_for_path(cwd).await {
-                    resolved = Some(fp);
-                    break;
-                }
-            }
-            let Some((folder_id, workspace_id)) = resolved else {
+            let Some((folder_id, workspace_id)) =
+                self.find_folder_for_most_specific(&mut cwds).await?
+            else {
                 continue; // unresolvable — leave it rather than misattribute
             };
             if self

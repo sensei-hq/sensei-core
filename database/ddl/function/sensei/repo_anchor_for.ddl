@@ -15,8 +15,9 @@ set search_path to sensei, extensions;
 -- Alias-aware (move/rename): a path recorded before a move resolves via folder_path_aliases
 -- to the current repo, so history is never lost. Resolution: the DEEPEST matching anchor
 -- wins (a subtree inside a git root beats the outer root); a live abs_path beats an
--- equal-length alias. The prefix test is left()= rather than LIKE, so a repo name containing
--- '_' (e.g. next_js_app) can't act as a single-char wildcard.
+-- equal-length alias. Containment is path_is_within: underscore-safe (no LIKE), and
+-- separator- and drive-case-insensitive, so a Windows cwd (`d:\src\app\backend`, or with
+-- `/`) reaches the repo stored at `D:\src\app` (#34).
 drop function if exists repo_anchor_for(text) cascade;
 
 create or replace function repo_anchor_for(p_path text)
@@ -50,8 +51,7 @@ as $$
   )
   select c.id, c.workspace_id, c.p, case when c.live = 1 then 'live' else 'alias' end
     from anchors c
-   where p_path = c.p
-      or left(p_path, length(c.p) + 1) = c.p || '/'
+   where sensei.path_is_within(p_path, c.p)
    order by length(c.p) desc, c.live desc
    limit 1;
 $$;
@@ -60,6 +60,7 @@ comment on function repo_anchor_for is
 'Canonical repo-anchor resolver (spec 2026-08-18): abs path -> owning repo
 (repo_folder_id, workspace_id, repo_abs_path, matched_via live|alias). Nearest repo-kind
 ancestor (git/subtree/standalone-workspace-root; monorepo members roll up to the git root),
-alias-aware for move/rename, deepest+live wins, left()= prefix (underscore-safe). The ONE
+alias-aware for move/rename, deepest+live wins, containment by path_is_within
+(underscore-safe, separator- and drive-case-insensitive). The ONE
 mapper — Rust resolve_repo_anchor wraps it; all attribution/import/synthesis/repair/
 reconcile call it.';
