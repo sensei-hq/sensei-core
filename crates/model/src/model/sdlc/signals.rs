@@ -541,11 +541,12 @@ fn redirect_targets(command: &str) -> Vec<String> {
                 if quote {
                     j += 1;
                 }
-                while j < bytes.len()
-                    && !(bytes[j] as char).is_whitespace()
-                    && !matches!(bytes[j], b';' | b'|' | b'&')
-                    && !(quote && bytes[j] == bytes[start])
-                {
+                let ends_token = |b: u8| {
+                    (b as char).is_whitespace()
+                        || matches!(b, b';' | b'|' | b'&')
+                        || (quote && b == bytes[start])
+                };
+                while j < bytes.len() && !ends_token(bytes[j]) {
                     j += 1;
                 }
                 let mut tok = command[start + usize::from(quote)..j].to_string();

@@ -387,7 +387,7 @@ fn move_dir_into_volume(from: &Path, dest: &Path, stamp: &str) -> Result<bool, S
     if dest.exists() && !dest.is_dir() {
         return Err(format!("volume folder {} exists and is not a directory", dest.display()));
     }
-    if !(from.is_dir() && !from.is_symlink()) {
+    if !from.is_dir() || from.is_symlink() {
         return Ok(false);
     }
     // The volume root itself is the caller's precondition (the tick
