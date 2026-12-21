@@ -6,7 +6,7 @@
 
 [package]
 name = "session-report"
-version = "0.29.45"
+version = "0.29.46"
 edition = "2024"
 
 [dependencies]
