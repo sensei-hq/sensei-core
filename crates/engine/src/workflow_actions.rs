@@ -229,6 +229,92 @@ pub async fn resolve_command_allowlist(pg: &PgStore) -> Result<Vec<String>, Stri
     ))
 }
 
+/// Run a full argv through the runner (program + borrowed args).
+/// Callers guarantee `argv` is non-empty.
+fn run_argv(
+    runner: &dyn CommandRunner,
+    argv: &[String],
+    cwd: Option<&Path>,
+) -> Result<(bool, String), String> {
+    let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+    runner.run(&argv[0], &args, cwd)
+}
+
+/// Outcome of a gated command run (#42): it ran, it is parked pending
+/// a human decision (approval id to poll/resume against), or it was
+/// refused by policy. Denial-by-human also surfaces as `Denied`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandOutcome {
+    Ran { success: bool, output: String },
+    PendingApproval { id: i64 },
+    Denied { reason: String },
+}
+
+/// Run a command through the approval decision: allowed commands run
+/// now; escalated ones persist a pending approval and return its id
+/// (the caller surfaces it — Relay inbox or any other transport —
+/// and resumes via [`resume_command_approval`]); denied ones refuse.
+pub async fn run_gated_command(
+    runner: &dyn CommandRunner,
+    pg: &PgStore,
+    config: &WorkflowConfig,
+    allowlist: &[String],
+    argv: &[String],
+    cwd: Option<&Path>,
+) -> Result<CommandOutcome, String> {
+    if argv.is_empty() {
+        return Err("empty argv".to_string());
+    }
+    match decide_command(config, allowlist, argv) {
+        CommandDecision::Allowed => {
+            let (success, output) = run_argv(runner, argv, cwd)?;
+            Ok(CommandOutcome::Ran { success, output })
+        }
+        CommandDecision::NeedsApproval { reason } => {
+            let cwd_str = cwd.map(|p| p.to_string_lossy().into_owned());
+            let id = pg.create_command_approval(argv, cwd_str.as_deref(), &reason).await?;
+            Ok(CommandOutcome::PendingApproval { id })
+        }
+        CommandDecision::Denied { reason } => Ok(CommandOutcome::Denied { reason }),
+    }
+}
+
+/// Resume a gated command from its recorded decision: approved runs
+/// the stored argv/cwd now, denied returns `Denied`. A row that is
+/// not pending (already decided, or unknown id) is an error — the
+/// first recorded decision stands.
+pub async fn resume_command_approval(
+    runner: &dyn CommandRunner,
+    pg: &PgStore,
+    id: i64,
+    approve: bool,
+    decided_by: &str,
+) -> Result<CommandOutcome, String> {
+    let row = pg
+        .get_command_approval(id)
+        .await?
+        .ok_or_else(|| format!("command approval {id} not found"))?;
+    if row["status"].as_str() != Some("pending") {
+        return Err(format!("command approval {id} is not pending (status: {})", row["status"]));
+    }
+    if !pg.decide_command_approval(id, approve, decided_by).await? {
+        return Err(format!("command approval {id} was already decided"));
+    }
+    if !approve {
+        return Ok(CommandOutcome::Denied { reason: format!("denied by {decided_by}") });
+    }
+    let argv: Vec<String> = row["argv"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    if argv.is_empty() {
+        return Err(format!("command approval {id} has empty argv"));
+    }
+    let cwd = row["cwd"].as_str().map(PathBuf::from);
+    let (success, output) = run_argv(runner, &argv, cwd.as_deref())?;
+    Ok(CommandOutcome::Ran { success, output })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +461,33 @@ mod tests {
             decide_command(&unknown, &allow, &argv("rm -rf build")),
             CommandDecision::NeedsApproval { .. }
         ));
+    }
+
+    #[tokio::test]
+    async fn gated_command_parks_pending_then_resume_runs_it() {
+        let pg = PgStore::test_store().await;
+        let cfg = WorkflowConfig::default();
+        let allow = sensei_foundation::workflow::parse_command_allowlist(None);
+        let runner = FakeRunner::new(&[("rm -rf build", true, "removed")]);
+        let out = run_gated_command(
+            &runner,
+            &pg,
+            &cfg,
+            &allow,
+            &argv("rm -rf build"),
+            Some(Path::new("/repo")),
+        )
+        .await
+        .unwrap();
+        let CommandOutcome::PendingApproval { id } = out else {
+            panic!("unlisted command must park pending, got {out:?}");
+        };
+        let resumed = resume_command_approval(&runner, &pg, id, true, "relay:test").await.unwrap();
+        assert_eq!(resumed, CommandOutcome::Ran { success: true, output: "removed".to_string() });
+        assert!(
+            resume_command_approval(&runner, &pg, id, true, "relay:test").await.is_err(),
+            "a decided approval cannot resume twice"
+        );
     }
 
     #[test]

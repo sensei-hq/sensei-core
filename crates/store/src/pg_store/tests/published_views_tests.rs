@@ -21,6 +21,19 @@ const CONTRACT: &[(&str, &[(&str, &str)])] = &[
     ("tracker_ticket_keys", &[("ticket_id", "uuid"), ("key", "text")]),
     ("workspaces", &[("id", "uuid"), ("name", "text")]),
     ("checkouts", &[("abs_path", "text"), ("kind", "text"), ("repo_key", "text")]),
+    (
+        "command_approvals",
+        &[
+            ("id", "bigint"),
+            ("argv", "jsonb"),
+            ("cwd", "text"),
+            ("reason", "text"),
+            ("status", "text"),
+            ("decided_by", "text"),
+            ("created_at", "timestamp with time zone"),
+            ("decided_at", "timestamp with time zone"),
+        ],
+    ),
 ];
 
 #[tokio::test]
