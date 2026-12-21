@@ -61,7 +61,7 @@ the process.
 | `worktree.add` | Create the task's worktree for parallel isolation | worktree location convention; one-per-task |
 | `gates.run` | Run the repo's verification gates | gate command list (repo Makefile/CI entry points) |
 | `review.adversarial` | Adversarially review the implementation before merge, via sensei review skill + agents independent of the implementer | `review_adversarial`: `risk-scaled` (default: `resolve_risk_class` depth; approve-class always full pass + human sign-off) \| `required` \| `advisory` \| `off` (never for approve-class) |
-| `command.approval` | Decide whether a shell command may run unattended | `mode`: `allowlist` \| `relay-approve` \| `prompt`; allowlist prefixes |
+| `command.approval` | Decide whether a shell command may run unattended | `mode`: `allowlist` \| `inbox-approve` \| `prompt`; allowlist prefixes |
 | `commit.create` | Commit the change on the task branch | message conventions; issue reference |
 | `pr.open` | Open the PR against `develop` | `pr_approval`: `solo` \| `separate` (see below) |
 | `issue.close` | Close the issue on merge | — |
@@ -129,7 +129,7 @@ defaults:
   trunk — the actions are the same, the base/target differ.
 - `workflow.parallel = worktrees` (vs `shared-checkout`).
 - `workflow.pr_approval = solo` — see below.
-- `workflow.command_approval = relay-approve` with an unattended
+- `workflow.command_approval = inbox-approve` with an unattended
   allowlist — see below.
 - `workflow.review_depth = required` (non-trivial work; trivial
   fixes resolve to the risk gate's auto pass).
@@ -164,7 +164,7 @@ blanket unattended shell either. Three modes, resolved per command:
    targets) run unattended. Everything else falls through to the
    next mode. The OS sandbox still applies; allowlisting removes
    the *prompt*, not the sandbox.
-2. `relay-approve` — anything not allowlisted, and anything the
+2. `inbox-approve` — anything not allowlisted, and anything the
    sandbox would escalate, is surfaced as a relay approval item
    (the relay's existing plan-approval / in-review pattern): the
    user approves or denies in the relay interface, the blocked task
@@ -173,7 +173,7 @@ blanket unattended shell either. Three modes, resolved per command:
    behaviour), kept for users who want it.
 
 Recommended shipping default: `allowlist` (build/check/test/gates)
-+ `relay-approve` (everything else). Fully unattended
++ `inbox-approve` (everything else). Fully unattended
 (`allowlist` = `*`) is available as an explicit user choice, never
 a default.
 

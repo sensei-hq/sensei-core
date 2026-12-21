@@ -46,8 +46,10 @@ pub struct WorkflowConfig {
     pub parallel: String,
     /// PR approval mode (`solo` default; `separate` for teams).
     pub pr_approval: String,
-    /// Command approval mode (`relay-approve` default, with the
-    /// unattended allowlist; `allowlist`, `prompt`).
+    /// Command approval mode (`inbox-approve` default, with the
+    /// unattended allowlist; `allowlist`, `prompt`). Named for the
+    /// approval inbox surface, not the presenting app — host code
+    /// does not name that app (separation ratchet).
     pub command_approval: String,
     /// Pre-work depth review (`required` default for non-trivial work).
     pub review_depth: String,
@@ -63,7 +65,7 @@ impl Default for WorkflowConfig {
             flow: "git-flow".into(),
             parallel: "worktrees".into(),
             pr_approval: "solo".into(),
-            command_approval: "relay-approve".into(),
+            command_approval: "inbox-approve".into(),
             review_depth: "required".into(),
             review_adversarial: "risk-scaled".into(),
         }
@@ -124,7 +126,7 @@ mod tests {
         assert_eq!(c.flow, "git-flow");
         assert_eq!(c.parallel, "worktrees");
         assert_eq!(c.pr_approval, "solo");
-        assert_eq!(c.command_approval, "relay-approve");
+        assert_eq!(c.command_approval, "inbox-approve");
         assert_eq!(c.review_depth, "required");
         assert_eq!(c.review_adversarial, "risk-scaled");
     }

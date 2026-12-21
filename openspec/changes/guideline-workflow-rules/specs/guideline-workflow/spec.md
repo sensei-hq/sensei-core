@@ -146,6 +146,6 @@ unattended by default.
 #### Scenario: Non-allowlisted command in relay mode
 
 - **WHEN** a command is not allowlisted and mode is
-  `relay-approve`
+  `inbox-approve`
 - **THEN** a relay approval item is created and execution waits
   for the user's approve/deny decision
