@@ -2,7 +2,7 @@
 name: Governance & grounding — feature
 updated: 2026-07-20
 cluster: 3 · synthetic analysis (foundation)
-status: rules ✅ · project memory + anchoring ✅ · tooling awareness 🟡 · right-sized retrieval ✅ · post-compaction stickiness 🟡 (the frontier)
+status: rules ✅ · project memory + anchoring ✅ · tooling awareness ✅ · right-sized retrieval ✅ · post-compaction stickiness ✅ (per-ACP best-effort)
 ---
 
 # Governance & grounding
@@ -49,9 +49,11 @@ guiding principles); you can see what's grounding the current session.
 Grounding can't be a one-time prompt that a summary throws away. sensei
 re-injects the rules, the task-scoped memory, and the tool set at session start
 and after a compaction event (via the session hook), so the assistant is
-*re-grounded* rather than left to drift. **Today this is partial:** session-start
-guidance and memory-anchoring exist; robust, automatic post-compaction
-re-injection is the frontier and the thing most worth getting right.
+*re-grounded* rather than left to drift. **Today this holds:** session-start
+guidance and memory-anchoring exist, and post-compaction re-injection runs
+through the daemon's refocus pack (`GET /api/knowledge/refocus` — guardrails,
+workflow state, memory, tooling in one read) consumed by the PreCompact hook,
+per-ACP best-effort where a compaction hook exists.
 
 ## How is context kept right-sized?
 
@@ -83,5 +85,7 @@ principles that stick."
 
 ## Where are the screens?
 
-The rules / governance view + a "what's grounding this session" surface —
-**pending / partial**. `mockup-ref` to follow once the designer's screens land.
+The rules / governance view shipped earlier; the "what's grounding this
+session" surface is the observatory **Grounding** panel — the daemon's
+refocus pack (guardrails, workflow state, memory, tooling) for a chosen
+workspace, the same pack a compacted session is re-grounded on.
