@@ -49,4 +49,5 @@ pub mod tool_discovery;
 pub mod tracker;
 pub mod transcript;
 pub mod watcher;
+pub mod workflow_actions;
 pub mod workspace_overview;
