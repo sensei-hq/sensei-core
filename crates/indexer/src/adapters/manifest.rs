@@ -20,6 +20,7 @@ mod dbd;
 mod dotnet;
 mod go;
 mod gradle;
+mod make;
 mod maven;
 pub mod members;
 mod npm;
@@ -327,6 +328,8 @@ pub fn registered_adapters() -> &'static [&'static dyn ManifestAdapter] {
         &maven::MavenManifestAdapter,
         &dotnet::DotnetManifestAdapter,
         &gradle::GradleManifestAdapter,
+        &make::MakeManifestAdapter,
+        &make::JustManifestAdapter,
         &ruby::RubyManifestAdapter,
         &composer::ComposerManifestAdapter,
         &swiftpm::SwiftPmManifestAdapter,
