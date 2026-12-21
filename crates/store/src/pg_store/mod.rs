@@ -555,6 +555,7 @@ pub struct MetricMeaning {
 }
 
 mod assistant_catalogue;
+mod command_approvals;
 mod command_catalogue;
 mod commands;
 mod config;

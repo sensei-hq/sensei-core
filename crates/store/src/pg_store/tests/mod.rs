@@ -15,6 +15,7 @@ use sqlx_core::query_as::query_as;
 pub mod activity_tests;
 pub mod api_cost_tests;
 pub mod code_read_tests;
+pub mod command_approvals_tests;
 pub mod command_catalogue_tests;
 pub mod config_tests;
 pub mod delivery_tests;
