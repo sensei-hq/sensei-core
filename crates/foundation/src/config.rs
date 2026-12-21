@@ -484,6 +484,24 @@ pub fn positive_or(value: Option<String>, default: i32) -> i32 {
     value.and_then(|v| v.trim().parse::<i32>().ok()).filter(|n| *n > 0).unwrap_or(default)
 }
 
+/// Default transcript retention horizon (#54), in days.
+pub const DEFAULT_TRANSCRIPT_RETAIN_DAYS: i32 = 45;
+/// Hard floor for transcript retention, in days. Configurable above
+/// this (per workspace/ACP), never below: ACP providers rotate their
+/// own session files on their own schedules (often ~30d), and the
+/// facet/mentor analysis windows need 30+ days of history — a shorter
+/// configured value would silently starve them.
+pub const TRANSCRIPT_RETENTION_FLOOR_DAYS: i32 = 45;
+
+/// Transcript retention in days from a config string: positive values
+/// honoured but clamped up to [`TRANSCRIPT_RETENTION_FLOOR_DAYS`];
+/// missing/unparseable/zero/negative take the default (which is the
+/// floor). One copy, like [`positive_or`] — pruners and ACP config
+/// writers both read it so the floor cannot drift between them.
+pub fn transcripts_retain_days(value: Option<String>) -> i32 {
+    positive_or(value, DEFAULT_TRANSCRIPT_RETAIN_DAYS).max(TRANSCRIPT_RETENTION_FLOOR_DAYS)
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -569,6 +587,24 @@ mod tests {
 
         assert_eq!(positive_or(Some("14".into()), 7), 14, "a positive value is honoured");
         assert_eq!(positive_or(Some("  14  ".into()), 7), 14, "surrounding space is trimmed");
+    }
+
+    /// #54: transcript retention is configurable but never below the
+    /// 45-day floor — a shorter setting would let ACP-side rotation
+    /// win over the analysis windows that need the history.
+    #[test]
+    fn transcript_retention_defaults_and_floors_at_45() {
+        use super::transcripts_retain_days;
+        assert_eq!(transcripts_retain_days(None), 45, "absent takes the default");
+        assert_eq!(transcripts_retain_days(Some("0".into())), 45, "zero takes the default");
+        assert_eq!(
+            transcripts_retain_days(Some("nope".into())),
+            45,
+            "unparseable takes the default"
+        );
+        assert_eq!(transcripts_retain_days(Some("30".into())), 45, "below floor clamps up");
+        assert_eq!(transcripts_retain_days(Some("45".into())), 45);
+        assert_eq!(transcripts_retain_days(Some("90".into())), 90, "above floor is honoured");
     }
 
     use super::*;

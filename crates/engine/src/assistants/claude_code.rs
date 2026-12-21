@@ -343,6 +343,66 @@ fn clean_sensei_from_mcp_file(path: &Path) -> Result<Vec<String>, String> {
     Ok(removed)
 }
 
+/// Configured transcript retention from the environment mirror of
+/// `transcripts.retain_days` (the DB key is the pruner's truth; the
+/// writer reads env because `configure()` is DB-free today — both go
+/// through the one foundation helper, so the 45-day floor cannot drift).
+fn retention_days() -> i32 {
+    sensei_foundation::config::transcripts_retain_days(
+        std::env::var("SENSEI_TRANSCRIPT_RETAIN_DAYS").ok(),
+    )
+}
+
+/// Raise Claude Code's `cleanupPeriodDays` to at least `days` (#54):
+/// provider-side rotation must not delete session files before sensei
+/// ingests them and the 30+ day analysis windows pass. Never lowers a
+/// longer existing value. Mirrors `clean_legacy_sensei_hooks`: `.bak`
+/// before any edit, no-op (no `.bak`) when already satisfied, creates
+/// a minimal settings file when none exists (the plugin install that
+/// follows merges its own keys into it). Returns whether it wrote.
+fn ensure_cleanup_period(settings_path: &Path, days: i32) -> Result<bool, String> {
+    let days = days.max(sensei_foundation::config::TRANSCRIPT_RETENTION_FLOOR_DAYS);
+    if !settings_path.exists() {
+        if let Some(parent) = settings_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("create {}: {e}", parent.display()))?;
+        }
+        let value = serde_json::json!({ "cleanupPeriodDays": days });
+        let serialized = serde_json::to_string_pretty(&value)
+            .map_err(|e| format!("serialise {}: {e}", settings_path.display()))?;
+        std::fs::write(settings_path, serialized)
+            .map_err(|e| format!("write {}: {e}", settings_path.display()))?;
+        info!(path = %settings_path.display(), days, "created settings with cleanupPeriodDays");
+        return Ok(true);
+    }
+    let original = std::fs::read_to_string(settings_path)
+        .map_err(|e| format!("read {}: {e}", settings_path.display()))?;
+    let mut value: serde_json::Value = json5::from_str(&original)
+        .map_err(|e| format!("parse {}: {e}", settings_path.display()))?;
+    let Some(obj) = value.as_object_mut() else {
+        return Err(format!("{}: settings root is not a JSON object", settings_path.display()));
+    };
+    if obj.get("cleanupPeriodDays").and_then(|v| v.as_i64()).is_some_and(|c| c >= days as i64) {
+        return Ok(false);
+    }
+    let backup = settings_path.with_extension(
+        settings_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| format!("{}.bak", e))
+            .unwrap_or_else(|| "bak".into()),
+    );
+    std::fs::write(&backup, &original)
+        .map_err(|e| format!("write backup {}: {e}", backup.display()))?;
+    obj.insert("cleanupPeriodDays".into(), serde_json::json!(days));
+    let serialized = serde_json::to_string_pretty(&value)
+        .map_err(|e| format!("serialise {}: {e}", settings_path.display()))?;
+    std::fs::write(settings_path, serialized)
+        .map_err(|e| format!("write {}: {e}", settings_path.display()))?;
+    info!(path = %settings_path.display(), days, "raised cleanupPeriodDays to transcript retention floor");
+    Ok(true)
+}
+
 /// Strip hook entries whose command basename matches a known legacy sensei
 /// hook dispatcher (`sensei-hook.ts`, `sensei-hook-dev.ts`) from a Claude
 /// Code `settings.json`-shaped file. These were installed by versions of
@@ -561,6 +621,20 @@ impl Assistant for ClaudeCodeAssistant {
             }
             Ok(_) => {}
             Err(e) => warnings.push(format!("cleanup ~/.claude/mcp.json: {}", e)),
+        }
+
+        // 0b. Transcript retention (#54): raise Claude Code's cleanup
+        // period to the retain-days floor so provider-side rotation
+        // cannot delete session files before sensei ingests them.
+        // Never lowers a longer existing value.
+        let settings_path = home().join(".claude/settings.json");
+        let retain_days = retention_days();
+        match ensure_cleanup_period(&settings_path, retain_days) {
+            Ok(true) => {
+                info!(path = %settings_path.display(), days = retain_days, "configure: set cleanupPeriodDays");
+            }
+            Ok(false) => {}
+            Err(e) => warnings.push(format!("cleanupPeriodDays: {e}")),
         }
 
         // 1. Register marketplace. `claude plugin marketplace add` returns
@@ -1002,6 +1076,42 @@ mod tests {
         let mcp = tmp.path().join("does-not-exist.json");
         let removed = clean_sensei_from_mcp_file(&mcp).unwrap();
         assert!(removed.is_empty());
+    }
+
+    // ── ensure_cleanup_period: provider retention floor (#54) ─────────────
+
+    #[test]
+    fn ensure_cleanup_period_writes_when_absent_and_clamps_to_floor() {
+        let tmp = make_tmp_home();
+        let settings = tmp.path().join("settings.json");
+        std::fs::write(&settings, r#"{"enabledPlugins": {}}"#).unwrap();
+        assert!(ensure_cleanup_period(&settings, 30).unwrap(), "below-floor request still writes");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v["cleanupPeriodDays"], 45, "clamped to the floor, not the requested 30");
+        assert!(settings.with_extension("json.bak").exists(), "backup written before edit");
+    }
+
+    #[test]
+    fn ensure_cleanup_period_preserves_a_longer_existing_value() {
+        let tmp = make_tmp_home();
+        let settings = tmp.path().join("settings.json");
+        std::fs::write(&settings, r#"{"cleanupPeriodDays": 90}"#).unwrap();
+        assert!(!ensure_cleanup_period(&settings, 45).unwrap(), "no write when already satisfied");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v["cleanupPeriodDays"], 90);
+        assert!(!settings.with_extension("json.bak").exists(), "no backup on a no-op");
+    }
+
+    #[test]
+    fn ensure_cleanup_period_creates_a_missing_settings_file() {
+        let tmp = make_tmp_home();
+        let settings = tmp.path().join("nested/settings.json");
+        assert!(ensure_cleanup_period(&settings, 45).unwrap());
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v["cleanupPeriodDays"], 45);
     }
 
     // ── clean_legacy_sensei_hooks: scrub pre-plugin sensei-hook[-dev].ts entries

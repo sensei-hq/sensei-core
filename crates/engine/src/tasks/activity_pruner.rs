@@ -5,7 +5,9 @@
 //! after the analyzer has extracted its value. Both the interval and the
 //! Cadence lives in `sensei.schedules` (name `activity_prune`). Retention stays
 //! config-driven (
-//! `activity.retention_days`) with sensible defaults.
+//! `activity.retention_days`) with sensible defaults, floored by
+//! `transcripts.retain_days` (default/floor 45, #54) so transcript
+//! history can never be pruned under the analysis horizon.
 //!
 //! What gets pruned:
 //!   - `activity.sessions` where `analyzed_at IS NOT NULL AND started_at < cutoff`
@@ -67,6 +69,15 @@ fn parse_raw_retention(cfg: Option<String>) -> i32 {
     parse_positive(cfg, DEFAULT_TRANSCRIPT_RAW_RETENTION_DAYS)
 }
 
+/// The transcript-retention floor (#54): `transcripts.retain_days`
+/// (default/floor 45, foundation-owned so ACP writers share it) —
+/// applied as a lower bound on both activity and raw-transcript
+/// retentions below, so no knob can prune transcript history under
+/// the analysis windows' horizon.
+fn parse_transcript_floor(cfg: Option<String>) -> i32 {
+    sensei_foundation::config::transcripts_retain_days(cfg)
+}
+
 /// The capture-before-reclaim backstop: a session older than this is reclaimed
 /// even when its day was never captured, so nothing lingers forever. Explicit
 /// `activity.capture_backstop_days` wins; otherwise the default is
@@ -116,7 +127,10 @@ async fn run(pg: Arc<PgStore>) {
 /// it — and the pass reports Err only if the main prune failed, which is what
 /// the schedule row records.
 async fn prune_once(pg: &PgStore) -> Result<(), String> {
-    let days = setting(pg.get_config("activity.retention_days").await, parse_retention)?;
+    let transcript_floor =
+        setting(pg.get_config("transcripts.retain_days").await, parse_transcript_floor)?;
+    let days = setting(pg.get_config("activity.retention_days").await, parse_retention)?
+        .max(transcript_floor);
     let backstop = setting(pg.get_config("activity.capture_backstop_days").await, |v| {
         parse_backstop(v, days)
     })?;
@@ -156,7 +170,8 @@ async fn prune_once(pg: &PgStore) -> Result<(), String> {
     let raw_days = setting(
         pg.get_config("activity.transcript_raw_retention_days").await,
         parse_raw_retention,
-    )?;
+    )?
+    .max(transcript_floor);
     match pg.prune_transcript_raw(raw_days).await {
         Ok(n) if n > 0 => tracing::info!(
             pruned = n,
@@ -267,6 +282,14 @@ mod tests {
         assert_eq!(parse_retention(Some("-5".into())), DEFAULT_RETENTION_DAYS);
         assert_eq!(parse_retention(Some("14".into())), 14);
         assert_eq!(parse_retention(Some("90".into())), 90);
+    }
+
+    #[test]
+    fn parse_transcript_floor_defaults_and_clamps_at_45() {
+        assert_eq!(parse_transcript_floor(None), 45);
+        assert_eq!(parse_transcript_floor(Some("30".into())), 45, "below floor clamps up");
+        assert_eq!(parse_transcript_floor(Some("0".into())), 45);
+        assert_eq!(parse_transcript_floor(Some("90".into())), 90, "above floor honoured");
     }
 
     // NOTE: the capture-before-reclaim scope (I20) is no longer a Rust function —
