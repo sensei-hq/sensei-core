@@ -66,7 +66,7 @@
           shellHook = ''
             export PROJECT_ROOT=$PWD
             export RUST_SRC_PATH=${pkgs.rustPlatform.rustLibSrc}
-            # Linuxbrew (sensei's release install, postgresql@17). Appended so the
+            # Linuxbrew (sensei's release install, postgresql@18). Appended so the
             # shell's Nix tools keep precedence over same-named brew binaries.
             if [ -d /home/linuxbrew/.linuxbrew/bin ]; then
               export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin"

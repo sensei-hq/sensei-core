@@ -173,7 +173,12 @@ pub fn which_binary(name: &str) -> Option<String> {
     // We list directory entries under each opt prefix and only descend
     // into ones whose name starts with one of the documented prefixes,
     // so this stays O(few-dirs) regardless of how many formulas the
-    // user has installed.
+    // user has installed. When several majors are installed, the newest
+    // one's tools win: `read_dir` order is arbitrary, and a stale major's
+    // psql/pg_isready reporting against a newer server is exactly the
+    // confusion the version-flexible bootstrap exists to avoid. Client
+    // tools of the newest major still talk to an older running server.
+    let mut newest: Option<(u32, String)> = None;
     for prefix in EXTRA_BIN_OPT_PREFIXES {
         let Ok(entries) = std::fs::read_dir(prefix) else {
             continue;
@@ -185,13 +190,35 @@ pub fn which_binary(name: &str) -> Option<String> {
                 continue;
             }
             let candidate = entry.path().join("bin").join(name);
-            if candidate.exists() {
-                return Some(candidate.to_string_lossy().into_owned());
+            if candidate.exists()
+                && let Some(major) = postgresql_dir_major(&entry_name)
+                && newest.as_ref().is_none_or(|(best, _)| major > *best)
+            {
+                newest = Some((major, candidate.to_string_lossy().into_owned()));
             }
         }
     }
+    if let Some((_, path)) = newest {
+        return Some(path);
+    }
 
     None
+}
+
+/// The major an opt-directory name denotes: `postgresql@18` → 18. The
+/// unversioned `postgresql` tracks Homebrew's newest major; it ranks at
+/// the version-flexible floor (17) so an explicit newer versioned keg
+/// wins when both exist, while still beating nothing. Non-numeric
+/// suffixes are not versioned kegs.
+fn postgresql_dir_major(name: &str) -> Option<u32> {
+    if name == "postgresql" {
+        return Some(17);
+    }
+    let rest = name.strip_prefix("postgresql@")?;
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse().ok()
 }
 
 /// Build a `Command` for `name` after resolving it via [`which_binary`].
@@ -331,6 +358,19 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn postgresql_dir_major_parses_versioned_keg_names() {
+        assert_eq!(postgresql_dir_major("postgresql@17"), Some(17));
+        assert_eq!(postgresql_dir_major("postgresql@18"), Some(18));
+        assert_eq!(postgresql_dir_major("postgresql@19"), Some(19));
+        // Unversioned ranks at the floor: an explicit newer keg wins.
+        assert_eq!(postgresql_dir_major("postgresql"), Some(17));
+        assert_eq!(postgresql_dir_major("postgresql@x"), None);
+        assert_eq!(postgresql_dir_major("postgresql@17beta"), None);
+        assert_eq!(postgresql_dir_major("postgresql@"), None);
+        assert_eq!(postgresql_dir_major("openssl@3"), None);
+    }
 
     #[test]
     fn which_binary_returns_none_for_missing() {
