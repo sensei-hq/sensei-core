@@ -155,7 +155,7 @@ release-core:
 	@git diff --quiet HEAD || { echo "release-core: refusing — uncommitted changes"; exit 1; }
 	@if git tag -l "core-v$(v)" | grep -q .; then echo "release-core: core-v$(v) exists"; exit 1; fi
 	@for f in crates/*/Cargo.toml tools/*/Cargo.toml; do \
-	  sed -i '' "s/^version = \"[^\"]*\"/version = \"$(v)\"/" "$$f"; \
+	  sed -i.bak "s/^version = \"[^\"]*\"/version = \"$(v)\"/" "$$f" && rm "$$f.bak"; \
 	done
 	@cargo check --workspace --quiet
 	@if grep -qE '^[[:space:]]*released:[[:space:]]*true' database/design.yaml; then \
