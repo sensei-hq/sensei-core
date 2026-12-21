@@ -105,14 +105,14 @@ pub fn issue_ensure(
             if !ok {
                 return Err(format!("gh issue list failed: {}", out.trim()));
             }
-            if let Ok(items) = serde_json::from_str::<serde_json::Value>(&out) {
-                if let Some(arr) = items.as_array() {
-                    for item in arr {
-                        if item["title"].as_str() == Some(title) {
-                            if let Some(url) = item["url"].as_str() {
-                                return Ok(url.to_string());
-                            }
-                        }
+            if let Ok(items) = serde_json::from_str::<serde_json::Value>(&out)
+                && let Some(arr) = items.as_array()
+            {
+                for item in arr {
+                    if item["title"].as_str() == Some(title)
+                        && let Some(url) = item["url"].as_str()
+                    {
+                        return Ok(url.to_string());
                     }
                 }
             }
