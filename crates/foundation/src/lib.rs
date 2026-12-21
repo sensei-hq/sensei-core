@@ -20,6 +20,7 @@ pub mod schema;
 pub mod services;
 pub mod toggles;
 pub mod util;
+pub mod workflow;
 
 pub use config::{
     BREW_PATHS, BREW_TAP, DAEMON_PORT, DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS,
