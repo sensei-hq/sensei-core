@@ -185,6 +185,50 @@ pub fn spec_change_path(spec_tool: &str, repo: &Path, slug: &str) -> Option<Path
     }
 }
 
+/// Whether a command may run under the workflow's approval mode
+/// (#42). The decision is pure; surfacing `NeedsApproval` (inbox item
+/// creation, task blocking/resume) is the caller's transport concern.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandDecision {
+    /// Run unattended (allowlisted under every mode).
+    Allowed,
+    /// Surface for approval before running (inbox/prompt per mode).
+    NeedsApproval { reason: String },
+    /// Refuse outright (allowlist-only mode, not allowlisted).
+    Denied { reason: String },
+}
+
+/// Decide one command under the resolved config + allowlist.
+/// `allowlist` mode denies whatever is not listed; `inbox-approve`
+/// (default) and `prompt` escalate unlisted commands to approval;
+/// an unknown mode escalates too — it must never silently allow.
+pub fn decide_command(
+    config: &WorkflowConfig,
+    allowlist: &[String],
+    argv: &[String],
+) -> CommandDecision {
+    if sensei_foundation::workflow::command_allowlisted(argv, allowlist) {
+        return CommandDecision::Allowed;
+    }
+    let cmdline = argv.join(" ");
+    match config.command_approval.as_str() {
+        "allowlist" => CommandDecision::Denied {
+            reason: format!("'{cmdline}' is not on the command allowlist"),
+        },
+        _ => CommandDecision::NeedsApproval {
+            reason: format!("'{cmdline}' is not allowlisted (mode: {})", config.command_approval),
+        },
+    }
+}
+
+/// The effective command allowlist from DB config
+/// (`workflow.command_allowlist`, comma-separated; defaults when unset).
+pub async fn resolve_command_allowlist(pg: &PgStore) -> Result<Vec<String>, String> {
+    Ok(sensei_foundation::workflow::parse_command_allowlist(
+        pg.get_config("workflow.command_allowlist").await?,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,6 +333,48 @@ mod tests {
         let key = format!("git worktree add {} feature/x", missing_wt.display());
         let creators = FakeRunner::new(&[(&key, true, "")]);
         assert!(worktree_ensure(&creators, repo, &missing_wt, "feature/x").unwrap());
+    }
+
+    fn argv(s: &str) -> Vec<String> {
+        s.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn decide_command_allowlists_unattended_in_every_mode() {
+        let allow = sensei_foundation::workflow::parse_command_allowlist(None);
+        for mode in ["inbox-approve", "allowlist", "prompt"] {
+            let cfg = WorkflowConfig { command_approval: mode.into(), ..WorkflowConfig::default() };
+            assert_eq!(
+                decide_command(&cfg, &allow, &argv("cargo test --lib foo")),
+                CommandDecision::Allowed,
+                "mode {mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn decide_command_escalates_or_denies_unlisted_by_mode() {
+        let allow = sensei_foundation::workflow::parse_command_allowlist(None);
+        let inbox = WorkflowConfig {
+            command_approval: "inbox-approve".into(),
+            ..WorkflowConfig::default()
+        };
+        assert!(matches!(
+            decide_command(&inbox, &allow, &argv("rm -rf build")),
+            CommandDecision::NeedsApproval { .. }
+        ));
+        let strict =
+            WorkflowConfig { command_approval: "allowlist".into(), ..WorkflowConfig::default() };
+        assert!(matches!(
+            decide_command(&strict, &allow, &argv("rm -rf build")),
+            CommandDecision::Denied { .. }
+        ));
+        let unknown =
+            WorkflowConfig { command_approval: "yolo".into(), ..WorkflowConfig::default() };
+        assert!(matches!(
+            decide_command(&unknown, &allow, &argv("rm -rf build")),
+            CommandDecision::NeedsApproval { .. }
+        ));
     }
 
     #[test]

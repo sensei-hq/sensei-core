@@ -109,6 +109,49 @@ impl WorkflowConfig {
     }
 }
 
+/// Default unattended command prefixes (#42): the verification
+/// surface agents run constantly. A DB `workflow.command_allowlist`
+/// value (comma-separated) replaces this list wholesale when set;
+/// the OS/sandbox approval layer still applies beneath it — the
+/// allowlist removes the *prompt*, not the sandbox.
+pub const DEFAULT_COMMAND_ALLOWLIST: &[&str] = &[
+    "cargo build",
+    "cargo check",
+    "cargo test",
+    "cargo clippy",
+    "cargo fmt",
+    "make test",
+    "make check",
+];
+
+/// Parse a `workflow.command_allowlist` DB value: comma-separated
+/// prefixes, trimmed, blanks dropped. Absent/blank → the defaults.
+pub fn parse_command_allowlist(value: Option<String>) -> Vec<String> {
+    match value {
+        Some(v) => {
+            let parsed: Vec<String> =
+                v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+            if parsed.is_empty() {
+                DEFAULT_COMMAND_ALLOWLIST.iter().map(|s| s.to_string()).collect()
+            } else {
+                parsed
+            }
+        }
+        None => DEFAULT_COMMAND_ALLOWLIST.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+/// Whether `argv` (program + args) matches an allowlist prefix on a
+/// word boundary: `cargo build` allows `cargo build --release` but
+/// not `cargo buildx`.
+pub fn command_allowlisted(argv: &[String], prefixes: &[String]) -> bool {
+    if argv.is_empty() {
+        return false;
+    }
+    let cmdline = argv.join(" ");
+    prefixes.iter().any(|p| cmdline == *p || cmdline.starts_with(&format!("{p} ")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +185,27 @@ mod tests {
         assert_eq!(c.pr_approval, "separate");
         assert_eq!(c.flow, "git-flow", "blank takes the default, never blank");
         assert_eq!(c.issue_tool, "gh", "unspecified takes the default");
+    }
+
+    #[test]
+    fn command_allowlist_parses_defaults_and_overrides() {
+        assert_eq!(parse_command_allowlist(None), DEFAULT_COMMAND_ALLOWLIST.to_vec());
+        assert_eq!(parse_command_allowlist(Some("  ".into())), DEFAULT_COMMAND_ALLOWLIST.to_vec());
+        assert_eq!(
+            parse_command_allowlist(Some("cargo test, make lint ,".into())),
+            vec!["cargo test".to_string(), "make lint".to_string()]
+        );
+    }
+
+    #[test]
+    fn command_allowlisted_matches_on_word_boundaries_only() {
+        let prefixes = parse_command_allowlist(None);
+        let argv = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        assert!(command_allowlisted(&argv("cargo test --lib foo"), &prefixes));
+        assert!(command_allowlisted(&argv("cargo build"), &prefixes));
+        assert!(!command_allowlisted(&argv("cargo buildx"), &prefixes));
+        assert!(!command_allowlisted(&argv("rm -rf /"), &prefixes));
+        assert!(!command_allowlisted(&[], &prefixes));
     }
 
     #[test]
