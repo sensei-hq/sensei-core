@@ -203,7 +203,7 @@ async fn default_constitution_import_adopts_offline_but_not_stack_templates() {
     assert_eq!(measure.enforcement, "mandatory");
     assert_eq!(measure.scope, "general", "adopted at general → scope 'general' (not pack area)");
 
-    // The 21 adopted constitution rules resolve (4 + 5 + 12); stack templates do not.
+    // The 27 adopted constitution rules resolve (4 + 5 + 18); stack templates do not.
     // All three packs are adopted at the SAME 'general' namespace, so every rule
     // now carries scope 'general' (the adoption scope) regardless of its pack area.
     let constitution = raws
@@ -215,7 +215,7 @@ async fn default_constitution_import_adopts_offline_but_not_stack_templates() {
         })
         .count();
     assert_eq!(
-        constitution, 21,
+        constitution, 27,
         "all constitution rules resolve at the adoption scope (idempotent re-seed did not duplicate)"
     );
     assert!(
