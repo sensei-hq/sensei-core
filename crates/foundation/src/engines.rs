@@ -120,7 +120,10 @@ impl fmt::Display for Cause {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Cause::RustupMissing => {
-                write!(f, "rustup not found on PATH (install it from https://rustup.rs)")
+                write!(
+                    f,
+                    "rustup or cargo not found on PATH (install rustup from https://rustup.rs or `brew install rust`)"
+                )
             }
             Cause::RustAnalyzerMissing(said) => write!(f, "rust-analyzer not installed: {said}"),
             Cause::RustSrcMissing => write!(f, "rustup component rust-src not installed"),
@@ -329,10 +332,49 @@ pub fn package_causes(dir: &Path) -> Vec<Cause> {
     causes
 }
 
+/// What keeps a rustup-less Rust install (Homebrew/system cargo) from
+/// being ready, given what `cargo --version` and `rust-analyzer
+/// --version` on PATH said. Brew machines have a working cargo and no
+/// rustup at all — reporting those as "rustup not found" sends the user
+/// to install a second toolchain next to the one that works; the honest
+/// missing piece there is only rust-analyzer itself.
+fn system_rust_causes(
+    cargo: Result<String, ProbeError>,
+    analyzer: Result<String, ProbeError>,
+) -> Vec<Cause> {
+    let mut causes = vec![];
+    match cargo {
+        Ok(_) => match analyzer {
+            Ok(_) => {}
+            Err(ProbeError::NotFound) => causes.push(Cause::RustAnalyzerMissing(
+                "not on PATH (`brew install rust-analyzer`, or rustup)".into(),
+            )),
+            Err(error) => {
+                causes.push(Cause::Probe { command: "rust-analyzer --version".into(), error })
+            }
+        },
+        Err(ProbeError::NotFound) => causes.push(Cause::RustupMissing),
+        Err(error) => causes.push(Cause::Probe { command: "cargo --version".into(), error }),
+    }
+    causes
+}
+
 fn rust_status() -> EngineStatus {
     let components = run("rustup", &["component", "list", "--installed"], PROBE_TIMEOUT);
     let analyzer = run("rustup", &["which", "rust-analyzer"], PROBE_TIMEOUT);
-    EngineStatus { engine: Engine::Rust, missing: rust_causes(components, analyzer) }
+    // No rustup at all (Homebrew/system install): judge the PATH tools
+    // directly instead of declaring the whole engine missing.
+    let missing = if matches!(components, Err(ProbeError::NotFound))
+        && matches!(analyzer, Err(ProbeError::NotFound))
+    {
+        system_rust_causes(
+            run("cargo", &["--version"], PROBE_TIMEOUT),
+            run("rust-analyzer", &["--version"], PROBE_TIMEOUT),
+        )
+    } else {
+        rust_causes(components, analyzer)
+    };
+    EngineStatus { engine: Engine::Rust, missing }
 }
 
 fn typescript_status(dir: &Path) -> EngineStatus {
@@ -392,7 +434,18 @@ fn install_java(dir: &Path) -> Result<(), String> {
 fn install_rust() -> Result<(), String> {
     match run("rustup", &["component", "add", "rust-analyzer", "rust-src"], INSTALL_TIMEOUT) {
         Ok(_) => Ok(()),
-        Err(ProbeError::NotFound) => Err(Cause::RustupMissing.to_string()),
+        Err(ProbeError::NotFound) => {
+            // No rustup (Homebrew/system cargo): the analyzer is its own
+            // brew formula there. Installing it via brew beats naming
+            // rustup at a machine whose cargo already works.
+            match crate::util::which_binary("brew") {
+                Some(brew) => match run(&brew, &["install", "rust-analyzer"], INSTALL_TIMEOUT) {
+                    Ok(_) => Ok(()),
+                    Err(e) => Err(format!("`brew install rust-analyzer` {e}")),
+                },
+                None => Err(Cause::RustupMissing.to_string()),
+            }
+        }
         Err(e) => Err(format!("`rustup component add rust-analyzer rust-src` {e}")),
     }
 }
@@ -503,6 +556,28 @@ mod tests {
     fn without_rustup_the_one_cause_is_rustup() {
         assert_eq!(
             rust_causes(Err(ProbeError::NotFound), Err(ProbeError::NotFound)),
+            vec![Cause::RustupMissing]
+        );
+    }
+
+    #[test]
+    fn system_rust_judges_path_tools_directly() {
+        // Brew machine: cargo works, analyzer absent → only the analyzer
+        // is named (never "rustup not found" at a working cargo).
+        assert_eq!(
+            system_rust_causes(Ok("cargo 1.x".into()), Err(ProbeError::NotFound)),
+            vec![Cause::RustAnalyzerMissing(
+                "not on PATH (`brew install rust-analyzer`, or rustup)".into()
+            )]
+        );
+        // Both present → ready, no rustup anywhere in sight.
+        assert_eq!(
+            system_rust_causes(Ok("cargo 1.x".into()), Ok("rust-analyzer 1.x".into())),
+            vec![]
+        );
+        // Neither → the install-a-toolchain cause.
+        assert_eq!(
+            system_rust_causes(Err(ProbeError::NotFound), Err(ProbeError::NotFound)),
             vec![Cause::RustupMissing]
         );
     }
