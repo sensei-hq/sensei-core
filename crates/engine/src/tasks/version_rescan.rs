@@ -100,13 +100,13 @@ pub async fn maybe_rescan_on_version_change(
                     Some(rid) => match pg.clear_scan_state_for_root(&rid).await {
                         Ok(n) if n > 0 => tracing::info!(
                             root = %path,
-                            "version rescan: cleared {n} files rows so the graph re-derives"
+                            "version rescan: invalidated {n} files rows so the graph re-derives"
                         ),
                         Ok(_) => {}
                         Err(e) => {
                             every_root_handled = false;
                             tracing::warn!(error = %e, root = %path,
-                                "version rescan: clearing files rows failed; the version stays unrecorded so the next boot retries");
+                                "version rescan: invalidating files rows failed; the version stays unrecorded so the next boot retries");
                         }
                     },
                     None => {
@@ -188,12 +188,13 @@ mod tests {
     /// the WHOLE queue to go idle, which a machine with file watchers and steady
     /// background work never reaches, so every boot re-ran the full rescan of
     /// every root. Crash safety comes from the cleared gate, not from waiting:
-    /// a file regains its `files` row only once it is re-indexed, so any later
-    /// scan of the root re-derives whatever an aborted rescan left undone.
+    /// a file regains a real fingerprint and a parse only once it is re-indexed,
+    /// so any later scan of the root re-derives whatever an aborted rescan left
+    /// undone.
     #[tokio::test]
     async fn the_version_is_recorded_once_every_root_is_queued_even_while_the_queue_is_busy() {
-        // DATABASE-WIDE: this sweeps every watch root and deletes their `files`
-        // rows. Excludes the tests that depend on their own scan state.
+        // DATABASE-WIDE: this sweeps every watch root and invalidates their
+        // `files` rows. Excludes the tests that depend on their own scan state.
         let pg = PgStore::connect_test().await.unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let root_path = tmp.path().to_string_lossy().to_string();
@@ -256,13 +257,19 @@ mod tests {
     /// needed a manual `DELETE FROM sensei.files` first, which is the same
     /// admission.
     ///
-    /// Breaking mutation: drop the `clear_scan_state_for_root` call and the row
-    /// survives, so the enqueued ScanRoot skips the file it was queued to
-    /// re-derive.
+    /// The file HOLDS A NODE, as every indexed file does (#36). Clearing the
+    /// gate by deleting the `files` row was refused by `nodes_file_id_fkey` on
+    /// every real install, so the version never recorded and every boot
+    /// retried. The gate is invalidated in place instead: the row, and the
+    /// node's `file_id`, keep their identity.
+    ///
+    /// Breaking mutation: drop the `clear_scan_state_for_root` call and the
+    /// file keeps its fingerprint and its parse, so the enqueued ScanRoot skips
+    /// the file it was queued to re-derive.
     #[tokio::test]
     async fn a_version_rescan_clears_the_per_file_gate_so_the_graph_re_derives() {
-        // DATABASE-WIDE: this sweeps every watch root and deletes their `files`
-        // rows. Excludes the tests that depend on their own scan state.
+        // DATABASE-WIDE: this sweeps every watch root and invalidates their
+        // `files` rows. Excludes the tests that depend on their own scan state.
         let pg = PgStore::connect_test().await.unwrap();
 
         let tmp = tempfile::tempdir().unwrap();
@@ -280,8 +287,21 @@ mod tests {
         .await
         .unwrap();
 
-        // A file the old binary already indexed — the row that makes the next
-        // scan skip it.
+        // A file the old binary already indexed and parsed, with a node in it —
+        // the state that makes the next scan skip it.
+        let node = sensei_store::pg_store::test_support::seed_node(
+            &pg,
+            &fid,
+            "function",
+            "gate_fn",
+            "src/lib.rs",
+            None,
+            None,
+            Some(1),
+            Some(2),
+        )
+        .await
+        .unwrap();
         pg.upsert_scan_state(&sensei_store::pg_store::FileFingerprint {
             folder_id: &fid,
             file_path: "src/lib.rs",
@@ -290,13 +310,22 @@ mod tests {
         })
         .await
         .unwrap();
-        let before: (i64,) =
-            sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
+        pg.mark_file_parsed(&fid, "src/lib.rs").await.unwrap();
+        let file_id = |pg: &PgStore| {
+            let pg = pg.clone();
+            async move {
+                sqlx_core::query_as::query_as::<_, (uuid::Uuid,)>(
+                    "SELECT id FROM sensei.files WHERE folder_id = $1 AND file_path = 'src/lib.rs'",
+                )
                 .bind(fid)
                 .fetch_one(pg.pool())
                 .await
-                .unwrap();
-        assert_eq!(before.0, 1, "the gate row must exist before the rescan");
+                .unwrap()
+                .0
+            }
+        };
+        let file_before = file_id(&pg).await;
+        assert!(pg.list_unparsed_files(&fid).await.unwrap().is_empty(), "parsed before the rescan");
 
         pg.set_config(LAST_VERSION_KEY, "0.0.0-old").await.unwrap();
         let q = Arc::new(TaskQueue::with_max_repos(4096));
@@ -305,25 +334,42 @@ mod tests {
             "a version change must trigger a rebuild",
         );
 
-        let after: (i64,) =
-            sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
-                .bind(fid)
+        // The gate no longer matches anything a walk can see, so the walk
+        // re-hashes the file and its parse is owed again.
+        let fingerprint = pg.list_scan_state_full(&fid).await.unwrap();
+        assert_eq!(fingerprint.len(), 1, "{fingerprint:?}");
+        assert_ne!(
+            (fingerprint[0].1, fingerprint[0].2.as_str()),
+            (1, "hash-unchanged"),
+            "the version rescan must invalidate the per-file gate, or the ScanRoot it \
+             queued will skip every unchanged file and rebuild nothing"
+        );
+        assert_eq!(
+            pg.list_unparsed_files(&fid).await.unwrap(),
+            vec!["src/lib.rs".to_string()],
+            "the file is owed a parse under the new binary"
+        );
+        // Identity is kept: the row and the node that references it survive.
+        assert_eq!(file_id(&pg).await, file_before, "the files row keeps its id");
+        let node_left: (i64,) =
+            sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.nodes WHERE id = $1")
+                .bind(node)
                 .fetch_one(pg.pool())
                 .await
                 .unwrap();
-        assert_eq!(
-            after.0, 0,
-            "the version rescan must clear the per-file gate, or the ScanRoot it \
-             queued will skip every unchanged file and rebuild nothing"
-        );
+        assert_eq!(node_left.0, 1, "the node is not deleted by a version rescan");
+        // Every root was handled, so the version is recorded and the next boot
+        // does not retry.
+        assert_eq!(pg.get_config(LAST_VERSION_KEY).await.unwrap().as_deref(), Some("9.9.9-new"));
 
         pg.remove_watch_root(&rid).await.ok();
+        pg.delete_config(LAST_VERSION_KEY).await.ok();
     }
 
     #[tokio::test]
     async fn version_rescan_skips_a_root_already_scanning() {
-        // DATABASE-WIDE: this sweeps every watch root and deletes their `files`
-        // rows. Excludes the tests that depend on their own scan state.
+        // DATABASE-WIDE: this sweeps every watch root and invalidates their
+        // `files` rows. Excludes the tests that depend on their own scan state.
         let pg = PgStore::connect_test().await.unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let root_path = tmp.path().to_string_lossy().to_string();
@@ -363,16 +409,11 @@ mod tests {
             1,
             "an in-flight ScanRoot is not stacked by the version rescan",
         );
-        let gate: (i64,) =
-            sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
-                .bind(fid)
-                .fetch_one(pg.pool())
-                .await
-                .unwrap();
-        assert_eq!(
-            gate.0, 0,
+        let gate = pg.list_scan_state_full(&fid).await.unwrap();
+        assert!(
+            gate.iter().all(|(_, mtime, hash)| (*mtime, hash.as_str()) != (1, "hash-unchanged")),
             "a root already scanning still has its gate cleared, or the version is \
-             recorded over a graph the old binary built"
+             recorded over a graph the old binary built: {gate:?}"
         );
 
         pg.remove_watch_root(&rid).await.unwrap();

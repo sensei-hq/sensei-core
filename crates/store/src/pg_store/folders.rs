@@ -2226,19 +2226,6 @@ impl PgStore {
         Ok(stale)
     }
 
-    /// Drop every `files` row under a watch root, so the next scan re-derives
-    /// the graph instead of skipping unchanged files. Returns rows cleared.
-    ///
-    /// This is what makes a version rescan actually rescan. `plan_reindex`
-    /// compares `(rel_path, mtime)` and then a content hash — there is NO
-    /// indexer-version component — so a content-identical file is skipped no
-    /// matter how much the PRODUCER changed. `version_rescan` enqueued one
-    /// `ScanRoot` per root and its doc claimed "the code graph rebuilds under the
-    /// new binary", but the fan-out hit that gate and rebuilt nothing: observed
-    /// `process_git_folder: OmniRoute — 0 changed files, 9822 unchanged`. Every
-    /// measurement of an indexer fix this cycle needed a manual
-    /// `DELETE FROM sensei.files` first, which is the same admission.
-    ///
     /// The number of indexable files this folder had on disk at its last walk —
     /// the DENOMINATOR for deciding whether the folder is fully indexed.
     ///
@@ -2293,11 +2280,37 @@ impl PgStore {
         Ok(())
     }
 
+    /// Invalidate the per-file gate under a watch root, so the next scan
+    /// re-derives the graph instead of skipping unchanged files. Returns rows
+    /// invalidated.
+    ///
+    /// This is what makes a version rescan actually rescan. `plan_reindex`
+    /// compares `(rel_path, mtime)` and then a content hash — there is NO
+    /// indexer-version component — so a content-identical file is skipped no
+    /// matter how much the PRODUCER changed. `version_rescan` enqueued one
+    /// `ScanRoot` per root and its doc claimed "the code graph rebuilds under the
+    /// new binary", but the fan-out hit that gate and rebuilt nothing: observed
+    /// `process_git_folder: OmniRoute — 0 changed files, 9822 unchanged`. Every
+    /// measurement of an indexer fix this cycle needed a manual
+    /// `DELETE FROM sensei.files` first, which is the same admission.
+    ///
+    /// INVALIDATED IN PLACE, NEVER DELETED (#36). `nodes.file_id` references
+    /// `files(id)` ON DELETE RESTRICT, so deleting the rows was refused on every
+    /// root that had been indexed at all — the version never recorded and every
+    /// boot retried. Instead the fingerprint is set to one no file on disk can
+    /// have (`mtime` -1, empty hash), so the walk re-hashes every file and
+    /// `upsert_file_row` sees a content change; and `parsed_at` is cleared, so
+    /// `list_unparsed_files` offers every file to a parse task directly. The
+    /// row's id, and every node's `file_id`, keep their identity — the same
+    /// non-destructive force [`Self::mark_folder_unparsed`] uses.
+    ///
     /// Scoped to the root being rescanned and driven only by a binary-version
     /// change, so an ordinary reconcile keeps its cheap stat-only path.
     pub async fn clear_scan_state_for_root(&self, root_id: &uuid::Uuid) -> Result<u64, String> {
         let res = sqlx_core::query::query(
-            "DELETE FROM sensei.files s USING sensei.folders f \
+            "UPDATE sensei.files s
+                SET mtime = -1, content_hash = '', parsed_at = NULL, modified_at = now()
+               FROM sensei.folders f
               WHERE s.folder_id = f.id AND f.root_id = $1",
         )
         .bind(root_id)
