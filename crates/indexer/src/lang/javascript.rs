@@ -1541,6 +1541,25 @@ impl Walk<'_> {
 
     fn push(&mut self, symbol: Result<Symbol, FqnError>, scope: &Scope) -> Scope {
         match symbol {
+            // The second half of a `get x` / `set x` pair: one property, so it
+            // joins the node its first half made rather than minting the same
+            // identity twice. Only an accessor is a `Property`, so no other
+            // collision is absorbed here.
+            Ok(symbol)
+                if symbol.kind == SymbolKind::Property
+                    && self
+                        .found
+                        .symbols
+                        .iter()
+                        .any(|s| s.fqn == symbol.fqn && s.kind == SymbolKind::Property) =>
+            {
+                Scope {
+                    from: symbol.fqn,
+                    container: scope.container.clone(),
+                    container_at: scope.container_at,
+                    fn_scope: scope.fn_scope.clone(),
+                }
+            }
             Ok(symbol) => {
                 if let Container::Type { module, name } = &scope.container
                     && let Ok(owner) = fqn::define(&Form::Item {
@@ -3816,6 +3835,37 @@ mod tests {
     /// reaches them (`store.load()`). They were walked as anonymous bodies —
     /// no node, so the checker's answer ("`load`, declared here") had nothing
     /// to land on, and their calls came from the module instead.
+    /// `get x` and `set x` are ONE property — TypeScript, and the runtime's
+    /// property descriptor, hold them as one — so the pair mints one node, and
+    /// a call in either body comes from it. Two nodes would be two declarations
+    /// of one identity, the collision A7's ratchet forbids.
+    #[test]
+    fn a_getter_and_setter_pair_is_one_property() {
+        for source in [
+            "export class State {\n  get err(): string {\n    return read();\n  }\n  set err(v: string) {\n    write(v);\n  }\n}\nfunction read() { return ''; }\nfunction write(v: string) { return v; }\n",
+            "export const state = {\n  get err() {\n    return read();\n  },\n  set err(v: string) {\n    write(v);\n  },\n};\nfunction read() { return ''; }\nfunction write(v: string) { return v; }\n",
+        ] {
+            let facts = facts(source);
+            let props: Vec<_> = facts
+                .symbols
+                .iter()
+                .filter(|s| s.name == "err")
+                .map(|s| (s.fqn.clone(), s.kind))
+                .collect();
+            assert_eq!(props.len(), 1, "one node for the pair: {props:?}");
+            assert_eq!(props[0].1, SymbolKind::Property);
+            let from_of_line = |line: u32| {
+                facts
+                    .references
+                    .iter()
+                    .find(|r| r.kind == RefKind::Calls && r.at.start_line == line)
+                    .map(|r| r.from.clone())
+            };
+            assert_eq!(from_of_line(3), Some(props[0].0.clone()), "getter body: {source}");
+            assert_eq!(from_of_line(6), Some(props[0].0.clone()), "setter body: {source}");
+        }
+    }
+
     #[test]
     fn the_functions_of_a_module_level_object_are_its_members() {
         let facts = facts(
