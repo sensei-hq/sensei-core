@@ -11,7 +11,14 @@ set -euo pipefail
 echo "Pre-commit: running fast unit tests..."
 echo ""
 
-make test-fast
+# The tests run outside this commit's git environment. A hook exports GIT_DIR
+# (and friends) for the committing checkout; a test that runs `git init` in a
+# temp dir would inherit it and re-initialise THIS repository instead — from a
+# linked worktree, GIT_DIR is .git/worktrees/<name>, and `git init` writes
+# core.bare=true into the shared config, turning the main checkout bare.
+env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_PREFIX \
+    make test-fast
 
 echo ""
 echo "All tests passed."

@@ -14,16 +14,34 @@ fn core_root() -> std::path::PathBuf {
         .expect("workspace root")
 }
 
+/// `git`, outside whatever git environment this test runs under (a hook's).
+fn clean_git() -> Command {
+    let mut git = Command::new("git");
+    for var in
+        ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]
+    {
+        git.env_remove(var);
+    }
+    git
+}
+
 #[test]
 fn build_reads_the_core_index_under_a_hook_environment() {
     // A second, empty repository stands in for the consumer's worktree.
     let tmp = tempfile::tempdir().expect("tempdir");
     let other = tmp.path().join("other");
-    let status = Command::new("git").args(["init", "-q"]).arg(&other).status().expect("git init");
+    let status = clean_git().args(["init", "-q"]).arg(&other).status().expect("git init");
     assert!(status.success(), "git init failed");
 
     let other_git = other.join(".git");
-    let core_index = core_root().join(".git").join("index");
+    // Asked of git, as build.rs asks it: in a linked worktree `.git` is a
+    // file and the index lives under the main checkout's .git/worktrees/.
+    let core_index = clean_git()
+        .current_dir(core_root())
+        .args(["rev-parse", "--path-format=absolute", "--git-path", "index"])
+        .output()
+        .expect("git rev-parse");
+    let core_index = String::from_utf8(core_index.stdout).expect("utf-8").trim().to_string();
 
     // Force a cold build of this crate and poison the git environment the way
     // a git hook does. `-vv` is load-bearing: it is the level at which cargo
@@ -46,7 +64,7 @@ fn build_reads_the_core_index_under_a_hook_environment() {
         out.status.success(),
         "build under a poisoned git env must succeed:\nstdout: {stdout}\nstderr: {stderr}"
     );
-    let expected = format!("cargo:rerun-if-changed={}", core_index.display());
+    let expected = format!("cargo:rerun-if-changed={core_index}");
     assert!(
         stdout.contains(&expected),
         "build must name the core's own index ({expected})\nstdout: {stdout}"
