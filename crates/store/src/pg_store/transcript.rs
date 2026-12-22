@@ -547,7 +547,9 @@ impl PgStore {
         .map_err(|e| e.to_string())?;
         Ok(rows
             .into_iter()
-            .filter(|(_, _, path, _)| path.starts_with('/') && !std::path::Path::new(path).exists())
+            .filter(|(_, _, path, _)| {
+                std::path::Path::new(path).is_absolute() && !std::path::Path::new(path).exists()
+            })
             .map(|(source, session_id, file_path, turns)| MissingTranscriptFile {
                 source,
                 session_id,
@@ -575,7 +577,7 @@ impl PgStore {
         .await
         .map_err(|e| e.to_string())?;
         let mut missing: Option<String> = None;
-        for (path,) in rows.into_iter().filter(|(p,)| p.starts_with('/')) {
+        for (path,) in rows.into_iter().filter(|(p,)| std::path::Path::new(p).is_absolute()) {
             if std::path::Path::new(&path).exists() {
                 return Ok(TranscriptFileState::Present { file_path: path });
             }

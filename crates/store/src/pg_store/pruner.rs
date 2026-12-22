@@ -35,7 +35,7 @@ impl PgStore {
     /// Remove the repository rooted at `path` (absolute; a trailing slash is
     /// ignored) and every association. See the module docs.
     ///
-    /// `starts_with(abs_path, path || '/')`, never a bare prefix: `/x/a` must not
+    /// `sensei.path_is_below(abs_path, path)`, never a bare prefix: `/x/a` must not
     /// take `/x/ab` with it.
     pub async fn prune_repository_root(&self, path: &str) -> Result<PruneReport, String> {
         let p = path.trim_end_matches('/');
@@ -44,7 +44,7 @@ impl PgStore {
         let (folders, repositories): (i64, Vec<uuid::Uuid>) = sqlx_core::query_as::query_as(
             "WITH gone AS (
                  DELETE FROM sensei.folders f
-                  WHERE f.abs_path = $1 OR starts_with(f.abs_path, $1 || '/')
+                  WHERE sensei.path_is_within(f.abs_path, $1)
               RETURNING f.repository_id
              )
              SELECT count(*)::bigint

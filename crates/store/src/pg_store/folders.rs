@@ -156,7 +156,7 @@ impl PgStore {
         let p = prefix.trim_end_matches('/');
         let res = sqlx_core::query::query(
             "DELETE FROM sensei.folders f
-              WHERE f.abs_path = $1 OR starts_with(f.abs_path, $1 || '/')",
+              WHERE sensei.path_is_within(f.abs_path, $1)",
         )
         .bind(p)
         .execute(&self.pool)
@@ -1283,9 +1283,9 @@ impl PgStore {
                           JOIN nf ON nf.folder_id = fo.id), \
                   pair AS ( \
                 SELECT o.id AS oid, o.abs_path AS opath, i.id AS iid, i.abs_path AS ipath, \
-                       substring(i.abs_path from length(o.abs_path) + 2) AS rel \
+                       substring(sensei.canonical_path(i.abs_path) from length(o.abs_path) + 2) AS rel \
                   FROM f o JOIN f i \
-                    ON i.id <> o.id AND starts_with(i.abs_path, o.abs_path || '/')) \
+                    ON i.id <> o.id AND sensei.path_is_below(i.abs_path, o.abs_path)) \
              SELECT p.opath, p.ipath, \
                     count(DISTINCT npi.file_path) AS files_both, \
                     (SELECT count(DISTINCT np2.file_path) FROM sensei.node_paths np2 \
@@ -1518,8 +1518,7 @@ impl PgStore {
                FROM sensei.folders m \
               WHERE m.kind = 'module'::sensei.folder_kind \
                 AND EXISTS (SELECT 1 FROM anchor a \
-                             WHERE m.abs_path = a.repo_abs_path \
-                                OR m.abs_path LIKE a.repo_abs_path || '/%')",
+                             WHERE sensei.path_is_within(m.abs_path, a.repo_abs_path))",
         )
         .bind(folder_id)
         .fetch_all(&self.pool)
@@ -1714,7 +1713,7 @@ impl PgStore {
                 // parent `/x/a`) is not an enclosed root — the trailing slash
                 // is the whole distinction.
                 "SELECT id, path, status::text, excluded FROM sensei.folders_to_watch
-                  WHERE path != $1 AND starts_with(path, $1 || '/')
+                  WHERE path != $1 AND sensei.path_is_below(path, $1)
                   ORDER BY path",
             )
             .bind(parent)
@@ -1809,7 +1808,7 @@ impl PgStore {
             // `starts_with`, never `LIKE path || '/%'`: a `_` in a root's path
             // is a LIKE wildcard, so `/x/my_dir` claimed `/x/myXdir/…` (#247).
             "SELECT id, path FROM sensei.folders_to_watch
-              WHERE $1 = path OR starts_with($1, path || '/')
+              WHERE sensei.path_is_within($1, path)
               ORDER BY length(path) DESC LIMIT 1",
         )
         .bind(path)
@@ -1868,7 +1867,7 @@ impl PgStore {
         let p = path.trim_end_matches('/');
         sqlx_core::query_scalar::query_scalar(
             "SELECT id FROM sensei.folders_to_watch \
-              WHERE starts_with($1, rtrim(path, '/') || '/') \
+              WHERE sensei.path_is_below($1, path) \
               ORDER BY length(path) DESC LIMIT 1",
         )
         .bind(p)
@@ -2150,9 +2149,9 @@ impl PgStore {
                     SELECT fi.id
                       FROM sensei.files fi
                       JOIN sensei.folders fo ON fo.id = fi.folder_id
-                     WHERE fo.abs_path || '/' || fi.file_path =
-                           CASE WHEN $2 LIKE '/%' THEN $2
-                                ELSE (SELECT abs_path FROM anchor) || '/' || $2 END)
+                     WHERE sensei.canonical_path(fo.abs_path || '/' || fi.file_path) =
+                           sensei.canonical_path(CASE WHEN sensei.path_is_absolute($2) THEN $2
+                                ELSE (SELECT abs_path FROM anchor) || '/' || $2 END))
              SELECT id FROM (
                SELECT id, 0 AS rank FROM own
                UNION ALL
@@ -2344,8 +2343,7 @@ impl PgStore {
             "SELECT f.abs_path, w.path
                FROM sensei.folders f
                JOIN sensei.folders_to_watch w ON w.id = f.root_id
-              WHERE f.abs_path <> w.path
-                AND NOT starts_with(f.abs_path, w.path || '/')",
+              WHERE NOT sensei.path_is_within(f.abs_path, w.path)",
         )
         .fetch_all(&self.pool)
         .await
@@ -2363,7 +2361,7 @@ impl PgStore {
     ) -> Result<std::collections::BTreeMap<std::path::PathBuf, uuid::Uuid>, String> {
         let rows: Vec<(String, uuid::Uuid)> = sqlx_core::query_as::query_as(
             "SELECT abs_path, id FROM sensei.folders
-              WHERE abs_path = $1 OR abs_path LIKE $1 || '/%'",
+              WHERE sensei.path_is_within(abs_path, $1)",
         )
         .bind(repo_abs)
         .fetch_all(&self.pool)
@@ -2805,7 +2803,7 @@ impl PgStore {
                JOIN LATERAL (
                     SELECT abs_path, branch FROM sensei.folders r
                      WHERE r.kind IN ('git'::sensei.folder_kind, 'standalone'::sensei.folder_kind)
-                       AND (f.abs_path = r.abs_path OR starts_with(f.abs_path, r.abs_path || '/'))
+                       AND (sensei.path_is_within(f.abs_path, r.abs_path))
                      ORDER BY length(r.abs_path) DESC LIMIT 1
                ) r ON true
               WHERE n.id = ANY($1)",
@@ -2873,7 +2871,7 @@ impl PgStore {
     ) -> Result<Option<(uuid::Uuid, String, Option<String>)>, String> {
         sqlx_core::query_as::query_as(
             "SELECT id, abs_path, branch FROM sensei.folders
-              WHERE git_common_dir = $1 AND git_common_dir = abs_path || '/.git'
+              WHERE git_common_dir = $1 AND sensei.canonical_path(git_common_dir) = sensei.canonical_path(abs_path) || '/.git'
               ORDER BY modified_at DESC LIMIT 1",
         )
         .bind(common_dir)
@@ -2936,7 +2934,7 @@ impl PgStore {
     /// through to the empty Vec. Callers pass a workspace name/UUID or a repo name.
     pub async fn scope_folder_ids(&self, ident: &str) -> Result<Vec<uuid::Uuid>, String> {
         // (0) A linked worktree, named by its path: that worktree alone.
-        if ident.starts_with('/')
+        if std::path::Path::new(ident).is_absolute()
             && let Some(wt) = self.linked_worktree_by_path(ident).await?
         {
             return self.linked_worktree_folder_ids(&wt).await;

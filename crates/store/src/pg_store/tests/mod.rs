@@ -28,6 +28,7 @@ pub mod memories_tests;
 pub mod metric_rows_tests;
 pub mod misc_tests;
 pub mod overlay_core_tests;
+pub mod path_containment_tests;
 pub mod patterns_tests;
 pub mod personas_tests;
 pub mod published_views_tests;

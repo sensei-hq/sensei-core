@@ -63,7 +63,7 @@ impl PgStore {
                FROM sensei.referenced_libraries r
                JOIN sensei.folders f ON f.id = r.folder_id
                JOIN sensei.libraries l ON l.id = r.library_id
-              WHERE (f.abs_path = $1 OR starts_with(f.abs_path, $1 || '/'))
+              WHERE (sensei.path_is_within(f.abs_path, $1))
                 AND l.name = ANY($2)",
         )
         .bind(repo_abs)

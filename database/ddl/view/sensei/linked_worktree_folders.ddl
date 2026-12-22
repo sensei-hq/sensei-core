@@ -7,13 +7,13 @@ select f.id  as folder_id
   join sensei.folders main
     on main.kind = 'git'
    and main.git_common_dir = wt.git_common_dir
-   and main.git_common_dir = main.abs_path || '/.git'
+   and sensei.canonical_path(main.git_common_dir) = sensei.canonical_path(main.abs_path) || '/.git'
   join sensei.folders f
     on f.id = wt.id
-    or starts_with(f.abs_path, wt.abs_path || '/')
+    or sensei.path_is_below(f.abs_path, wt.abs_path)
  where wt.kind = 'git'
    and wt.git_common_dir is not null
-   and wt.git_common_dir <> wt.abs_path || '/.git';
+   and sensei.canonical_path(wt.git_common_dir) <> sensei.canonical_path(wt.abs_path) || '/.git';
 
 comment on view linked_worktree_folders is
 'Every folder inside a linked git worktree whose MAIN checkout is also indexed, with the worktree''s root folder.

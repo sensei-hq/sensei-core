@@ -1600,7 +1600,7 @@ fn rework_file_path(pattern_name: &str, folder_abs_path: Option<&str>) -> Option
         return None;
     }
     let root = folder_abs_path?.trim_end_matches('/');
-    if file.starts_with('/') {
+    if std::path::Path::new(file).is_absolute() {
         // Components, not a string prefix: `/rx/a.rs` is not inside `/r`.
         return std::path::Path::new(file)
             .starts_with(if root.is_empty() { "/" } else { root })

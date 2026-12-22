@@ -1079,7 +1079,7 @@ impl PgStore {
                JOIN sensei.folders g
                  ON g.kind = 'git'::sensei.folder_kind
                 AND s.abs_path <> g.abs_path
-                AND starts_with(s.abs_path, g.abs_path || '/')
+                AND sensei.path_is_below(s.abs_path, g.abs_path)
               WHERE s.kind = 'standalone'::sensei.folder_kind
               ORDER BY s.id, length(g.abs_path) DESC",
         )

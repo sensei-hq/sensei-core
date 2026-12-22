@@ -120,7 +120,7 @@ folder_workspace_sets as (
 )
 select l.task_kind::text                       as task_kind
      , l.folder_path
-     , (l.folder_path like '/%')               as is_folder_scoped
+     , sensei.path_is_absolute(l.folder_path)  as is_folder_scoped
      , f.id                                    as folder_id
      , f.name                                  as folder
      , f.repository_id
@@ -144,7 +144,7 @@ select l.task_kind::text                       as task_kind
    and h.folder_path = l.folder_path
    and h.path_key   = coalesce(l.path, '')
   left join sensei.folders f
-    on l.folder_path like '/%'
+    on sensei.path_is_absolute(l.folder_path)
    and f.abs_path = l.folder_path
   left join sensei.repositories r
     on r.id = f.repository_id

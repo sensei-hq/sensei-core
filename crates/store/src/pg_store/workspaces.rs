@@ -220,9 +220,8 @@ impl PgStore {
                   JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
                  WHERE fp.workspace_id = w.id
                    AND f.kind::text NOT IN ('folder', 'module')
-                   AND (f.abs_path = $2
-                        OR starts_with($2, f.abs_path || '/')
-                        OR starts_with(f.abs_path, $2 || '/'))
+                   AND (sensei.path_is_within($2, f.abs_path)
+                        OR sensei.path_is_below(f.abs_path, $2))
                 )
               ORDER BY w.id
               LIMIT 1",
@@ -872,7 +871,7 @@ impl PgStore {
                    WHERE gp.workspace_id = fp.workspace_id
                      AND g.kind::text NOT IN ('folder', 'module')
                      AND g.id <> f.id
-                     AND starts_with(f.abs_path, g.abs_path || '/')
+                     AND sensei.path_is_below(f.abs_path, g.abs_path)
                   )
              )
              SELECT w.id, w.name, COUNT(DISTINCT t.repository_id)
@@ -950,20 +949,23 @@ impl PgStore {
         // Pure-nested repositories (no top anchor of their own) follow the top
         // enclosing their anchor. Nested under no top of THIS workspace = a
         // class-3 shape owned elsewhere — left alone.
-        let nested: Vec<(String, uuid::Uuid)> = sqlx_core::query_as::query_as(
-            "SELECT f.abs_path, f.repository_id FROM sensei.folders f
-               JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
-              WHERE fp.workspace_id = $1
-                AND f.kind::text NOT IN ('folder', 'module')
-                AND f.repository_id IS NOT NULL
-                AND EXISTS (
-                  SELECT 1 FROM sensei.folders g
-                  JOIN sensei.folder_workspaces gp ON gp.folder_id = g.id
-                 WHERE gp.workspace_id = $1
-                   AND g.kind::text NOT IN ('folder', 'module')
-                   AND g.id <> f.id
-                   AND starts_with(f.abs_path, g.abs_path || '/')
-                )",
+        // Each with the paths of the anchors enclosing it, so the match to a
+        // top below is path equality — containment stays sensei.path_is_below's.
+        let nested: Vec<(uuid::Uuid, Vec<String>)> = sqlx_core::query_as::query_as(
+            "SELECT * FROM (
+               SELECT f.repository_id,
+                      ARRAY(SELECT g.abs_path FROM sensei.folders g
+                              JOIN sensei.folder_workspaces gp ON gp.folder_id = g.id
+                             WHERE gp.workspace_id = $1
+                               AND g.kind::text NOT IN ('folder', 'module')
+                               AND g.id <> f.id
+                               AND sensei.path_is_below(f.abs_path, g.abs_path)) AS enclosing
+                 FROM sensei.folders f
+                 JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
+                WHERE fp.workspace_id = $1
+                  AND f.kind::text NOT IN ('folder', 'module')
+                  AND f.repository_id IS NOT NULL) n
+              WHERE cardinality(n.enclosing) > 0",
         )
         .bind(ws)
         .fetch_all(&self.pool)
@@ -971,13 +973,13 @@ impl PgStore {
         .map_err(|e| e.to_string())?;
         // followers[i] = extra repository ids joining partition i.
         let mut followers: Vec<Vec<uuid::Uuid>> = vec![Vec::new(); order.len()];
-        for (nabs, nrid) in &nested {
+        for (nrid, enclosing) in &nested {
             if order.contains(nrid) {
                 continue;
             }
             for t in &sorted {
                 let tabs = t["path"].as_str().unwrap_or_default();
-                if tabs.is_empty() || !nabs.starts_with(&format!("{tabs}/")) {
+                if tabs.is_empty() || !enclosing.iter().any(|e| e == tabs) {
                     continue;
                 }
                 // Tops don't nest, so the first (only) enclosing top wins.
@@ -1142,7 +1144,7 @@ impl PgStore {
                  UPDATE sensei.folders f
                     SET repository_id = g.new, modified_at = now()
                    FROM s, g
-                  WHERE (f.id = $1 OR starts_with(f.abs_path, s.abs_path || '/'))
+                  WHERE (f.id = $1 OR sensei.path_is_below(f.abs_path, s.abs_path))
                     AND f.repository_id IS NOT DISTINCT FROM s.old",
             )
             .bind(s_id)
@@ -1179,7 +1181,7 @@ impl PgStore {
                     "SELECT count(*) FROM sensei.folders f
                        JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
                       WHERE fp.workspace_id = $1
-                        AND NOT starts_with(f.abs_path, $2 || '/')",
+                        AND NOT sensei.path_is_below(f.abs_path, $2)",
                 )
                 .bind(s_pid)
                 .bind(&g_abs)
@@ -1500,7 +1502,7 @@ impl PgStore {
                     WHERE gp.workspace_id = $1
                       AND g.kind::text NOT IN ('folder', 'module')
                       AND g.id <> f.id
-                      AND starts_with(f.abs_path, g.abs_path || '/')
+                      AND sensei.path_is_below(f.abs_path, g.abs_path)
                    )
                  ORDER BY f.name",
             )

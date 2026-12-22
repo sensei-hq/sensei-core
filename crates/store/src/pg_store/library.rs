@@ -707,7 +707,7 @@ impl PgStore {
               WHERE EXISTS (SELECT 1 FROM sensei.libraries l
                               JOIN sensei.library_versions lv ON lv.library_id = l.id
                               JOIN sensei.folders_to_watch w
-                                ON lv.local_path = w.path OR lv.local_path LIKE w.path || '/%'
+                                ON sensei.path_is_within(lv.local_path, w.path)
                              WHERE l.repository_url = r.url)
                  OR EXISTS (SELECT 1 FROM activity.task_executions t
                              WHERE t.task_kind = 'discover_library' AND t.path = r.key

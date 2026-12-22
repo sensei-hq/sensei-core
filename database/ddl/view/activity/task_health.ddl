@@ -149,7 +149,7 @@ select te.id
      , te.task_kind::text                    as task_kind
      , te.status
      , te.folder_path
-     , (te.folder_path like '/%')            as is_folder_scoped
+     , sensei.path_is_absolute(te.folder_path) as is_folder_scoped
      , f.id                                  as folder_id
      , f.name                                as folder
      , f.branch
@@ -167,7 +167,7 @@ select te.id
      , te.completed_at
   from task_executions te
   left join sensei.folders f
-    on te.folder_path like '/%'
+    on sensei.path_is_absolute(te.folder_path)
    and f.abs_path = te.folder_path
   left join sensei.repositories r
     on r.id = f.repository_id
