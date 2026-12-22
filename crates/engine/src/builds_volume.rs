@@ -114,8 +114,7 @@ pub fn discover_workspaces(dev_root: &Path) -> Vec<PathBuf> {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let path = e.path();
-            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
-            if md.file_type().is_symlink() || !md.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = e.file_name();
@@ -147,6 +146,13 @@ pub struct ReclaimCandidate {
     pub stale_copy: bool,
 }
 
+/// A directory itself — not a symlink to one, not a file. Only these are
+/// reclaimable: `cargo clean --target-dir` deletes a file it is pointed at,
+/// and cleans through a symlink.
+fn is_real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|md| md.is_dir())
+}
+
 /// Dry-run reclaim report over `roots`, mirroring `reclaim-space`'s cargo
 /// section: dirs tagged `CACHEDIR.TAG` mentioning cargo, skipping nested
 /// tags, git-tracked dirs, and anything touched within `keep_days`
@@ -165,8 +171,7 @@ pub fn reclaim_candidates(
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let path = e.path();
-            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
-            if md.file_type().is_symlink() || !md.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = e.file_name();
@@ -299,6 +304,14 @@ pub fn apply_reclaim(candidates: &[ReclaimCandidate], volume_root: &Path) -> Rec
     }
 
     for c in candidates {
+        // Re-checked here, not trusted from the report: the path can change
+        // between the scan and the apply.
+        if !is_real_dir(&c.path) {
+            outcome
+                .failed
+                .push((c.path.clone(), "not a directory (or a symlink); left alone".into()));
+            continue;
+        }
         let cleaned = Command::new("cargo")
             .env_remove("CARGO_TARGET_DIR")
             .args(["clean", "--offline", "--manifest-path"])
@@ -535,8 +548,7 @@ pub fn discover_bun_packages(dev_root: &Path) -> Vec<PathBuf> {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let path = e.path();
-            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
-            if md.file_type().is_symlink() || !md.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = e.file_name();
@@ -684,8 +696,7 @@ pub fn discover_maven_projects(dev_root: &Path) -> Vec<PathBuf> {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let path = e.path();
-            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
-            if md.file_type().is_symlink() || !md.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = e.file_name();
@@ -1079,6 +1090,33 @@ mod tests {
         assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
         assert_eq!(outcome.failed[0].0, gone);
         assert!(!stale.exists());
+        assert_eq!(
+            std::fs::read_to_string(&gone).unwrap(),
+            "not a directory",
+            "the file is left alone"
+        );
+    }
+
+    /// A candidate that became a symlink between report and apply is refused,
+    /// never cleaned through: the directory it points at keeps its contents.
+    #[cfg(unix)]
+    #[test]
+    fn apply_refuses_a_symlinked_candidate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vol = tmp.path().join("Builds");
+        let elsewhere = tmp.path().join("elsewhere");
+        cargo_own(&elsewhere);
+        write(&elsewhere.join("keep.txt"), "precious");
+        std::fs::create_dir_all(&vol).unwrap();
+        let link = vol.join("linked-cache");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        let candidates =
+            vec![ReclaimCandidate { path: link.clone(), size_bytes: 0, stale_copy: false }];
+        let outcome = apply_reclaim(&candidates, &vol);
+        assert!(outcome.cleaned.is_empty(), "{outcome:?}");
+        assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
+        assert_eq!(outcome.failed[0].0, link);
+        assert_eq!(std::fs::read_to_string(elsewhere.join("keep.txt")).unwrap(), "precious");
     }
 
     /// Phase 2 link, script parity: a real target moves to the volume,
