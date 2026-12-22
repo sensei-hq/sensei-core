@@ -78,6 +78,7 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("tool_discovery", Layer::Domain),
     ("tracker", Layer::Domain),
     ("transcript", Layer::Domain),
+    ("workflow_actions", Layer::Domain),
     // Background work.
     ("tasks", Layer::Workers),
     ("watcher", Layer::Workers),

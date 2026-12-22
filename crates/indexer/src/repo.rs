@@ -881,7 +881,12 @@ mod tests {
     #[test]
     fn an_extensionless_file_is_unsupported_not_a_panic() {
         assert_eq!(classify(Path::new("LICENSE"), EntryKind::File), EntryClass::Unsupported);
-        assert_eq!(classify(Path::new("Makefile"), EntryKind::File), EntryClass::Unsupported);
+        // Extensionless but named: a Makefile is the `make` manifest (tooling
+        // awareness reads its targets), not an unsupported file.
+        assert_eq!(
+            classify(Path::new("Makefile"), EntryKind::File),
+            EntryClass::Manifest { ecosystem: "make" }
+        );
     }
 
     // ── scan ────────────────────────────────────────────────────────────
