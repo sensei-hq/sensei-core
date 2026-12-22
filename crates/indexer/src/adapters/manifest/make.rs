@@ -113,6 +113,10 @@ impl ManifestAdapter for MakeManifestAdapter {
         "make"
     }
 
+    fn is_package_manifest(&self) -> bool {
+        false
+    }
+
     fn parse_dependencies(&self, _content: &str) -> Vec<DepVersion> {
         Vec::new()
     }
@@ -139,6 +143,10 @@ impl ManifestAdapter for JustManifestAdapter {
         "just"
     }
 
+    fn is_package_manifest(&self) -> bool {
+        false
+    }
+
     fn parse_dependencies(&self, _content: &str) -> Vec<DepVersion> {
         Vec::new()
     }
@@ -159,6 +167,14 @@ impl ManifestAdapter for JustManifestAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Makefile or justfile names commands, never a package, so neither may
+    /// stand as a library's ecosystem (it is not a `sensei.library_ecosystem`).
+    #[test]
+    fn command_only_manifests_are_not_package_manifests() {
+        assert!(!MakeManifestAdapter.is_package_manifest());
+        assert!(!JustManifestAdapter.is_package_manifest());
+    }
 
     fn names(cmds: &[DiscoveredCommand]) -> Vec<&str> {
         cmds.iter().map(|c| c.raw_name.as_str()).collect()

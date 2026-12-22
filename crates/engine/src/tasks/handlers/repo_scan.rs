@@ -926,7 +926,8 @@ pub async fn process_git_folder(ctx: &TaskContext, task: &Task) -> Result<u32, S
         .filter(|e| e.rel_path.parent().is_none_or(|p| p.as_os_str().is_empty()))
         .filter_map(|e| {
             let file = e.rel_path.file_name()?.to_str()?;
-            let adapter = sensei_indexer::adapters::manifest::manifest_adapter_for_filename(file)?;
+            let adapter = sensei_indexer::adapters::manifest::manifest_adapter_for_filename(file)
+                .filter(|a| a.is_package_manifest())?;
             Some((repo_abs.join(&e.rel_path), adapter.ecosystem()))
         })
         .collect();

@@ -120,10 +120,17 @@ pub trait ManifestAdapter: Send + Sync {
         Vec::new()
     }
 
-    /// Ecosystem slug matching the `sensei.library_ecosystem` DDL enum.
-    /// One of `"npm"`, `"cargo"`, `"pypi"`, `"go"`, `"maven"`, `"nuget"`,
-    /// `"rubygems"`, `"composer"`, `"swiftpm"`.
+    /// Ecosystem slug. For a package manifest ([`Self::is_package_manifest`])
+    /// it is a `sensei.library_ecosystem` value (`"npm"`, `"cargo"`, `"pypi"`,
+    /// …); a command-only manifest names its tool (`"make"`, `"just"`).
     fn ecosystem(&self) -> &'static str;
+
+    /// True when this manifest declares a PACKAGE — a library identity and its
+    /// dependencies. False for a command-only manifest (a Makefile, a
+    /// justfile): it only names commands, so it is never a library's ecosystem.
+    fn is_package_manifest(&self) -> bool {
+        true
+    }
 
     /// Parse the raw contents of a manifest into dependency entries.
     ///

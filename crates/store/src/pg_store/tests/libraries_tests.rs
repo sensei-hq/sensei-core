@@ -700,7 +700,7 @@ async fn a_name_two_ecosystems_share_is_named_by_ecosystem() {
     }
 }
 
-/// Every manifest adapter's ecosystem is one the database accepts — the dbd
+/// Every PACKAGE manifest adapter's ecosystem is one the database accepts — the dbd
 /// adapter's `dbd` was not, so every design.yaml's extensions failed to file
 /// (830 failures a day in the log) and the schema's libraries never appeared.
 #[tokio::test]
@@ -713,6 +713,7 @@ async fn every_manifest_ecosystem_is_a_library_ecosystem() {
             .unwrap();
     let missing: Vec<&str> = sensei_indexer::adapters::manifest::registered_adapters()
         .iter()
+        .filter(|a| a.is_package_manifest())
         .map(|a| a.ecosystem())
         .filter(|e| !known.iter().any(|k| k == e))
         .collect();
