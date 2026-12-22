@@ -383,6 +383,25 @@ pub async fn init_gateway(
         tracing::info!("Gateway: on-demand model-provisioning service wired (readiness probe)");
     }
 
+    // Offer only candidates this binary can serve (#37), and say so ONCE here
+    // rather than as a "no adapter registered" warning on every call.
+    let mut config = config;
+    let pruning = drop_unregistered_candidates(&mut config, &adapters.list().await);
+    for w in &pruning.dropped {
+        tracing::info!(
+            chain = %w.chain, router = %w.router, model = %w.model, reason = %w.reason,
+            "Gateway: chain candidate dropped at boot"
+        );
+    }
+    for chain in &pruning.unservable {
+        tracing::warn!(
+            chain = %chain,
+            "Gateway: no candidate this daemon can serve — calls on this chain fail until a \
+             provider is available (start Ollama with the chain's model, or add an API key) \
+             and the daemon restarts"
+        );
+    }
+
     let cb = CircuitBreakerManager::new(CircuitBreakerConfig::default());
 
     let mut gw = Gateway::new(config, adapters, cb);
@@ -438,6 +457,49 @@ fn embedded_catalog(config: &GatewayConfig) -> Vec<(String, String)> {
         }
     }
     catalog.into_iter().collect()
+}
+
+/// What [`drop_unregistered_candidates`] removed from a config.
+#[derive(Debug, Default)]
+pub(crate) struct ChainPruning {
+    /// Every dropped `(chain, router, model)` and why.
+    pub dropped: Vec<gateway::ChainWarning>,
+    /// Chains left with no candidate at all, sorted. They stay in the config,
+    /// so a call fails as `NoCandidates` rather than as an unknown chain.
+    pub unservable: Vec<String>,
+}
+
+/// Drop every chain candidate whose router has no adapter in `registered` —
+/// the ids this binary actually registered, so the build is the one source of
+/// truth (#37). A build without `embedded-llama-cpp` registers no
+/// `embedded-llama` adapter; offering that candidate anyway made every call
+/// try it, fail, and warn. Core never swaps the config after boot, so a
+/// candidate without an adapter now could never be served.
+///
+/// Built on the gateway's own [`gateway::prune_unavailable`], so disabled or
+/// unknown routers and unknown models are dropped by the same rule. A chain
+/// left empty is kept (it fails as `NoCandidates`) and named in `unservable`.
+pub(crate) fn drop_unregistered_candidates(
+    config: &mut GatewayConfig,
+    registered: &[String],
+) -> ChainPruning {
+    let dropped = gateway::prune_unavailable(config, |router, _model| {
+        if registered.iter().any(|r| r == router) {
+            gateway::Availability::Available
+        } else {
+            gateway::Availability::Unavailable {
+                reason: format!("this build registers no '{router}' adapter"),
+            }
+        }
+    });
+    let mut unservable: Vec<String> = config
+        .chains
+        .iter()
+        .filter(|(_, c)| c.models.is_empty())
+        .map(|(id, _)| id.clone())
+        .collect();
+    unservable.sort();
+    ChainPruning { dropped, unservable }
 }
 
 /// Minimal baseline production config — one entry per shipped router that
@@ -1098,6 +1160,61 @@ pub async fn init_gateway_test() -> Arc<Gateway> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every chain's effective routers: an entry's explicit router, else its
+    /// model's provider — the same resolution the gateway selects by.
+    fn chain_routers(config: &GatewayConfig) -> std::collections::BTreeSet<String> {
+        config
+            .chains
+            .values()
+            .flat_map(|c| &c.models)
+            .filter_map(|e| {
+                e.router.clone().or_else(|| config.models.get(&e.model).map(|m| m.provider.clone()))
+            })
+            .collect()
+    }
+
+    /// #37: a build without `embedded-llama-cpp` (Windows, aarch64-linux) does
+    /// not register the `embedded-llama` adapter, so its chains must not offer
+    /// that candidate — every call tried it first and logged a warning.
+    #[test]
+    fn chains_drop_candidates_whose_adapter_the_build_does_not_register() {
+        let mut config = baseline_production_config();
+        assert!(
+            chain_routers(&config).contains("embedded-llama"),
+            "the fixture has an embedded leg"
+        );
+        let registered: Vec<String> =
+            config.routers.keys().filter(|r| *r != "embedded-llama").cloned().collect();
+
+        let pruning = drop_unregistered_candidates(&mut config, &registered);
+
+        assert!(!chain_routers(&config).contains("embedded-llama"), "{:?}", chain_routers(&config));
+        assert!(!pruning.dropped.is_empty());
+        assert!(
+            pruning.dropped.iter().all(|w| w.router == "embedded-llama"),
+            "{:?}",
+            pruning.dropped
+        );
+        assert!(pruning.unservable.is_empty(), "every baseline chain keeps another leg");
+        assert!(chain_routers(&config).contains("ollama"), "the other legs stay");
+    }
+
+    /// A chain no registered adapter can serve is kept, empty, and named — so it
+    /// fails as `NoCandidates` and the boot log says so once, instead of a
+    /// per-call "no adapter registered" warning.
+    #[test]
+    fn a_chain_no_registered_adapter_serves_is_kept_and_named() {
+        let mut config = baseline_production_config();
+        let registered = vec!["noop".to_string()];
+
+        let pruning = drop_unregistered_candidates(&mut config, &registered);
+
+        assert!(config.chains.values().all(|c| c.models.is_empty()), "nothing here is registered");
+        let mut every: Vec<String> = config.chains.keys().cloned().collect();
+        every.sort();
+        assert_eq!(pruning.unservable, every);
+    }
 
     /// `embedded_catalog` collects only the models routed through
     /// `embedded-llama`, keyed by the pullable api id (entry api_model_id →
