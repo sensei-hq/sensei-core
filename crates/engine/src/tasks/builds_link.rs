@@ -7,7 +7,8 @@
 //! touched, and a root whose exclusions cannot be read is skipped
 //! whole (fail closed on the user's "no").
 //!
-//! Settings: `builds_volume.root` (default `/Volumes/Builds`),
+//! Settings: `builds_volume.root` (platform default — see
+//! `builds_volume::resolve_volume_root`),
 //! `builds_volume.link_node_modules` (`true` opts into bun
 //! `node_modules` linking — the one ecosystem proven to tolerate a
 //! cross-volume symlink; see `builds_volume::node_modules_opted_in`),
@@ -179,7 +180,7 @@ mod tests {
             .await;
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[tokio::test]
     async fn link_once_links_unlinked_workspace() {
         let pg = PgStore::test_store().await;
@@ -205,7 +206,7 @@ mod tests {
         cleanup_root(&pg, root_id).await;
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[tokio::test]
     async fn link_once_skips_excluded_workspace() {
         let pg = PgStore::test_store().await;
@@ -230,7 +231,7 @@ mod tests {
         cleanup_root(&pg, root_id).await;
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[tokio::test]
     async fn link_once_links_bun_node_modules_only_when_opted_in() {
         let pg = PgStore::test_store().await;
@@ -259,7 +260,7 @@ mod tests {
         cleanup_root(&pg, root_id).await;
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[tokio::test]
     async fn link_once_links_maven_target_only_when_opted_in() {
         let pg = PgStore::test_store().await;

@@ -100,6 +100,25 @@ jobs:
             printf "\n" | gnome-keyring-daemon --daemonize --unlock --components=secrets
             cargo test -p sensei-engine --lib gateway_keys'
 
+  # #51: the builds-volume platform seam (Windows junctions, per-OS
+  # default roots) must compile and round-trip on Windows — the
+  # ubuntu jobs never compile cfg(windows) code. DB-backed tick tests
+  # stay out (no database here); these are pure-filesystem tests.
+  builds-volume-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0 # v2
+      - name: Foundation builds-volume platform tests
+        run: cargo test -p sensei-foundation --lib build_volume
+      - name: Engine builds-volume link round-trips (junctions)
+        run: cargo test -p sensei-engine --lib builds_volume
+
   # Issue #33: the upgrade-deploy tests need Postgres and are #[ignore]d out
   # of the fast suite; this job is where they actually run, so an upgrade
   # regression (e.g. an enum hook double-adding a value) fails CI red.
