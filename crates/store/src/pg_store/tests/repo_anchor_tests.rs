@@ -2046,6 +2046,85 @@ async fn a_session_active_in_the_window_counts_however_long_ago_it_started() {
 /// long session counts on every day it ran. Tokens are NULL in an hour no transcript
 /// turn was captured for: unknown, never 0.
 #[tokio::test]
+async fn list_all_sessions_includes_a_still_open_session_with_turns_in_the_window() {
+    // #65: the list windows by the session's end/start while activity_by_hour
+    // windows by turn time, so a still-open session started before the window
+    // but active inside it was charted yet unlisted. The list must follow the
+    // turns: active in the window belongs; no turns in the window, it does not.
+    let s = pg_store().await;
+    let pid = s
+        .create_workspace(&format!("_test:listwin-{}", uuid::Uuid::new_v4()), None, None)
+        .await
+        .unwrap();
+    let fid = create_test_folder(&s, "listwin").await;
+    let csid = format!("_test-sid-{}", uuid::Uuid::new_v4());
+    let sid = s
+        .record_session_event(&crate::pg_store::SessionEventRow {
+            client_session_id: &csid,
+            folder_id: &fid,
+            workspace_id: Some(&pid),
+            family: "claude",
+            is_end: false,
+        })
+        .await
+        .unwrap();
+    // Started twenty days ago and still open; one turn today.
+    sqlx_core::query::query(
+        "UPDATE activity.sessions SET started_at = now() - make_interval(days => 20), \
+             completed_at = NULL WHERE id = $1",
+    )
+    .bind(sid)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    sqlx_core::query::query(
+        "INSERT INTO activity.turns (session_id, turn_number, started_at, ended_at, is_correction) \
+         VALUES ($1, 1, now(), now(), false)",
+    )
+    .bind(sid)
+    .execute(s.pool())
+    .await
+    .unwrap();
+
+    let listed = s.list_all_sessions(500, Some(7), Some(&pid)).await.unwrap();
+    assert!(
+        listed.iter().any(|r| r["id"].as_str() == Some(sid.to_string().as_str())),
+        "still-open session with a turn today is in the 7d list"
+    );
+
+    // Move the turn out of the window: the session leaves the list with it.
+    sqlx_core::query::query(
+        "UPDATE activity.turns SET started_at = now() - make_interval(days => 20), \
+             ended_at = now() - make_interval(days => 20) WHERE session_id = $1",
+    )
+    .bind(sid)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let unlisted = s.list_all_sessions(500, Some(7), Some(&pid)).await.unwrap();
+    assert!(
+        !unlisted.iter().any(|r| r["id"].as_str() == Some(sid.to_string().as_str())),
+        "no turns in the window, not listed"
+    );
+
+    sqlx_core::query::query("DELETE FROM activity.turns WHERE session_id = $1")
+        .bind(sid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    sqlx_core::query::query("DELETE FROM activity.sessions WHERE id = $1")
+        .bind(sid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    sqlx_core::query::query("DELETE FROM sensei.workspaces WHERE id = $1")
+        .bind(pid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn activity_by_hour_counts_turns_corrections_and_tokens_where_they_happened() {
     let s = pg_store().await;
     let pid = s
