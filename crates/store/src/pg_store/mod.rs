@@ -1341,37 +1341,6 @@ impl PgStore {
     }
 }
 
-#[cfg(test)]
-mod pool_lifecycle_tests {
-    use super::PgStore;
-
-    /// Shutdown runs this twice in the worst case (the signal handler and a
-    /// later drop path both reaching for it), so the second call is asserted,
-    /// not assumed.
-    #[tokio::test]
-    async fn closing_the_store_closes_the_pool_and_is_idempotent() {
-        let pg = PgStore::test_store().await;
-
-        // A live pool first, so a closed one afterwards means `close` did it
-        // rather than the connection never having worked.
-        assert!(!pg.pool().is_closed(), "a freshly connected pool is open");
-        sqlx_core::query::query("SELECT 1")
-            .execute(pg.pool())
-            .await
-            .expect("a live pool answers a trivial query");
-
-        pg.close().await;
-
-        assert!(pg.pool().is_closed(), "close() must close the sqlx pool");
-        let after = sqlx_core::query::query("SELECT 1").execute(pg.pool()).await;
-        assert!(after.is_err(), "a closed pool must refuse to hand out connections");
-
-        // Idempotence: the second close must return, not panic or hang.
-        pg.close().await;
-        assert!(pg.pool().is_closed(), "a second close() leaves the pool closed");
-    }
-}
-
 // ── Turn intent reads (#447) ─────────────────────────────────────────
 //
 // What the store READS for the intent pass and the signals that follow it —
@@ -2247,4 +2216,35 @@ pub struct ComboTrustQuery<'a> {
     pub risk: &'a str,
     pub playbook: &'a str,
     pub workspace_id: &'a uuid::Uuid,
+}
+
+#[cfg(test)]
+mod pool_lifecycle_tests {
+    use super::PgStore;
+
+    /// Shutdown runs this twice in the worst case (the signal handler and a
+    /// later drop path both reaching for it), so the second call is asserted,
+    /// not assumed.
+    #[tokio::test]
+    async fn closing_the_store_closes_the_pool_and_is_idempotent() {
+        let pg = PgStore::test_store().await;
+
+        // A live pool first, so a closed one afterwards means `close` did it
+        // rather than the connection never having worked.
+        assert!(!pg.pool().is_closed(), "a freshly connected pool is open");
+        sqlx_core::query::query("SELECT 1")
+            .execute(pg.pool())
+            .await
+            .expect("a live pool answers a trivial query");
+
+        pg.close().await;
+
+        assert!(pg.pool().is_closed(), "close() must close the sqlx pool");
+        let after = sqlx_core::query::query("SELECT 1").execute(pg.pool()).await;
+        assert!(after.is_err(), "a closed pool must refuse to hand out connections");
+
+        // Idempotence: the second close must return, not panic or hang.
+        pg.close().await;
+        assert!(pg.pool().is_closed(), "a second close() leaves the pool closed");
+    }
 }
