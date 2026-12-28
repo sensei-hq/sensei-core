@@ -492,7 +492,7 @@ fn link_dir(link: &Path, dest: &Path) -> std::io::Result<()> {
         Ok(())
     } else {
         Err(std::io::Error::new(
-            std::io::ErrorKind::Uncategorized,
+            std::io::ErrorKind::Other,
             format!("mklink /J {} {} exited {}", link.display(), dest.display(), status),
         ))
     }
