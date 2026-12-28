@@ -16,7 +16,7 @@ pub const REINFORCE_AMOUNT: f64 = 1.0;
 use dojo_protocol::runs::RunStatus;
 use sensei_foundation::{
     DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS, DB_POOL_MAX_CONNECTIONS,
-    DB_POOL_MAX_LIFETIME_SECS, DB_POOL_MIN_CONNECTIONS,
+    DB_POOL_MAX_LIFETIME_SECS, DB_POOL_MIN_CONNECTIONS, DB_POOL_RELEASE_PING_TIMEOUT_SECS,
 };
 use sqlx_postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
@@ -718,6 +718,27 @@ impl PgStore {
                     .execute(&mut *conn)
                     .await
                     .map(|_| ())
+                })
+            })
+            // A returned connection must prove itself within a bound (#35).
+            // sqlx pings it before reuse with no bound of its own, so one whose
+            // server vanished mid-statement held its slot forever and the pool
+            // drained. An error here makes sqlx drop it and reopen the slot.
+            .after_release(|conn, _meta| {
+                Box::pin(async move {
+                    use sqlx_core::connection::Connection;
+                    let bound = Duration::from_secs(DB_POOL_RELEASE_PING_TIMEOUT_SECS);
+                    match tokio::time::timeout(bound, conn.ping()).await {
+                        Ok(Ok(())) => Ok(true),
+                        Ok(Err(e)) => Err(e),
+                        Err(_) => Err(sqlx_core::Error::Io(std::io::Error::new(
+                            std::io::ErrorKind::TimedOut,
+                            format!(
+                                "released connection did not answer a ping within {}s",
+                                bound.as_secs()
+                            ),
+                        ))),
+                    }
                 })
             })
             .connect(database_url)

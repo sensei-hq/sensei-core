@@ -37,6 +37,7 @@ pub mod recommendation_actions_tests;
 pub mod repo_anchor_tests;
 pub mod scan_tests;
 pub mod stub_gc_tests;
+pub mod stuck_connection_tests;
 pub mod targets_tests;
 pub mod tasks_tests;
 pub mod turn_intent_tests;

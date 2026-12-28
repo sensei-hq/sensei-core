@@ -1,0 +1,124 @@
+//! A connection whose server vanished mid-statement must give its pool slot
+//! back once its caller gives up (#35).
+//!
+//! After a Windows host sleeps, the Podman VM behind `sensei-pg` is gone but its
+//! port forward keeps the daemon's sockets open: in-flight statements wait for
+//! an answer that never comes. A caller can cancel its wait (a request timeout),
+//! but sqlx then pings the connection before returning it to the pool — with no
+//! bound — so the ping waits forever too and the slot is never freed. With
+//! every slot held that way, the pool serves nothing until a restart.
+
+use super::super::PgStore;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+/// A TCP proxy to Postgres that can strand its connections: after
+/// [`freeze`](Self::freeze), every connection open at that moment forwards
+/// nothing more, in either direction, and stays open — a server that vanished
+/// behind a forward still holding the socket. Connections made after it work.
+struct StrandingProxy {
+    port: u16,
+    epoch: Arc<AtomicU64>,
+}
+
+impl StrandingProxy {
+    async fn to(upstream: String) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let epoch = Arc::new(AtomicU64::new(0));
+        let shared = epoch.clone();
+        tokio::spawn(async move {
+            while let Ok((client, _)) = listener.accept().await {
+                let Ok(server) = TcpStream::connect(&upstream).await else { continue };
+                let mine = shared.load(Ordering::SeqCst);
+                let (cr, cw) = client.into_split();
+                let (sr, sw) = server.into_split();
+                tokio::spawn(pump(cr, sw, shared.clone(), mine));
+                tokio::spawn(pump(sr, cw, shared.clone(), mine));
+            }
+        });
+        Self { port, epoch }
+    }
+
+    fn freeze(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Forward one direction until either side closes — or, once the proxy froze
+/// after this connection opened, swallow what arrives and hold both halves open
+/// forever.
+async fn pump(
+    mut from: tokio::net::tcp::OwnedReadHalf,
+    mut to: tokio::net::tcp::OwnedWriteHalf,
+    epoch: Arc<AtomicU64>,
+    mine: u64,
+) {
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = match from.read(&mut buf).await {
+            Ok(0) | Err(_) => return,
+            Ok(n) => n,
+        };
+        if epoch.load(Ordering::SeqCst) != mine {
+            let _held = (from, to);
+            return std::future::pending().await;
+        }
+        if to.write_all(&buf[..n]).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// `url` with its host and port pointed at `127.0.0.1:<port>`, and the
+/// upstream `host:port` it pointed at.
+fn through(url: &str, port: u16) -> (String, String) {
+    use std::str::FromStr;
+    let opts = sqlx_postgres::PgConnectOptions::from_str(url).unwrap();
+    let upstream = format!("{}:{}", opts.get_host(), opts.get_port());
+    assert!(url.contains(&upstream), "the test URL names its host and port: {url}");
+    (url.replacen(&upstream, &format!("127.0.0.1:{port}"), 1), upstream)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_stranded_mid_flight_gives_its_slot_back_once_abandoned() {
+    let url = super::super::test_db::url().await.expect("the test database");
+    let (_, upstream) = through(&url, 0);
+    let proxy = StrandingProxy::to(upstream).await;
+    let (proxied, _) = through(&url, proxy.port);
+    // Two slots, both taken by the statements about to be stranded.
+    let store = PgStore::connect_with(&proxied, 0, 2).await.expect("connect through the proxy");
+
+    let sleep = || async {
+        sqlx_core::query::query("SELECT pg_sleep(2)").execute(store.pool()).await.map(|_| ())
+    };
+    let stranded = async {
+        tokio::join!(
+            tokio::time::timeout(Duration::from_secs(3), sleep()),
+            tokio::time::timeout(Duration::from_secs(3), sleep()),
+        )
+    };
+    let freeze = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        proxy.freeze();
+    };
+    let ((a, b), ()) = tokio::join!(stranded, freeze);
+    // Both waits were abandoned mid-statement: the answers never came.
+    assert!(a.is_err() && b.is_err(), "the stranded statements never answer: {a:?} {b:?}");
+
+    // The server is reachable again for new connections. The pool must serve
+    // within its acquire timeout — the stranded slots given back — rather than
+    // time out because both are still held by a release that never ends.
+    let started = std::time::Instant::now();
+    let after =
+        sqlx_core::query_scalar::query_scalar::<_, i32>("SELECT 1").fetch_one(store.pool()).await;
+    assert_eq!(
+        after.as_ref().ok(),
+        Some(&1),
+        "the pool serves again after {:?}: {after:?}",
+        started.elapsed()
+    );
+}

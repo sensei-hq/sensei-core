@@ -158,6 +158,17 @@ pub const DB_POOL_MIN_CONNECTIONS: u32 = 8;
 /// surfaces backpressure quickly instead of piling up waiters.
 pub const DB_POOL_ACQUIRE_TIMEOUT_SECS: u64 = 10;
 
+/// How long (in seconds) a connection handed back to the pool may take to
+/// answer the ping that decides whether it is reused (#35).
+///
+/// sqlx pings every returned connection with no bound of its own. A connection
+/// whose server vanished mid-statement (a Podman VM gone in a host sleep, its
+/// forward still holding the socket) never answers, so without this bound the
+/// release waits forever and its slot is never freed: the pool drains. Past it
+/// the connection is dropped and its slot reopened. Must be shorter than
+/// [`DB_POOL_ACQUIRE_TIMEOUT_SECS`], so a waiting caller still gets the slot.
+pub const DB_POOL_RELEASE_PING_TIMEOUT_SECS: u64 = 5;
+
 /// How long (in seconds) an idle connection is kept alive before being closed.
 ///
 /// NOTE: this alone does not shrink the pool under a steady trickle of work.
@@ -640,6 +651,12 @@ mod tests {
         assert!(
             DB_POOL_MAX_LIFETIME_SECS <= DB_POOL_IDLE_TIMEOUT_SECS,
             "max_lifetime ({DB_POOL_MAX_LIFETIME_SECS}s) must be <= idle_timeout ({DB_POOL_IDLE_TIMEOUT_SECS}s) so it drives the maintenance period"
+        );
+        // A stranded connection's slot must come back while a caller can still
+        // be waiting for it (#35).
+        assert!(
+            DB_POOL_RELEASE_PING_TIMEOUT_SECS < DB_POOL_ACQUIRE_TIMEOUT_SECS,
+            "release ping ({DB_POOL_RELEASE_PING_TIMEOUT_SECS}s) must be shorter than the acquire timeout ({DB_POOL_ACQUIRE_TIMEOUT_SECS}s)"
         );
         // A connection has to outlive the wait for one, or a caller could be
         // handed a connection that is already due for retirement.
