@@ -15,10 +15,19 @@ use std::time::{Duration, SystemTime};
 /// full path (minus the leading slash), so scratch worktrees never collide
 /// with a repository's folder. (`link-build-dir`'s `name_for`.)
 pub fn folder_name(workspace: &Path, name_root: &Path) -> String {
-    let ws = workspace.to_string_lossy();
-    let root = name_root.to_string_lossy();
+    let ws = workspace.to_string_lossy().into_owned();
+    let root = name_root.to_string_lossy().into_owned();
+    // Windows paths join with `\` and carry a drive colon; normalize
+    // to the unix shape this naming rule expects, then drop the
+    // colon so the result is a valid folder name there (#51). The
+    // unix result is unchanged.
+    #[cfg(windows)]
+    let (ws, root) = (ws.replace('\\', "/"), root.replace('\\', "/"));
     let rel = ws.strip_prefix(&format!("{root}/")).unwrap_or(&ws);
-    rel.strip_prefix('/').unwrap_or(rel).replace('/', "__")
+    let name = rel.strip_prefix('/').unwrap_or(rel).replace('/', "__");
+    #[cfg(windows)]
+    let name = name.replace(':', "");
+    name
 }
 
 /// How a workspace's build dir sits relative to the volume.
@@ -391,11 +400,43 @@ pub fn ensure_volume_folder(folder: &Path) -> Result<(), String> {
 /// from Time Machine where available. `stamp` names the set-aside
 /// (`<folder>.stale-<stamp>`). On failure the local `target/` stays a
 /// working directory.
+/// Move `from` to `dest`: a rename when the filesystem allows it,
+/// else (the volume root on another drive/filesystem — the Windows
+/// norm, and possible on unix too) a recursive copy followed by
+/// deleting the source. A failed copy removes the partial dest so
+/// `from` stays the only copy.
+fn move_path(from: &Path, dest: &Path) -> Result<(), String> {
+    if std::fs::rename(from, dest).is_ok() {
+        return Ok(());
+    }
+    fn copy_dir_all(from: &Path, dest: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
+        let rd = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
+        for entry in rd.flatten() {
+            let src = entry.path();
+            let dst = dest.join(entry.file_name());
+            let md = entry.metadata().map_err(|e| format!("stat {}: {e}", src.display()))?;
+            if md.is_dir() {
+                copy_dir_all(&src, &dst)?;
+            } else {
+                std::fs::copy(&src, &dst)
+                    .map_err(|e| format!("copy {} -> {}: {e}", src.display(), dst.display()))?;
+            }
+        }
+        Ok(())
+    }
+    if let Err(e) = copy_dir_all(from, dest) {
+        let _ = std::fs::remove_dir_all(dest);
+        return Err(e);
+    }
+    std::fs::remove_dir_all(from)
+        .map_err(|e| format!("remove moved source {}: {e}", from.display()))
+}
+
 /// Move a real local dir onto the volume at `dest`, set-asiding a
 /// non-empty existing dest first — `link-build-dir`'s ordering, which
 /// guarantees a failed move leaves `from` a working directory (the
 /// set-aside rolls back). Returns whether anything moved.
-#[cfg(unix)]
 fn move_dir_into_volume(from: &Path, dest: &Path, stamp: &str) -> Result<bool, String> {
     if dest.exists() && !dest.is_dir() {
         return Err(format!("volume folder {} exists and is not a directory", dest.display()));
@@ -424,29 +465,53 @@ fn move_dir_into_volume(from: &Path, dest: &Path, stamp: &str) -> Result<bool, S
                 .map_err(|e| format!("remove empty {}: {e}", dest.display()))?;
         }
     }
-    if let Err(e) = std::fs::rename(from, dest) {
+    if let Err(e) = move_path(from, dest) {
         if let Some(stale) = &aside {
-            let _ = std::fs::rename(stale, dest);
+            let _ = move_path(stale, dest);
         }
-        return Err(format!("move {} -> {}: {e}", from.display(), dest.display()));
+        return Err(e);
     }
     Ok(true)
 }
 
-/// Symlink `link` → `dest`; on failure a just-moved dir rolls back so
-/// the local path stays a working directory.
+/// Create the directory link `link` → `dest` — the platform seam
+/// (#51): a symlink on unix, a directory junction on Windows
+/// (`mklink /J`: no admin rights or developer mode needed, survives
+/// reboot, and `symlink_metadata`/`read_link` report it like a
+/// symlink, so status detection carries over unchanged).
 #[cfg(unix)]
-fn symlink_or_rollback(from: &Path, dest: &Path, moved: bool) -> Result<(), String> {
-    if let Err(e) = std::os::unix::fs::symlink(dest, from) {
+fn link_dir(link: &Path, dest: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(dest, link)
+}
+
+#[cfg(windows)]
+fn link_dir(link: &Path, dest: &Path) -> std::io::Result<()> {
+    let status =
+        Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(dest).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Uncategorized,
+            format!("mklink /J {} {} exited {}", link.display(), dest.display(), status),
+        ))
+    }
+}
+
+/// Link `link` → `dest`; on failure a just-moved dir rolls back so
+/// the local path stays a working directory.
+#[cfg(any(unix, windows))]
+fn link_or_rollback(from: &Path, dest: &Path, moved: bool) -> Result<(), String> {
+    if let Err(e) = link_dir(from, dest) {
         if moved {
-            let _ = std::fs::rename(dest, from);
+            let _ = move_path(dest, from);
         }
         return Err(format!("link {} -> {}: {e}", from.display(), dest.display()));
     }
     Ok(())
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
     let target = status.workspace.join("target");
     let dest = &status.volume_folder;
@@ -454,7 +519,7 @@ pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
     let moved_target = move_dir_into_volume(&target, dest, stamp)?;
 
     ensure_volume_folder(dest)?;
-    symlink_or_rollback(&target, dest, moved_target)?;
+    link_or_rollback(&target, dest, moved_target)?;
 
     exclude_from_git(&status.workspace);
     #[cfg(target_os = "macos")]
@@ -466,8 +531,9 @@ pub fn apply_link(status: &WorkspaceStatus, stamp: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Linking is a symlink move; off Unix there is nothing to mirror.
-#[cfg(not(unix))]
+/// Linking is a symlink/junction move; off unix+windows there is
+/// nothing to mirror.
+#[cfg(not(any(unix, windows)))]
 pub fn apply_link(status: &WorkspaceStatus, _stamp: &str) -> Result<(), String> {
     Err(format!("builds linking is unsupported on this platform: {}", status.workspace.display()))
 }
@@ -476,8 +542,9 @@ pub fn apply_link(status: &WorkspaceStatus, _stamp: &str) -> Result<(), String> 
 /// `exclude_from_git`: append `<rel>/target` to the repo's common-dir
 /// `info/exclude` when absent. Best-effort — not a git repo, no git,
 /// or an unwritable exclude file all leave the link in place (the
-/// script likewise returns success).
-#[cfg(unix)]
+/// script likewise returns success). Platform-neutral (git plumbing
+/// only), so Windows junctions hide from `git status` exactly like
+/// unix symlinks (#51).
 fn exclude_from_git(ws: &Path) {
     fn git_stdout(ws: &Path, args: &[&str]) -> Option<String> {
         // No answer (git missing, not a repo, nonzero exit) is a real
@@ -490,6 +557,13 @@ fn exclude_from_git(ws: &Path) {
         }
     }
     let Some(top) = git_stdout(ws, &["rev-parse", "--show-toplevel"]) else { return };
+    // Windows canonicalizes to `\\?\` verbatim paths; bring the
+    // git-reported top level into the same shape so the prefix
+    // strip below can succeed.
+    #[cfg(windows)]
+    let top = std::path::Path::new(&top)
+        .canonicalize()
+        .unwrap_or_else(|_| std::path::PathBuf::from(&top));
     let Some(common_rel) = git_stdout(ws, &["rev-parse", "--git-common-dir"]) else { return };
     let common = if Path::new(&common_rel).is_absolute() {
         PathBuf::from(&common_rel)
@@ -647,14 +721,14 @@ pub fn node_modules_candidates(
 /// the git-exclude step (`node_modules` is excluded as a directory
 /// by the overwhelmingly common gitignore shape, and the tree is
 /// opt-in-only). An absent `node_modules` links pre-install.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn apply_node_modules_link(status: &NodeModulesStatus, stamp: &str) -> Result<(), String> {
     let modules = status.package.join("node_modules");
     let dest = &status.volume_folder;
     let moved = move_dir_into_volume(&modules, dest, stamp)?;
     std::fs::create_dir_all(dest)
         .map_err(|e| format!("create volume folder {}: {e}", dest.display()))?;
-    symlink_or_rollback(&modules, dest, moved)?;
+    link_or_rollback(&modules, dest, moved)?;
     #[cfg(target_os = "macos")]
     {
         let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
@@ -662,8 +736,9 @@ pub fn apply_node_modules_link(status: &NodeModulesStatus, stamp: &str) -> Resul
     Ok(())
 }
 
-/// Linking is a symlink move; off Unix there is nothing to mirror.
-#[cfg(not(unix))]
+/// Linking is a symlink/junction move; off unix+windows there is
+/// nothing to mirror.
+#[cfg(not(any(unix, windows)))]
 pub fn apply_node_modules_link(_status: &NodeModulesStatus, _stamp: &str) -> Result<(), String> {
     Err(format!("builds linking is unsupported on this platform: {}", _status.package.display()))
 }
@@ -780,14 +855,14 @@ pub fn jvm_target_candidates(
 
 /// Link one Maven project's `target/` like
 /// [`apply_node_modules_link`]'s move, minus the cargo cache tag.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn apply_jvm_target_link(status: &JvmTargetStatus, stamp: &str) -> Result<(), String> {
     let target = status.package.join("target");
     let dest = &status.volume_folder;
     let moved = move_dir_into_volume(&target, dest, stamp)?;
     std::fs::create_dir_all(dest)
         .map_err(|e| format!("create volume folder {}: {e}", dest.display()))?;
-    symlink_or_rollback(&target, dest, moved)?;
+    link_or_rollback(&target, dest, moved)?;
     #[cfg(target_os = "macos")]
     {
         let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
@@ -795,8 +870,9 @@ pub fn apply_jvm_target_link(status: &JvmTargetStatus, stamp: &str) -> Result<()
     Ok(())
 }
 
-/// Linking is a symlink move; off Unix there is nothing to mirror.
-#[cfg(not(unix))]
+/// Linking is a symlink/junction move; off unix+windows there is
+/// nothing to mirror.
+#[cfg(not(any(unix, windows)))]
 pub fn apply_jvm_target_link(_status: &JvmTargetStatus, _stamp: &str) -> Result<(), String> {
     Err(format!("builds linking is unsupported on this platform: {}", _status.package.display()))
 }
@@ -814,11 +890,13 @@ pub fn apply_jvm_target_links(candidates: &[JvmTargetStatus], stamp: &str) -> Li
 }
 
 /// The configured builds-volume root: the trimmed setting, or the
-/// default (`/Volumes/Builds`, the script's `BUILD_VOLUME`).
+/// platform default from foundation (`/Volumes/Builds` on macOS,
+/// `~/sensei-builds` on Linux, `%LOCALAPPDATA%\Sensei\Builds` on
+/// Windows — #51).
 pub fn resolve_volume_root(configured: Option<String>) -> PathBuf {
     match configured.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(root) => PathBuf::from(root),
-        None => PathBuf::from("/Volumes/Builds"),
+        None => sensei_foundation::build_volume::default_root(),
     }
 }
 
@@ -918,6 +996,49 @@ mod tests {
         let st = workspace_status(&ws, &vol, &dev);
         assert_eq!(st.state, LinkState::Linked);
         assert_eq!(st.volume_folder, folder);
+    }
+
+    // The #51 round-trip: apply_link moves a real target onto the
+    // volume, links it back (symlink on unix, junction on Windows),
+    // and status then reads Linked. Runs on every platform with a
+    // link seam.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn apply_link_round_trips_a_real_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        std::fs::create_dir_all(&vol).unwrap();
+        let ws = dev.join("repo");
+        write(&ws.join("target/debug/app"), "payload");
+
+        let st = workspace_status(&ws, &vol, &dev);
+        apply_link(&st, "stamp51").unwrap();
+
+        let target = ws.join("target");
+        assert!(target.is_symlink(), "target linked (symlink or junction)");
+        assert_eq!(std::fs::read_to_string(target.join("debug/app")).unwrap(), "payload");
+        assert!(st.volume_folder.join("CACHEDIR.TAG").is_file());
+        assert_eq!(workspace_status(&ws, &vol, &dev).state, LinkState::Linked);
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn apply_node_modules_link_round_trips() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        std::fs::create_dir_all(&vol).unwrap();
+        let pkg = dev.join("app");
+        write(&pkg.join("node_modules/is-odd/index.js"), "payload");
+
+        let st = node_modules_status(&pkg, &vol, &dev);
+        apply_node_modules_link(&st, "stamp51").unwrap();
+
+        let modules = pkg.join("node_modules");
+        assert!(modules.is_symlink(), "node_modules linked (symlink or junction)");
+        assert_eq!(std::fs::read_to_string(modules.join("is-odd/index.js")).unwrap(), "payload");
+        assert_eq!(node_modules_status(&pkg, &vol, &dev).state, NodeModulesState::Linked);
     }
 
     #[cfg(unix)]
