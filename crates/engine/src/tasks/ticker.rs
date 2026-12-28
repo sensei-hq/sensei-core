@@ -18,6 +18,9 @@
 
 use std::time::Duration;
 
+use sensei_foundation::{
+    DB_RESTART_PROBE_EVERY_SECS, DB_RESTART_PROBE_TIMEOUT_SECS, SCHEDULE_BOOKKEEPING_TIMEOUT_SECS,
+};
 use sensei_model::model::task::schedule::poll_secs;
 use sensei_store::pg_store::PgStore;
 
@@ -150,15 +153,15 @@ async fn run_scheduled_inner<F, Fut>(
 
     // Poll cadence comes from the schedule, but a missing row must not stop the
     // loop from ever looking again — the row may be seeded by a later deploy.
-    if defer_first && let Err(e) = pg.defer_schedule_start(name).await {
+    if defer_first && let Err(e) = bookkeeping(pg.defer_schedule_start(name)).await {
         tracing::warn!(worker = name, error = %e, "scheduled: could not defer the first run");
     }
     // Nothing of this worker runs yet in this process; a `running_since` left
     // by the last one would read as a pass in progress (#283).
-    if let Err(e) = pg.clear_schedule_running(name).await {
+    if let Err(e) = bookkeeping(pg.clear_schedule_running(name)).await {
         tracing::warn!(worker = name, error = %e, "scheduled: could not clear a stale pass");
     }
-    let initial = pg.load_schedule(name).await.ok().flatten();
+    let initial = bookkeeping(pg.load_schedule(name)).await.ok().flatten();
     let mut poll = Poll::new(initial.as_ref().map_or(60, |s| poll_secs(s.interval_secs)));
     // Last skip reason written to the row: skips are recorded only when the
     // reason CHANGES, so a worker skipping every minute does not write its
@@ -168,7 +171,7 @@ async fn run_scheduled_inner<F, Fut>(
     loop {
         poll.tick().await;
 
-        let Some(stored) = pg.load_schedule(name).await.ok().flatten() else {
+        let Some(stored) = bookkeeping(pg.load_schedule(name)).await.ok().flatten() else {
             tracing::debug!(worker = name, reason = ?Skip::Unscheduled, "scheduled: skipped");
             // No row to write to — the Unscheduled reason names exactly that.
             continue;
@@ -189,7 +192,7 @@ async fn run_scheduled_inner<F, Fut>(
         if let Err(skip) = should_run(&stored.rules(), now_local, now_utc, stored.last_run_at) {
             tracing::debug!(worker = name, reason = ?skip, "scheduled: skipped");
             if last_skip.as_deref() != Some(skip.as_str()) {
-                match pg.mark_schedule_skip(name, skip.as_str()).await {
+                match bookkeeping(pg.mark_schedule_skip(name, skip.as_str())).await {
                     Ok(()) => last_skip = Some(skip.as_str().to_string()),
                     Err(e) => tracing::warn!(
                         worker = name, error = %e,
@@ -200,7 +203,7 @@ async fn run_scheduled_inner<F, Fut>(
             continue;
         }
 
-        if let Err(e) = pg.mark_schedule_started(name).await {
+        if let Err(e) = bookkeeping(pg.mark_schedule_started(name)).await {
             tracing::warn!(worker = name, error = %e, "scheduled: could not record the start");
         }
         let overrun = |after: Duration| {
@@ -208,13 +211,27 @@ async fn run_scheduled_inner<F, Fut>(
             async move {
                 let msg = format!("still running after {}s", after.as_secs());
                 tracing::warn!(worker = name, "scheduled: {msg}");
-                if let Err(e) = pg.mark_schedule_overrun(name, &msg).await {
+                if let Err(e) = bookkeeping(pg.mark_schedule_overrun(name, &msg)).await {
                     tracing::warn!(worker = name, error = %e, "scheduled: could not record the overrun");
                 }
             }
         };
-        let (outcome, duration_ms) =
-            watch_pass(run_pass(name, &tick), pass_limit(stored.interval_secs), overrun).await;
+        let restarted = async {
+            db_restarted(|| probe_server_start(&pg), restart_probe_every(), pg.last_server_start())
+                .await;
+        };
+        let started = std::time::Instant::now();
+        let (outcome, duration_ms) = match watch_pass(
+            run_pass(name, &tick),
+            pass_limit(stored.interval_secs),
+            overrun,
+            restarted,
+        )
+        .await
+        {
+            Ok(ran) => ran,
+            Err(Abandoned) => (Err(ABANDONED_ON_RESTART.to_string()), elapsed_ms(started)),
+        };
         if let Err(e) = &outcome {
             tracing::warn!(worker = name, error = %e, "scheduled: tick failed");
             // Proactive notify for the failed pass — the overnight failure is
@@ -222,11 +239,29 @@ async fn run_scheduled_inner<F, Fut>(
             let (level, title, body) = schedule_failure_note(name, e);
             notifier.notify(level, &title, &body);
         }
-        if let Err(e) = pg.mark_schedule_run(name, outcome, duration_ms).await {
+        if let Err(e) = bookkeeping(pg.mark_schedule_run(name, outcome, duration_ms)).await {
             // Non-fatal: the work happened; only the bookkeeping failed. Dying
             // here would stop a healthy worker over a write to a status column.
             tracing::warn!(worker = name, error = %e, "scheduled: could not record the run");
         }
+    }
+}
+
+/// One of the loop's own bookkeeping statements (read the schedule, record a
+/// start, skip, overrun or run), given up after
+/// [`SCHEDULE_BOOKKEEPING_TIMEOUT_SECS`].
+///
+/// Each is a single short statement, so a fixed bound is safe here, unlike for
+/// the pass itself. Without one, a statement stranded on a vanished server
+/// (#35) would hang this worker's loop forever, outside the pass's restart
+/// guard.
+async fn bookkeeping<T>(
+    statement: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    let bound = Duration::from_secs(SCHEDULE_BOOKKEEPING_TIMEOUT_SECS);
+    match tokio::time::timeout(bound, statement).await {
+        Ok(answer) => answer,
+        Err(_) => Err(format!("the database did not answer within {}s", bound.as_secs())),
     }
 }
 
@@ -242,7 +277,13 @@ where
     use tracing::Instrument;
     let started = std::time::Instant::now();
     let outcome = tick().instrument(tracing::info_span!("scheduled", worker = name)).await;
-    (outcome, u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX))
+    (outcome, elapsed_ms(started))
+}
+
+/// Milliseconds since `started`, saturating: a pass that somehow ran past
+/// `u64::MAX` ms is recorded at the ceiling rather than wrapping.
+fn elapsed_ms(started: std::time::Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// How long one pass may run before it is recorded as overrunning (#283).
@@ -255,26 +296,128 @@ pub fn pass_limit(interval_secs: u32) -> Duration {
     Duration::from_secs(u64::from(interval_secs).clamp(30 * 60, 2 * 60 * 60))
 }
 
+/// A pass given up on because the database restarted under it (#35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Abandoned;
+
+/// What a scheduled pass records when it was [`Abandoned`].
+pub const ABANDONED_ON_RESTART: &str =
+    "abandoned: the database restarted while this pass was running";
+
 /// Await `pass`; if it is still running after `limit`, call `on_overrun` once
-/// with that limit and keep waiting.
+/// with that limit and keep waiting — until `restarted` resolves, which
+/// abandons the pass.
 ///
-/// The pass is NOT cancelled. A pass stuck in a `spawn_blocking` keychain read
-/// cannot be stopped by dropping its future — the thread stays blocked — so
-/// cancelling would only let the next poll start a second read beside it. The
-/// loop stays sequential; the overrun is recorded so the stall is visible.
-pub async fn watch_pass<P, O, OFut>(pass: P, limit: Duration, on_overrun: O) -> P::Output
+/// An overrun alone does NOT cancel the pass. A pass stuck in a
+/// `spawn_blocking` keychain read cannot be stopped by dropping its future —
+/// the thread stays blocked — so cancelling would only let the next poll start
+/// a second read beside it (#283). The loop stays sequential; the overrun is
+/// recorded so the stall is visible.
+///
+/// A database restart is different (#35): every statement the pass had in
+/// flight went down with the old server and will never answer — after a host
+/// sleep the VM's port forward keeps the socket open, so nothing errors either.
+/// Waiting on would hold the pass, and its pool slots, forever.
+pub async fn watch_pass<P, O, OFut, R>(
+    pass: P,
+    limit: Duration,
+    on_overrun: O,
+    restarted: R,
+) -> Result<P::Output, Abandoned>
 where
     P: std::future::Future,
     O: FnOnce(Duration) -> OFut,
     OFut: std::future::Future<Output = ()>,
+    R: std::future::Future<Output = ()>,
 {
     tokio::pin!(pass);
+    tokio::pin!(restarted);
     tokio::select! {
-        out = &mut pass => return out,
+        out = &mut pass => return Ok(out),
+        () = &mut restarted => return Err(Abandoned),
         () = tokio::time::sleep(limit) => {}
     }
     on_overrun(limit).await;
-    pass.await
+    tokio::select! {
+        out = &mut pass => Ok(out),
+        () = &mut restarted => Err(Abandoned),
+    }
+}
+
+/// Resolve with the new start time once the database server's changes:
+/// `probe` is asked at once, then every `every`, and compared with `known`.
+///
+/// `known` is a start time already read elsewhere (by any earlier probe); with
+/// none, the first successful probe is the baseline, and a restart before it
+/// goes unseen. A CHANGED answer, not a later one: the server's clock is a
+/// VM's, so comparing it with the host's would be a clock comparison across
+/// machines. A failed probe is no answer — the server may be slow or briefly
+/// away.
+pub async fn db_restarted<F, Fut, T, E>(mut probe: F, every: Duration, known: Option<T>) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+    T: PartialEq + std::fmt::Debug,
+    E: std::fmt::Display,
+{
+    let mut baseline = known;
+    loop {
+        match (probe().await, &baseline) {
+            (Ok(now), None) => baseline = Some(now),
+            (Ok(now), Some(was)) if now != *was => {
+                tracing::warn!(was = ?was, now = ?now, "the database server restarted");
+                return now;
+            }
+            (Ok(_), Some(_)) => {}
+            (Err(e), _) => tracing::debug!(error = %e, "restart probe: no answer"),
+        }
+        tokio::time::sleep(every).await;
+    }
+}
+
+/// Count database restarts into `tx`, forever: each one bumps the count, then
+/// the new start time becomes the baseline for the next ([`db_restarted`]).
+///
+/// The daemon-wide form of the ticker's per-pass signal: anything that waits
+/// on the database (an HTTP request) subscribes and gives up when the count
+/// moves. Ends only when every receiver is gone.
+pub async fn watch_restarts<F, Fut, T, E>(
+    mut probe: F,
+    every: Duration,
+    tx: tokio::sync::watch::Sender<u64>,
+) where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+    T: PartialEq + std::fmt::Debug,
+    E: std::fmt::Display,
+{
+    let mut known = None;
+    loop {
+        tokio::select! {
+            now = db_restarted(&mut probe, every, known.take()) => {
+                known = Some(now);
+                tx.send_modify(|n| *n += 1);
+            }
+            () = tx.closed() => return,
+        }
+    }
+}
+
+/// [`watch_restarts`] against `pg`'s server, on the daemon's probe cadence.
+pub async fn watch_db_restarts(pg: std::sync::Arc<PgStore>, tx: tokio::sync::watch::Sender<u64>) {
+    watch_restarts(|| probe_server_start(&pg), restart_probe_every(), tx).await
+}
+
+/// One restart probe: when `pg`'s server started, within the probe's bound.
+fn probe_server_start(
+    pg: &PgStore,
+) -> impl std::future::Future<Output = Result<chrono::DateTime<chrono::Utc>, sqlx_core::Error>> + '_
+{
+    pg.server_started_at(Duration::from_secs(DB_RESTART_PROBE_TIMEOUT_SECS))
+}
+
+fn restart_probe_every() -> Duration {
+    Duration::from_secs(DB_RESTART_PROBE_EVERY_SECS)
 }
 
 /// The last `n` log lines of one worker: those tagged `worker="<name>"`. The
@@ -378,21 +521,158 @@ mod tests {
             },
             Duration::from_secs(100),
             move |after| async move { log.lock().unwrap().push(after) },
+            std::future::pending::<()>(),
         )
         .await;
-        assert_eq!(out, "finished");
+        assert_eq!(out, Ok("finished"));
         assert_eq!(*seen.lock().unwrap(), vec![Duration::from_secs(100)]);
+    }
+
+    /// #35: a pass whose database restarted under it is abandoned — its
+    /// statement went down with the old server and can never answer — and the
+    /// overrun is not reported for a pass that is no longer being waited on.
+    #[tokio::test(start_paused = true)]
+    async fn a_pass_is_abandoned_when_its_database_restarts() {
+        let overran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = overran.clone();
+        let out = watch_pass(
+            std::future::pending::<&str>(),
+            Duration::from_secs(100),
+            move |_| async move { flag.store(true, std::sync::atomic::Ordering::SeqCst) },
+            tokio::time::sleep(Duration::from_secs(60)),
+        )
+        .await;
+        assert_eq!(out, Err(Abandoned));
+        assert!(!overran.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    /// The restart signal also cuts a pass that has ALREADY overrun: the stuck
+    /// statement is what makes it overrun, and the restart is what frees it.
+    #[tokio::test(start_paused = true)]
+    async fn an_overrunning_pass_is_still_abandoned_on_a_restart() {
+        let out = watch_pass(
+            std::future::pending::<&str>(),
+            Duration::from_secs(100),
+            |_| async {},
+            tokio::time::sleep(Duration::from_secs(300)),
+        )
+        .await;
+        assert_eq!(out, Err(Abandoned));
+    }
+
+    fn probes(
+        answers: Vec<Result<u32, &'static str>>,
+    ) -> (
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        impl FnMut() -> std::future::Ready<Result<u32, &'static str>>,
+    ) {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        let mut answers = answers.into_iter();
+        let probe = move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::future::ready(answers.next().unwrap_or(Ok(0)))
+        };
+        (asked, probe)
+    }
+
+    /// The first answer is the baseline; the first DIFFERENT answer is the
+    /// restart. Equality, not order: the server's clock is a VM's, so "later
+    /// than the host's" would be a clock comparison across two machines.
+    #[tokio::test(start_paused = true)]
+    async fn a_restart_is_a_changed_start_time() {
+        let (asked, probe) = probes(vec![Ok(7), Ok(7), Ok(7), Ok(9)]);
+        let t0 = tokio::time::Instant::now();
+        db_restarted(probe, Duration::from_secs(60), None).await;
+        assert_eq!(
+            t0.elapsed(),
+            Duration::from_secs(180),
+            "baseline, then three checks a minute apart"
+        );
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 4);
+    }
+
+    /// A failed probe is not a restart (the server may be slow or briefly
+    /// away), and a baseline that could not be read is read again before any
+    /// comparison is made.
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_probe_is_not_a_restart() {
+        let (_, probe) = probes(vec![Err("down"), Ok(7), Err("down"), Ok(7), Ok(8)]);
+        let t0 = tokio::time::Instant::now();
+        db_restarted(probe, Duration::from_secs(60), None).await;
+        assert_eq!(t0.elapsed(), Duration::from_secs(240));
+    }
+
+    /// The daemon-wide watch counts EVERY restart, re-baselining after each,
+    /// so a listener subscribed after the first still hears the second.
+    #[tokio::test(start_paused = true)]
+    async fn the_restart_watch_counts_each_restart() {
+        // Steady at 3 afterwards, so no third restart races the second read.
+        let mut answers = vec![Ok(1), Ok(1), Ok(2), Ok(2), Ok(2)];
+        answers.extend(std::iter::repeat_n(Ok(3), 1000));
+        let (_, probe) = probes(answers);
+        let (tx, mut rx) = tokio::sync::watch::channel(0u64);
+        tokio::spawn(watch_restarts(probe, Duration::from_secs(60), tx));
+        rx.changed().await.expect("the watch is alive");
+        assert_eq!(*rx.borrow_and_update(), 1);
+        rx.changed().await.expect("the watch is alive");
+        assert_eq!(*rx.borrow_and_update(), 2);
+    }
+
+    /// A start time already known (read by any earlier probe) is the
+    /// baseline, so a pass whose own first probe fails still sees a restart
+    /// that happens while it runs — and reports the new start time.
+    #[tokio::test(start_paused = true)]
+    async fn a_known_start_time_is_the_baseline_when_the_first_probe_fails() {
+        let (_, probe) = probes(vec![Err("too many clients"), Ok(9)]);
+        let waited = tokio::time::timeout(
+            Duration::from_secs(3600),
+            db_restarted(probe, Duration::from_secs(60), Some(7)),
+        )
+        .await;
+        assert_eq!(waited, Ok(9), "7 was known, 9 is a restart");
+    }
+
+    /// #35: a bookkeeping statement stranded on a vanished server must not
+    /// hang the worker's loop — it fails after its bound, the loop logs it and
+    /// goes on to its next poll.
+    #[tokio::test(start_paused = true)]
+    async fn a_stranded_bookkeeping_statement_fails_after_its_bound() {
+        let t0 = tokio::time::Instant::now();
+        let out = bookkeeping(std::future::pending::<Result<(), String>>()).await;
+        assert_eq!(t0.elapsed(), Duration::from_secs(SCHEDULE_BOOKKEEPING_TIMEOUT_SECS));
+        let err = out.expect_err("a statement that never answers is a failure");
+        assert!(err.contains("did not answer"), "{err}");
+        assert_eq!(bookkeeping(async { Ok::<_, String>(5) }).await, Ok(5));
+        assert_eq!(
+            bookkeeping(async { Err::<(), _>("refused".to_string()) }).await,
+            Err("refused".into())
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unchanged_start_time_never_signals() {
+        let (_, probe) = probes(vec![Ok(7); 100]);
+        let waited = tokio::time::timeout(
+            Duration::from_secs(3600),
+            db_restarted(probe, Duration::from_secs(60), None),
+        )
+        .await;
+        assert!(waited.is_err(), "no restart, no signal");
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_pass_inside_its_limit_is_not_reported() {
         let called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = called.clone();
-        let out = watch_pass(async { 7 }, Duration::from_secs(100), move |_| async move {
-            flag.store(true, std::sync::atomic::Ordering::SeqCst)
-        })
+        let out = watch_pass(
+            async { 7 },
+            Duration::from_secs(100),
+            move |_| async move { flag.store(true, std::sync::atomic::Ordering::SeqCst) },
+            std::future::pending::<()>(),
+        )
         .await;
-        assert_eq!(out, 7);
+        assert_eq!(out, Ok(7));
         assert!(!called.load(std::sync::atomic::Ordering::SeqCst));
     }
 

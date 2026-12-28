@@ -30,6 +30,9 @@ pub struct PgStore {
     /// `Arc` so clones share one worker's counting.
     #[allow(dead_code)] // phase A: constructed, read in phase B
     shortfalls: std::sync::Arc<std::sync::Mutex<sync::ShortfallTracker>>,
+    /// The server start time the last successful [`PgStore::server_started_at`]
+    /// read, shared by every clone (#35).
+    server_start: std::sync::Arc<std::sync::Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
 }
 
 /// The most connections one test's pool may hold ([`PgStore::connect_test`]).
@@ -744,7 +747,7 @@ impl PgStore {
             .connect(database_url)
             .await
             .map_err(|e| format!("PgStore connect: {}", e))?;
-        Ok(Self { pool, shortfalls: Default::default() })
+        Ok(Self { pool, shortfalls: Default::default(), server_start: Default::default() })
     }
 
     /// Connect to the test database — the ONLY constructor tests should use.
@@ -789,6 +792,52 @@ impl PgStore {
     /// Get a reference to the connection pool.
     pub fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// When the database server last started (`pg_postmaster_start_time()`),
+    /// asked on a fresh connection and given up after `within`.
+    ///
+    /// A changed answer means every connection opened before it is dead: the
+    /// signal a scheduled pass uses to stop waiting on a statement that can no
+    /// longer finish (#35). Not through the pool, so it answers even when every
+    /// slot is held by such a statement; bounded, because the server behind a
+    /// vanished VM's port forward accepts the connection and then says nothing.
+    pub async fn server_started_at(
+        &self,
+        within: Duration,
+    ) -> Result<chrono::DateTime<chrono::Utc>, sqlx_core::Error> {
+        use sqlx_core::connection::{ConnectOptions, Connection};
+        let probe = async {
+            let mut conn = self.pool.connect_options().connect().await?;
+            let started =
+                sqlx_core::query_scalar::query_scalar("SELECT pg_postmaster_start_time()")
+                    .fetch_one(&mut conn)
+                    .await?;
+            conn.close().await?;
+            Ok(started)
+        };
+        match tokio::time::timeout(within, probe).await {
+            Ok(answer) => {
+                if let Ok(started) = &answer {
+                    *self.server_start.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                        Some(*started);
+                }
+                answer
+            }
+            Err(_) => Err(sqlx_core::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("the server did not say when it started within {}s", within.as_secs()),
+            ))),
+        }
+    }
+
+    /// The server start time the last successful [`Self::server_started_at`]
+    /// read, by any clone of this store; `None` until one has.
+    ///
+    /// The baseline a scheduled pass compares against (#35): a pass whose own
+    /// first probe fails must still see a restart that happens while it runs.
+    pub fn last_server_start(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        *self.server_start.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Close the pool: stop handing out connections, then wait for the

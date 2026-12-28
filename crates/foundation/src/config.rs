@@ -169,6 +169,22 @@ pub const DB_POOL_ACQUIRE_TIMEOUT_SECS: u64 = 10;
 /// [`DB_POOL_ACQUIRE_TIMEOUT_SECS`], so a waiting caller still gets the slot.
 pub const DB_POOL_RELEASE_PING_TIMEOUT_SECS: u64 = 5;
 
+/// How often (in seconds) a running scheduled pass asks whether the database
+/// server restarted under it (#35). A restart strands the pass's statements for
+/// good, so this is how long a stranded pass can outlive the server it used.
+pub const DB_RESTART_PROBE_EVERY_SECS: u64 = 60;
+
+/// How long (in seconds) one restart probe may take before it counts as no
+/// answer. The probe opens a fresh connection, which a vanished VM's port
+/// forward accepts and then never answers.
+pub const DB_RESTART_PROBE_TIMEOUT_SECS: u64 = 5;
+
+/// How long (in seconds) one of a scheduled worker's own bookkeeping statements
+/// (reading its schedule, recording a start, skip, overrun or run) may take
+/// before it counts as failed (#35). Single-row statements, so a stranded one
+/// is the only way to reach it.
+pub const SCHEDULE_BOOKKEEPING_TIMEOUT_SECS: u64 = 30;
+
 /// How long (in seconds) an idle connection is kept alive before being closed.
 ///
 /// NOTE: this alone does not shrink the pool under a steady trickle of work.
@@ -657,6 +673,11 @@ mod tests {
         assert!(
             DB_POOL_RELEASE_PING_TIMEOUT_SECS < DB_POOL_ACQUIRE_TIMEOUT_SECS,
             "release ping ({DB_POOL_RELEASE_PING_TIMEOUT_SECS}s) must be shorter than the acquire timeout ({DB_POOL_ACQUIRE_TIMEOUT_SECS}s)"
+        );
+        // A restart probe has to finish before the next one is due (#35).
+        assert!(
+            DB_RESTART_PROBE_TIMEOUT_SECS < DB_RESTART_PROBE_EVERY_SECS,
+            "restart probe ({DB_RESTART_PROBE_TIMEOUT_SECS}s) must be shorter than its period ({DB_RESTART_PROBE_EVERY_SECS}s)"
         );
         // A connection has to outlive the wait for one, or a caller could be
         // handed a connection that is already due for retirement.

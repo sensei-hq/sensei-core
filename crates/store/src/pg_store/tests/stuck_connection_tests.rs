@@ -10,7 +10,7 @@
 
 use super::super::PgStore;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -18,10 +18,13 @@ use tokio::net::{TcpListener, TcpStream};
 /// A TCP proxy to Postgres that can strand its connections: after
 /// [`freeze`](Self::freeze), every connection open at that moment forwards
 /// nothing more, in either direction, and stays open — a server that vanished
-/// behind a forward still holding the socket. Connections made after it work.
+/// behind a forward still holding the socket. Connections made after it work,
+/// unless the proxy was [`silence`](Self::silence)d: then new connections are
+/// accepted and never answered.
 struct StrandingProxy {
     port: u16,
     epoch: Arc<AtomicU64>,
+    silent: Arc<AtomicBool>,
 }
 
 impl StrandingProxy {
@@ -30,8 +33,17 @@ impl StrandingProxy {
         let port = listener.local_addr().unwrap().port();
         let epoch = Arc::new(AtomicU64::new(0));
         let shared = epoch.clone();
+        let silent = Arc::new(AtomicBool::new(false));
+        let hushed = silent.clone();
         tokio::spawn(async move {
             while let Ok((client, _)) = listener.accept().await {
+                if hushed.load(Ordering::SeqCst) {
+                    tokio::spawn(async move {
+                        let _held = client;
+                        std::future::pending::<()>().await
+                    });
+                    continue;
+                }
                 let Ok(server) = TcpStream::connect(&upstream).await else { continue };
                 let mine = shared.load(Ordering::SeqCst);
                 let (cr, cw) = client.into_split();
@@ -40,11 +52,15 @@ impl StrandingProxy {
                 tokio::spawn(pump(sr, cw, shared.clone(), mine));
             }
         });
-        Self { port, epoch }
+        Self { port, epoch, silent }
     }
 
     fn freeze(&self) {
         self.epoch.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn silence(&self) {
+        self.silent.store(true, Ordering::SeqCst);
     }
 }
 
@@ -121,4 +137,45 @@ async fn a_statement_stranded_mid_flight_gives_its_slot_back_once_abandoned() {
         "the pool serves again after {:?}: {after:?}",
         started.elapsed()
     );
+}
+
+/// The server's start time, asked on a FRESH connection: the probe a scheduled
+/// pass uses to learn that the database restarted under it (#35), so it must
+/// answer even when every pool slot is held by a stranded statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_start_time_is_read_without_a_pool_slot() {
+    let url = super::super::test_db::url().await.expect("the test database");
+    let store = PgStore::connect_with(&url, 0, 1).await.expect("connect");
+    // The only slot is taken for the whole probe.
+    let _held = store.pool().acquire().await.expect("the one slot");
+
+    assert_eq!(store.last_server_start(), None, "nothing probed yet");
+    let started = store
+        .server_started_at(Duration::from_secs(5))
+        .await
+        .expect("the probe does not wait for the pool");
+    assert!(started < chrono::Utc::now(), "the server started in the past: {started}");
+    let again = store.server_started_at(Duration::from_secs(5)).await.expect("a second probe");
+    assert_eq!(started, again, "an unrestarted server reports one start time");
+    // Remembered for every clone of the store: the baseline a pass starts from
+    // when its own first probe fails.
+    assert_eq!(store.clone().last_server_start(), Some(started));
+}
+
+/// A server that accepts the connection and then says nothing — the forward
+/// left behind by a vanished VM — fails the probe within its bound instead of
+/// hanging the pass that asked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_silent_server_fails_the_start_time_probe_within_its_bound() {
+    let url = super::super::test_db::url().await.expect("the test database");
+    let (_, upstream) = through(&url, 0);
+    let proxy = StrandingProxy::to(upstream).await;
+    let (proxied, _) = through(&url, proxy.port);
+    let store = PgStore::connect_with(&proxied, 0, 1).await.expect("connect through the proxy");
+    proxy.silence();
+
+    let started = std::time::Instant::now();
+    let probe = store.server_started_at(Duration::from_secs(1)).await;
+    assert!(probe.is_err(), "a silent server has no start time to give: {probe:?}");
+    assert!(started.elapsed() < Duration::from_secs(3), "bounded, took {:?}", started.elapsed());
 }

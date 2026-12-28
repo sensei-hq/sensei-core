@@ -95,8 +95,8 @@ crates/engine/src/tasks/progress_emitter.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) 
 crates/engine/src/tasks/reconcile_scheduler.rs	R3	Err(_) => {	NOT-A-DEFAULT	Err(_) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tasks/reconcile_scheduler.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tasks/resume.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/engine/src/tasks/ticker.rs	R1	let Some(stored) = pg.load_schedule(name).await.ok().flatten() else {	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
-crates/engine/src/tasks/ticker.rs	R1	let initial = pg.load_schedule(name).await.ok().flatten();	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/engine/src/tasks/ticker.rs	R1	let Some(stored) = bookkeeping(pg.load_schedule(name)).await.ok().flatten() else {	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
+crates/engine/src/tasks/ticker.rs	R1	let initial = bookkeeping(pg.load_schedule(name)).await.ok().flatten();	NOT-A-DEFAULT	.ok() — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tasks/verdict_classifier.rs	R6	let Ok(v) = serde_json::from_str::<serde_json::Value>(tool_input_json) else {	PARSE-DEFAULT	let Ok( — optional input/field/env/parse default	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tasks/version_rescan.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
 crates/engine/src/tasks/watchdog_scheduler.rs	R3	Err(e) => {	NOT-A-DEFAULT	Err(e) => — failure propagated/logged-skip	audit 2026-11-03 App. C	2026-11-03
