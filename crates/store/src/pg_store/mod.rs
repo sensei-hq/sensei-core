@@ -968,8 +968,11 @@ impl PgStore {
             String,
             Option<String>,
             Option<uuid::Uuid>,
+            String,
+            i64,
         )> = sqlx_core::query_as::query_as(
-            "SELECT f.id, f.kind::text, f.name, f.path, f.abs_path, f.role::text, f.repository_id
+            "SELECT f.id, f.kind::text, f.name, f.path, f.abs_path, f.role::text, f.repository_id,
+                    f.status::text, COALESCE((f.props->>'expected_files')::bigint, 0)
              FROM sensei.folders f
              JOIN sensei.folder_workspaces fp ON fp.folder_id = f.id
              WHERE fp.workspace_id = $1
@@ -983,11 +986,14 @@ impl PgStore {
         .map_err(|e| e.to_string())?;
         Ok(rows
             .into_iter()
-            .map(|(id, kind, name, path, abs, role, repository_id)| {
+            .map(|(id, kind, name, path, abs, role, repository_id, status, expected_files)| {
                 serde_json::json!({
                     "id": id, "kind": kind, "name": name,
                     "path": path, "abs_path": abs, "role": role,
                     "repository_id": repository_id,
+                    // Scan hydrate (#120): status + discovered-file total so a
+                    // rehydrated scan shows real counts, not zeroes.
+                    "status": status, "expected_files": expected_files,
                 })
             })
             .collect())
