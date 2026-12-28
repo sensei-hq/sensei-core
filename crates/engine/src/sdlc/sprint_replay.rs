@@ -232,7 +232,7 @@ pub fn sprint_figures(
             return s;
         }
     };
-    let pct = |n: i64, d: i64| (d > 0).then(|| n as f64 / d as f64 * 100.0);
+    let pct = |n: i64, d: i64| (d > 0).then_some(n as f64 / d as f64 * 100.0);
     let put = |s: &mut SprintSdlc, key: &'static str, v: Option<f64>, why: &'static str| {
         if v.is_none() {
             s.reasons.insert(key, why);

@@ -4,11 +4,13 @@ use super::*;
 impl PgStore {
     /// List all sessions across all folders.
     /// List recent sessions, most recently active first. `range_days` (when `Some`)
-    /// filters to sessions ACTIVE within the last N days — a session that started
-    /// earlier and is still going belongs to this week — powers the Observatory · Sessions
-    /// digest range chips (7d/30d/90d); `None` = no time filter. `workspace` (when
-    /// `Some`) scopes to one workspace. `agent` (the acp harness, e.g. "claude" /
-    /// "zed") lets the digest label each row's assistant.
+    /// filters to sessions ACTIVE within the last N days: one that started earlier
+    /// and is still going belongs to this week when it has turns in the window —
+    /// the same population [`Self::activity_by_hour`] charts, so the list and the
+    /// charts cover one set (#65). Powers the Observatory · Sessions digest range
+    /// chips (7d/30d/90d); `None` = no time filter. `workspace` (when `Some`)
+    /// scopes to one workspace. `agent` (the acp harness, e.g. "claude" / "zed")
+    /// lets the digest label each row's assistant.
     pub async fn list_all_sessions(
         &self,
         limit: i64,
@@ -33,7 +35,11 @@ impl PgStore {
                     s.active_by_hour
              FROM activity.sessions s
              LEFT JOIN sensei.workspaces p ON p.id = s.workspace_id
-             WHERE ($2::int IS NULL OR coalesce(s.completed_at, s.started_at) >= now() - make_interval(days => $2::int))
+             WHERE ($2::int IS NULL
+                    OR coalesce(s.completed_at, s.started_at) >= now() - make_interval(days => $2::int)
+                    OR EXISTS (SELECT 1 FROM activity.turns t
+                                WHERE t.session_id = s.id
+                                  AND t.started_at >= now() - make_interval(days => $2::int)))
                AND ($3::uuid IS NULL OR s.workspace_id = $3)
              ORDER BY coalesce(s.completed_at, s.started_at) DESC LIMIT $1"
         ).bind(limit).bind(range_days).bind(workspace).fetch_all(&self.pool).await.map_err(|e| e.to_string())?;
