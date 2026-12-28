@@ -356,7 +356,7 @@ async fn list_root_folders_excludes_nested_folder_descendants() {
     sqlx_core::query::query(
         "UPDATE sensei.folders SET status = 'indexed'::sensei.folder_status WHERE id = $1",
     )
-    .bind(&f_repo)
+    .bind(f_repo)
     .execute(s.pool())
     .await
     .unwrap();
