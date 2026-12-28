@@ -395,16 +395,10 @@ async fn list_root_folders_excludes_nested_folder_descendants() {
     assert_eq!(all.len(), 32, "full list keeps roots + all descendants");
     // #120: status + discovered totals ride along so scan hydrate can show
     // real counts; a folder with no discovered total reads 0.
-    let repo = all
-        .iter()
-        .find(|f| f["id"] == f_repo.to_string())
-        .expect("repo folder listed");
+    let repo = all.iter().find(|f| f["id"] == f_repo.to_string()).expect("repo folder listed");
     assert_eq!(repo["status"], "indexed", "list_folders carries folder status");
     assert_eq!(repo["expected_files"], 42, "list_folders carries discovered totals");
-    let lib = all
-        .iter()
-        .find(|f| f["id"] == f_lib.to_string())
-        .expect("lib folder listed");
+    let lib = all.iter().find(|f| f["id"] == f_lib.to_string()).expect("lib folder listed");
     assert_eq!(lib["expected_files"], 0, "no discovered total yet reads 0, not absent");
 
     let roots = s.list_root_folders_by_workspace(&p).await.unwrap();
