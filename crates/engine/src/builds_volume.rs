@@ -486,8 +486,14 @@ fn link_dir(link: &Path, dest: &Path) -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn link_dir(link: &Path, dest: &Path) -> std::io::Result<()> {
+    // mklink rejects mixed separators (a configured root typed with
+    // `/`, or a join through a `/`-separated literal); normalize to
+    // backslashes for the command. Junction targets compare
+    // component-wise, so status detection is unaffected.
+    let link_s = link.to_string_lossy().replace('/', "\\");
+    let dest_s = dest.to_string_lossy().replace('/', "\\");
     let status =
-        Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(dest).status()?;
+        Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(&link_s).arg(&dest_s).status()?;
     if status.success() {
         Ok(())
     } else {
