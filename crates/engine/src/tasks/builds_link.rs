@@ -13,7 +13,9 @@
 //! `node_modules` linking — the one ecosystem proven to tolerate a
 //! cross-volume symlink; see `builds_volume::node_modules_opted_in`),
 //! `builds_volume.link_jvm_target` (same opt-in for Maven `target/`;
-//! Gradle is unspiked and never offered).
+//! Gradle is unspiked and never offered),
+//! `builds_volume.link_swift_build` (same opt-in for SwiftPM
+//! `.build/`; spike-proven, see `builds_volume::swift_build_opted_in`).
 
 use std::sync::Arc;
 
@@ -24,6 +26,7 @@ use crate::tasks::ticker;
 const ROOT_KEY: &str = "builds_volume.root";
 const NODE_MODULES_KEY: &str = "builds_volume.link_node_modules";
 const JVM_TARGET_KEY: &str = "builds_volume.link_jvm_target";
+const SWIFT_BUILD_KEY: &str = "builds_volume.link_swift_build";
 
 /// The housekeeping ticker for this worker, beside the reclaim spawn.
 pub fn spawn(pg: Arc<PgStore>) {
@@ -49,6 +52,8 @@ pub async fn link_once(pg: &PgStore) -> Result<(), String> {
         crate::builds_volume::node_modules_opted_in(pg.get_config(NODE_MODULES_KEY).await?);
     let link_jvm_target =
         crate::builds_volume::jvm_target_opted_in(pg.get_config(JVM_TARGET_KEY).await?);
+    let link_swift_build =
+        crate::builds_volume::swift_build_opted_in(pg.get_config(SWIFT_BUILD_KEY).await?);
     if !volume.is_dir() {
         // No volume, no setup approval to lean on: the daemon never
         // creates it (onboarding does), so there is nothing to do.
@@ -121,6 +126,20 @@ pub async fn link_once(pg: &PgStore) -> Result<(), String> {
             let jvm_outcome = crate::builds_volume::apply_jvm_target_links(&jvm_candidates, &stamp);
             linked.extend(jvm_outcome.linked);
             failed.extend(jvm_outcome.failed);
+        }
+
+        // Opt-in Swift `.build` pass (#112): same exclusions.
+        if link_swift_build {
+            let sw_statuses: Vec<crate::builds_volume::SwiftBuildStatus> =
+                crate::builds_volume::discover_swift_packages(&root)
+                    .iter()
+                    .map(|pkg| crate::builds_volume::swift_build_status(pkg, &volume, &name_root))
+                    .collect();
+            let sw_candidates =
+                crate::builds_volume::swift_build_candidates(&sw_statuses, &volume, &excluded);
+            let sw_outcome = crate::builds_volume::apply_swift_build_links(&sw_candidates, &stamp);
+            linked.extend(sw_outcome.linked);
+            failed.extend(sw_outcome.failed);
         }
 
         // A linked workspace whose volume folder vanished (deleted by
@@ -284,6 +303,34 @@ mod tests {
         let target = pkg.join("target");
         assert!(target.is_symlink(), "opted in: maven target linked by the tick");
         assert_eq!(std::fs::read_to_string(target.join("classes/A.class")).unwrap(), "payload");
+        cleanup_root(&pg, root_id).await;
+    }
+
+    #[cfg(any(unix, windows))]
+    #[tokio::test]
+    async fn link_once_links_swift_build_only_when_opted_in() {
+        let pg = PgStore::test_store().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        std::fs::create_dir_all(&vol).unwrap();
+        let pkg = dev.join("telly/Packages/TellyCore");
+        write(&pkg.join("Package.swift"), "// swift-tools-version: 6.0");
+        write(&pkg.join(".build/debug/App.o"), "payload");
+        let root_id =
+            pg.add_watch_root(dev.to_str().unwrap(), "dev", &serde_json::json!([])).await.unwrap();
+        pg.set_config(ROOT_KEY, vol.to_str().unwrap()).await.unwrap();
+
+        // Default (no opt-in): .build untouched.
+        link_once(&pg).await.unwrap();
+        assert!(!pkg.join(".build").is_symlink(), "opt-in off: untouched");
+
+        pg.set_config(SWIFT_BUILD_KEY, "true").await.unwrap();
+        link_once(&pg).await.unwrap();
+
+        let build = pkg.join(".build");
+        assert!(build.is_symlink(), "opted in: Swift .build linked by the tick");
+        assert_eq!(std::fs::read_to_string(build.join("debug/App.o")).unwrap(), "payload");
         cleanup_root(&pg, root_id).await;
     }
 

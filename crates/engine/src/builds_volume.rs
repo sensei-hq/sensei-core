@@ -889,6 +889,148 @@ pub fn apply_jvm_target_links(candidates: &[JvmTargetStatus], stamp: &str) -> Li
     outcome
 }
 
+/// Whether the user opted into Swift `.build` linking
+/// (`builds_volume.link_swift_build`): explicit `true` only, like
+/// [`jvm_target_opted_in`]. Proven by the #112 spike (2026-12-29,
+/// Swift 6.4.4): `swift build`/`swift test`, incremental rebuilds,
+/// `swift package clean` and `swift package reset` all pass
+/// against a symlinked `.build`, and a dangling target is recreated
+/// by SwiftPM itself. Local-path dependency checkouts are referenced
+/// in place; remote checkouts are ordinary directories inside
+/// `.build` and move with it.
+pub fn swift_build_opted_in(configured: Option<String>) -> bool {
+    configured.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
+}
+
+/// Swift packages under `dev_root`: directories holding a
+/// `Package.swift` within depth 5, same pruning as
+/// [`discover_maven_projects`] plus `.build` itself — a linked or
+/// real `.build` holds dependent checkouts with manifests of their
+/// own, which are not packages to offer.
+pub fn discover_swift_packages(dev_root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let path = e.path();
+            if !is_real_dir(&path) {
+                continue;
+            }
+            let name = e.file_name();
+            if name == "target" || name == "node_modules" || name == "fixtures" || name == ".build"
+            {
+                continue;
+            }
+            let child_depth = depth + 1;
+            if child_depth < 5 && path.join("Package.swift").is_file() {
+                found.push(path.clone());
+            }
+            if child_depth < 5 {
+                walk(&path, child_depth, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(dev_root, 0, &mut found);
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// How a Swift package's `.build/` sits relative to the volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwiftBuildState {
+    Linked,
+    OtherLink(PathBuf),
+    Tracked,
+    Unlinked { size_bytes: Option<u64> },
+    Absent,
+}
+
+/// One Swift package's `.build` status. Sibling folder
+/// (`<folder>__swift_build`) so a package that is also a cargo
+/// workspace never shares a volume folder with its `target/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwiftBuildStatus {
+    pub package: PathBuf,
+    pub state: SwiftBuildState,
+    pub volume_folder: PathBuf,
+}
+
+/// One Swift package's `.build` status, mirroring
+/// [`jvm_target_status`]'s order.
+pub fn swift_build_status(package: &Path, volume: &Path, name_root: &Path) -> SwiftBuildStatus {
+    let volume_folder = volume.join(format!("{}__swift_build", folder_name(package, name_root)));
+    let build = package.join(".build");
+    let state = if build.is_symlink() {
+        match std::fs::read_link(&build) {
+            Ok(dest) if dest == volume_folder => SwiftBuildState::Linked,
+            Ok(dest) => SwiftBuildState::OtherLink(dest),
+            Err(_) => SwiftBuildState::Unlinked { size_bytes: None },
+        }
+    } else if git_tracked_member(package, ".build") {
+        SwiftBuildState::Tracked
+    } else if build.is_dir() {
+        SwiftBuildState::Unlinked { size_bytes: Some(dir_size(&build)) }
+    } else {
+        SwiftBuildState::Absent
+    };
+    SwiftBuildStatus { package: package.to_path_buf(), state, volume_folder }
+}
+
+/// Swift packages whose `.build/` may link: unlinked or absent,
+/// never under the volume, never under an exclusion prefix.
+pub fn swift_build_candidates(
+    statuses: &[SwiftBuildStatus],
+    volume: &Path,
+    excluded_prefixes: &[PathBuf],
+) -> Vec<SwiftBuildStatus> {
+    statuses
+        .iter()
+        .filter(|s| {
+            matches!(s.state, SwiftBuildState::Unlinked { .. } | SwiftBuildState::Absent)
+                && !s.package.starts_with(volume)
+                && !excluded_prefixes.iter().any(|p| s.package.starts_with(p))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Link one Swift package's `.build/` like
+/// [`apply_jvm_target_link`]'s move, minus the cargo cache tag.
+#[cfg(any(unix, windows))]
+pub fn apply_swift_build_link(status: &SwiftBuildStatus, stamp: &str) -> Result<(), String> {
+    let build = status.package.join(".build");
+    let dest = &status.volume_folder;
+    let moved = move_dir_into_volume(&build, dest, stamp)?;
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("create volume folder {}: {e}", dest.display()))?;
+    link_or_rollback(&build, dest, moved)?;
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("tmutil").arg("addexclusion").arg(dest).output();
+    }
+    Ok(())
+}
+
+/// Linking is a symlink/junction move; off unix+windows there is
+/// nothing to mirror.
+#[cfg(not(any(unix, windows)))]
+pub fn apply_swift_build_link(_status: &SwiftBuildStatus, _stamp: &str) -> Result<(), String> {
+    Err(format!("builds linking is unsupported on this platform: {}", _status.package.display()))
+}
+
+/// Apply a Swift `.build` link pass fail-open per package.
+pub fn apply_swift_build_links(candidates: &[SwiftBuildStatus], stamp: &str) -> LinkOutcome {
+    let mut outcome = LinkOutcome::default();
+    for c in candidates {
+        match apply_swift_build_link(c, stamp) {
+            Ok(()) => outcome.linked.push(c.package.clone()),
+            Err(e) => outcome.failed.push((c.package.clone(), e)),
+        }
+    }
+    outcome
+}
+
 /// The configured builds-volume root: the trimmed setting, or the
 /// platform default from foundation (`/Volumes/Builds` on macOS,
 /// `~/sensei-builds` on Linux, `%LOCALAPPDATA%\Sensei\Builds` on
@@ -1543,6 +1685,81 @@ mod tests {
         write(&b.join("target/x"), "1");
         let statuses = vec![jvm_target_status(&a, &vol, &dev), jvm_target_status(&b, &vol, &dev)];
         let got = jvm_target_candidates(&statuses, &vol, std::slice::from_ref(&b));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].package, a);
+    }
+
+    #[test]
+    fn swift_opt_in_requires_the_explicit_true_setting() {
+        assert!(swift_build_opted_in(Some("true".into())));
+        assert!(!swift_build_opted_in(Some("yes".into())));
+        assert!(!swift_build_opted_in(None));
+    }
+
+    #[test]
+    fn swift_packages_are_discovered_by_manifest_and_build_dirs_pruned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Developer");
+        write(&root.join("telly/Packages/TellyCore/Package.swift"), "// swift-tools-version: 6.0");
+        // A dependent checkout inside .build carries its own manifest;
+        // discovery must never descend into .build and offer it.
+        write(&root.join("telly/.build/checkouts/dep/Package.swift"), "// dep");
+        assert_eq!(discover_swift_packages(&root), vec![root.join("telly/Packages/TellyCore")]);
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn swift_build_link_moves_a_real_dir_and_preserves_contents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("telly/Packages/TellyCore");
+        write(&pkg.join("Package.swift"), "// swift-tools-version: 6.0");
+        write(&pkg.join(".build/debug/App.o"), "bytes");
+        let st = swift_build_status(&pkg, &vol, &dev);
+        assert!(matches!(st.state, SwiftBuildState::Unlinked { .. }), "{st:?}");
+        assert!(
+            st.volume_folder.file_name().unwrap().to_string_lossy().ends_with("__swift_build"),
+            "{st:?}"
+        );
+
+        apply_swift_build_link(&st, "20261229090000").unwrap();
+
+        let link = pkg.join(".build");
+        assert!(link.is_symlink(), ".build is now a link");
+        assert_eq!(std::fs::read_link(&link).unwrap(), st.volume_folder);
+        assert_eq!(std::fs::read_to_string(link.join("debug/App.o")).unwrap(), "bytes");
+        assert_eq!(swift_build_status(&pkg, &vol, &dev).state, SwiftBuildState::Linked);
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn swift_build_link_creates_the_folder_when_absent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let pkg = dev.join("TellyCore");
+        write(&pkg.join("Package.swift"), "// swift-tools-version: 6.0");
+        let st = swift_build_status(&pkg, &vol, &dev);
+        assert_eq!(st.state, SwiftBuildState::Absent);
+
+        apply_swift_build_link(&st, "20261229090000").unwrap();
+
+        assert!(pkg.join(".build").is_symlink());
+        assert!(st.volume_folder.is_dir());
+    }
+
+    #[test]
+    fn swift_build_candidates_skip_excluded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join("Developer");
+        let vol = tmp.path().join("Builds");
+        let a = dev.join("pkg-a");
+        let b = dev.join("pkg-b");
+        write(&a.join(".build/x"), "1");
+        write(&b.join(".build/x"), "1");
+        let statuses = vec![swift_build_status(&a, &vol, &dev), swift_build_status(&b, &vol, &dev)];
+        let got = swift_build_candidates(&statuses, &vol, std::slice::from_ref(&b));
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].package, a);
     }
