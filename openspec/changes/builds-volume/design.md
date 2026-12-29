@@ -65,6 +65,11 @@ phases 2-5 below remain the plan.
 1. **Move cost**: Builds and the boot volume share APFS container
    `disk3`; is the 17G relink a metadata-cheap same-container rename
    or a byte copy? Measure before promising "instant link" in UX.
+   RESOLVED (sensei#112, measured on the StorySmith suite): APFS
+   volumes in one container still fail `rename` with EXDEV across
+   volumes, so the answer is a byte copy. `move_dir_into_volume`
+   falls back to copy-then-delete when rename fails (core #51),
+   preserving the set-aside/rollback ordering.
 2. **Spotlight**: is the Builds volume indexed? If yes, churn still
    reaches mdworker (just not `~/Developer` watchers) — consider
    `mdutil` exclusion as part of link setup.
@@ -73,6 +78,12 @@ phases 2-5 below remain the plan.
    baked into shims — relocating breaks it; link only before first
    install), JVM `target` and .NET `bin/obj` (generally tolerant).
    Each needs a spike + a kill-test before being offered.
+   SwiftPM `.build`: PROVEN (sensei#112 spike, 2026-12-29, Swift
+   6.4.4) — `swift build`/`swift test`, incremental rebuilds,
+   `swift package clean`/`reset`, and dangling-target recreation
+   all pass against a symlinked `.build` (local-path dependency at
+   depth; remote checkouts are ordinary dirs inside `.build`).
+   Offered behind `builds_volume.link_swift_build`.
 4. **Consent + failure**: RESOLVED by the consent model above —
    unlink repair is silent once setup is approved; the user's lever
    is ignore configuration, not per-move prompts. A failed move
