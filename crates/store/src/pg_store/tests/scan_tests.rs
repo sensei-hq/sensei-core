@@ -402,6 +402,87 @@ async fn scan_state_upsert_and_stale() {
     s.delete_scan_state(&fid).await.unwrap();
 }
 
+/// #64: `nodes.file_id` references `files(id)` ON DELETE RESTRICT, so a
+/// folder whose files hold nodes made delete_scan_state fail outright
+/// (heal_nested_standalone_roots logged and left stale scan state).
+#[tokio::test]
+async fn delete_scan_state_succeeds_when_a_node_references_the_file() {
+    let s = pg_store().await;
+    let fid = create_test_folder(&s, &format!("scanfk_{}", uuid::Uuid::new_v4())).await;
+    s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+        folder_id: &fid,
+        file_path: "src/main.rs",
+        mtime: 1000,
+        content_hash: "hash1",
+    })
+    .await
+    .unwrap();
+    let (file_id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "SELECT id FROM sensei.files WHERE folder_id = $1 AND file_path = 'src/main.rs'",
+    )
+    .bind(fid)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    sqlx_core::query::query(
+        "INSERT INTO sensei.nodes (folder_id, fqn, kind, name, language, file_id)
+         VALUES ($1, 'm::f', 'function'::sensei.node_kind, 'f', 'rust', $2)",
+    )
+    .bind(fid)
+    .bind(file_id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    s.delete_scan_state(&fid).await.unwrap();
+    let (files_left,): (i64,) =
+        sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
+            .bind(fid)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(files_left, 0, "scan state rows are gone");
+}
+
+/// #64 sibling: the per-file variant has the same RESTRICT reference — a
+/// vanished file that still holds nodes must prune cleanly.
+#[tokio::test]
+async fn delete_scan_state_file_succeeds_when_a_node_references_the_file() {
+    let s = pg_store().await;
+    let fid = create_test_folder(&s, &format!("scanfk1_{}", uuid::Uuid::new_v4())).await;
+    s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+        folder_id: &fid,
+        file_path: "src/main.rs",
+        mtime: 1000,
+        content_hash: "hash1",
+    })
+    .await
+    .unwrap();
+    let (file_id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "SELECT id FROM sensei.files WHERE folder_id = $1 AND file_path = 'src/main.rs'",
+    )
+    .bind(fid)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    sqlx_core::query::query(
+        "INSERT INTO sensei.nodes (folder_id, fqn, kind, name, language, file_id)
+         VALUES ($1, 'm::f', 'function'::sensei.node_kind, 'f', 'rust', $2)",
+    )
+    .bind(fid)
+    .bind(file_id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    s.delete_scan_state_file(&fid, "src/main.rs").await.unwrap();
+    let (files_left,): (i64,) =
+        sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
+            .bind(fid)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(files_left, 0, "the vanished file row is gone");
+}
+
 // ── Bug 3: re-absorb a standalone root mis-scoped inside a git repo ────
 
 /// #328: a heal that reaches a nested standalone before its workspace is

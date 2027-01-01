@@ -2320,7 +2320,14 @@ impl PgStore {
         Ok(res.rows_affected())
     }
 
+    /// Drop a folder's scan-state rows — and first its nodes: `nodes.file_id`
+    /// references `files(id)` ON DELETE RESTRICT, so deleting files under
+    /// live nodes fails (#64; heal_nested_standalone_roots logged and moved
+    /// on, leaving stale state). Edges cascade from nodes, so the node
+    /// delete needs no edge handling. Heal already deletes nodes before
+    /// calling this; folding it in makes the function correct standalone.
     pub async fn delete_scan_state(&self, folder_id: &uuid::Uuid) -> Result<(), String> {
+        self.delete_nodes_by_folder(folder_id).await?;
         sqlx_core::query::query("DELETE FROM sensei.files WHERE folder_id = $1")
             .bind(folder_id)
             .execute(&self.pool)
@@ -2481,11 +2488,23 @@ impl PgStore {
 
     /// Drop a single file's scan-state row (used when a file no longer exists on
     /// disk, e.g. it was deleted or removed by a branch switch).
+    /// Drop one file's scan-state row. Same RESTRICT reference as
+    /// [`Self::delete_scan_state`]: the file's nodes go first (#64) —
+    /// prune paths call this for vanished files that still hold nodes.
     pub async fn delete_scan_state_file(
         &self,
         folder_id: &uuid::Uuid,
         file_path: &str,
     ) -> Result<(), String> {
+        sqlx_core::query::query(
+            "DELETE FROM sensei.nodes WHERE file_id IN \
+             (SELECT id FROM sensei.files WHERE folder_id = $1 AND file_path = $2)",
+        )
+        .bind(folder_id)
+        .bind(file_path)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
         sqlx_core::query::query("DELETE FROM sensei.files WHERE folder_id = $1 AND file_path = $2")
             .bind(folder_id)
             .bind(file_path)
