@@ -157,4 +157,9 @@ jobs:
       - name: Upgrade-deploy tests against Postgres
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sensei_test
+          # dbd/psql subprocesses read PGUSER/PGPASSWORD (foundation
+          # database.rs deploy_with_source); unset, they fall back to the
+          # OS user — 'runner' on CI, a role that does not exist.
+          PGUSER: postgres
+          PGPASSWORD: postgres
         run: cargo test -p sensei-foundation --test deploy_upgrade -- --ignored
