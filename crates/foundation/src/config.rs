@@ -169,6 +169,20 @@ pub const DB_POOL_ACQUIRE_TIMEOUT_SECS: u64 = 10;
 /// [`DB_POOL_ACQUIRE_TIMEOUT_SECS`], so a waiting caller still gets the slot.
 pub const DB_POOL_RELEASE_PING_TIMEOUT_SECS: u64 = 5;
 
+/// Pool-wide default `statement_timeout` (seconds) set on every pooled
+/// connection at connect (#35 residual).
+///
+/// The release-ping bound frees slots whose *caller* gave up; a statement
+/// still in flight on a half-open socket (host slept, VM gone behind its
+/// forward) has no caller timeout and waits forever — the 26,000-113,850s
+/// `slow statement` entries in the #35 evidence. The server-side bound
+/// aborts it instead, so the slot returns within this long of the wake.
+/// Jobs that legitimately run longer raise it per statement/transaction
+/// with `SET LOCAL` (existing pattern: trackers 60s-tightened reads,
+/// session_signals 120s). 300s matches the pool's idle/lifetime rhythm;
+/// no in-tree statement approaches it.
+pub const DB_STATEMENT_TIMEOUT_SECS: u64 = 300;
+
 /// How often (in seconds) a running scheduled pass asks whether the database
 /// server restarted under it (#35). A restart strands the pass's statements for
 /// good, so this is how long a stranded pass can outlive the server it used.

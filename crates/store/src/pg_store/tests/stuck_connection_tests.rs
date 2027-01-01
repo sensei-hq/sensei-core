@@ -179,3 +179,17 @@ async fn a_silent_server_fails_the_start_time_probe_within_its_bound() {
     assert!(probe.is_err(), "a silent server has no start time to give: {probe:?}");
     assert!(started.elapsed() < Duration::from_secs(3), "bounded, took {:?}", started.elapsed());
 }
+
+/// #35 residual: an in-flight statement on a half-open socket (host slept,
+/// VM gone, forward holding the socket) must be aborted by the server-side
+/// bound, not wait forever. Every pooled connection carries the pool-wide
+/// statement_timeout from after_connect; jobs needing longer SET LOCAL.
+#[tokio::test]
+async fn pooled_connections_carry_the_default_statement_timeout() {
+    let s = super::super::PgStore::connect_test().await.expect("test store");
+    let shown: String = sqlx_core::query_scalar::query_scalar("SHOW statement_timeout")
+        .fetch_one(s.pool())
+        .await
+        .expect("SHOW");
+    assert_eq!(shown, "5min", "pool default statement_timeout bound");
+}
