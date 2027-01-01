@@ -6,7 +6,7 @@ Feature: Indexer live updates — the ScanProgress component/state contract
   # never the prop. Two modes share one subscription: attach() observes
   # passively and NEVER writes done; start() owns a run and reaches
   # done/error. Contract prose: sensei packages/state/scan/
-  # scan-state.svelte.ts. Gap analysis: sensei-hq/docs/analysis/
+  # scan-state.svelte.ts. Gap analysis: sensei-core/docs/analysis/
   # scenario-gaps-report-2026-12-31.md §2.
 
   Scenario: the footer band observes a scan it did not start, without completing it

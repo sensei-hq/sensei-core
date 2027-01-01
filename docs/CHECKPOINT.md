@@ -1,13 +1,13 @@
 # Checkpoint (current)
 
-**Slice:** sensei-core burndown complete — zero open issues.
+**Slice:** scenario-gap build-out (2026-12-31) — gap report + six scenario sets committed on develop (`e36f32b7`).
 
-**Done:** #33, #31, #21, #4, #28 (common B1–B9 bar, measured capability matrix), #30 (builds volume phases 1–3 + 4.1 spike-gated opt-ins; 4.2 transient TTL left in spec), #24 (Java SCIP engine shipped; Python/C# blocked on emitter/toolchain availability, recorded), #23 (full forced re-index executed 2026-12-16: 115 roots enqueued, ~561k file completions in ~7h at ~1,300–1,600/min peak, 528 failures; gated tails continue under the daemon; sensei-core graphHealth 99%). Core at v0.29.32, sensei pinned, daemon healthy on 7744.
+**Done:** gap report at `docs/analysis/scenario-gaps-report-2026-12-31.md`; 55 new scenarios — `scan-live-updates.feature` (ScanProgress 3-variant × 2-mode matrix), `cli-flows.feature` + module README (07-cli-commands was zero-scenario), `mentor-guidance.feature` (#85/#46), `indexer-pruning.feature` (#52), `guardrails.feature` (#53), `bind-and-round-trip.feature` (#49). Unbuilt behaviour marked `# gap: <issue>`; the one `# pinned:` scan-state test verified to resolve. Pre-commit fast tests green at commit.
 
-**Remaining:** nothing open in sensei-core. Carried remainders live in specs/issues closed with notes: #30 task 4.2 transient TTL, Python/C# SCIP (blocked), bar ratchets (PHP 0% ladder placement, B4 ~46–50%), doctor endpoint >240s hang, SDLC signals char-boundary panic (signals.rs:513).
+**Remain (from report §6, in order):** CI gate on `# pinned:` names; app e2e ↔ scenario linkage; openspec canonical-spec decision; 57 vacuous `#[ignore]` pins; 242 unowned `NO TEST` scenarios; WizardState/ScreenShell/toggles component-state sets; Kotlin ingestion scenarios.
 
-**Next command:** none pending — await new direction. Suggested first checks if resuming: `sensei doctor`, `/api/builds`, task queue drain state.
+**Next command:** implement the `# pinned:` CI gate (highest leverage per report §6.1), or user-directed: #86 items 3+6 decisions, then 1.0.0 scope call.
 
-**Open:** Builds volume refills fast (core debug hit 58G within days; cleared once to 60G free). Purge regenerable debug trees before large builds; never plain `cargo clean` in a linked repo.
+**Open questions:** 1.0.0 scope (which of #85/#46/#48/#49/#50/#52/#53 block a major); scaffold relocation (#86 item 3); CLI naming (#86 item 6).
 
-**Known broken:** two pre-existing defects found during #23, neither blocking: `GET /api/index/doctor` exceeds 240s on live data; SDLC signal derivation panics workers on multi-byte boundaries. Both recorded on the #23 close comment.
+**Known-broken:** nothing new. User's unstaged LICENSE edits untouched and uncommitted.
