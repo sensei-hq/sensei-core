@@ -131,6 +131,23 @@ pub fn manifest_path() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("toggles.manifest.json"))
 }
 
+/// The checked-in v1 payload (`crates/foundation/toggles/v1.toggles.json`):
+/// the source the release pipeline signs, and — compiled in — the defaults a
+/// daemon without a manifest file beside its binary boots with. Releases
+/// ship the signed file; installs packaged without it (dev builds,
+/// tarballs) still honor the v1 states instead of silently opening every
+/// module. A release change edits the JSON and the pinning test together.
+const V1_SOURCE: &str = include_str!("../toggles/v1.toggles.json");
+
+/// The embedded v1 manifest: the checked-in payload parsed. Compiled into
+/// the binary, so trusting it needs no signature — it is already code.
+///
+/// # Panics
+/// Never in practice: the pinning test parses the same bytes.
+pub fn embedded_v1_manifest() -> ToggleManifest {
+    serde_json::from_str(V1_SOURCE).expect("embedded v1 toggles manifest is valid JSON")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,11 +188,9 @@ mod tests {
         assert!(verify_manifest(&signed, &other).is_err());
     }
 
-    /// The checked-in v1 payload (`crates/foundation/toggles/v1.toggles.json`) is the source
-    /// the release pipeline signs. This pins its exact v1 states (spec
-    /// §Module map): 12 on, 4 off. A release change edits the file AND this
-    /// pin together — a silent default flip must fail loudly here.
-    const V1_SOURCE: &str = include_str!("../toggles/v1.toggles.json");
+    /// Pins the embedded v1 payload's exact states (spec §Module map):
+    /// 13 on, 4 off. A silent
+    /// default flip must fail loudly here.
 
     #[test]
     fn v1_source_carries_the_v1_module_states() {

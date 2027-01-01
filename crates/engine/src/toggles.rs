@@ -1,10 +1,11 @@
 //! Daemon-side release toggles (#549): load + verify the signed manifest,
 //! hold the active module states, and gate route groups on them.
 //!
-//! Failure posture: a missing manifest file means pre-toggles behavior
-//! (everything on, loudly logged) so fresh installs and dev boxes boot; a
-//! present-but-invalid manifest fails closed to the last good one (or
-//! all-off when none was ever verified).
+//! Failure posture: a missing manifest file falls back to the embedded
+//! v1 defaults compiled into the binary (loudly logged) — releases ship
+//! the signed manifest, but installs packaged without one still honor
+//! the v1 module states; a present-but-invalid manifest fails closed to
+//! the last good one (or all-off when none was ever verified).
 
 use sensei_foundation::toggles::{ToggleManifest, module_on};
 use std::path::{Path, PathBuf};
@@ -12,8 +13,9 @@ use std::sync::RwLock;
 
 pub struct ToggleState {
     inner: RwLock<ToggleManifest>,
-    /// Missing-manifest default: everything on (pre-toggles behavior).
-    /// Never set by a present file — only by absence.
+    /// Everything-on override. Only test support sets this now — a
+    /// missing manifest file boots the embedded v1 defaults instead
+    /// (see `load`), never this.
     all_on: bool,
     /// Explicit local choices (`toggles.local_overrides`), re-layered over
     /// every later push-down — the power-user path always wins on its box.
@@ -43,9 +45,8 @@ impl ToggleState {
 
     /// Load and verify the manifest at `path` against `key`.
     ///
-    /// - Missing file → all-on (pre-toggles behavior for fresh installs),
-    ///   loudly logged. Callers must ensure this is only reachable where
-    ///   that default is acceptable (local daemon boot, never tenant reads).
+    /// - Missing file → the embedded v1 defaults (compiled in; see
+    ///   `sensei_foundation::toggles::embedded_v1_manifest`), loudly logged.
     /// - Present and valid → those states; the verified bytes are also
     ///   written to the last-good sidecar for the next fallback.
     /// - Present but invalid → last-good sidecar if it verifies, else
@@ -55,9 +56,13 @@ impl ToggleState {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 tracing::warn!(
                     path = %path.display(),
-                    "toggles: no manifest file — all modules on (pre-toggles default)"
+                    "toggles: no manifest file — embedded v1 defaults"
                 );
-                Self::all_on()
+                Self {
+                    inner: RwLock::new(sensei_foundation::toggles::embedded_v1_manifest()),
+                    all_on: false,
+                    local: Default::default(),
+                }
             }
             Err(e) => {
                 tracing::warn!(error = %e, path = %path.display(), "toggles: manifest unreadable");
@@ -106,19 +111,15 @@ impl ToggleState {
         }
     }
 
-    fn all_on() -> Self {
+    /// Test-only all-on state: route/handler tests opt into everything-on
+    /// explicitly; a missing manifest file boots embedded v1 defaults.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn all_on_for_tests() -> Self {
         Self {
             inner: RwLock::new(ToggleManifest::default()),
             all_on: true,
             local: Default::default(),
         }
-    }
-
-    /// Test-only all-on state: route/handler tests run without a manifest
-    /// file, and the missing-file default is all-on by design.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn all_on_for_tests() -> Self {
-        Self::all_on()
     }
 
     /// Layer verified overrides over the manifest states (early access).
@@ -784,10 +785,18 @@ mod tests {
     }
 
     #[test]
-    fn missing_manifest_means_all_on() {
+    fn missing_manifest_uses_embedded_v1_defaults() {
+        // Releases ship a signed manifest beside the binary, but installs
+        // that lack one (dev builds, tarballs packaged without it) must
+        // still honor the v1 states compiled in — the all-on fallback made
+        // the four off modules reachable in production (#132 follow-up).
         let state = ToggleState::load(&PathBuf::from("/nonexistent/toggles.json"), &test_pubkey());
-        assert!(state.is_on("relay-crews"));
-        assert!(state.is_on("anything-at-all"));
+        assert!(state.is_on("observatory-home"), "on modules stay on");
+        assert!(state.is_on("dojo-collab"));
+        assert!(!state.is_on("metrics-impact"), "off modules stay off");
+        assert!(!state.is_on("delivery-trackers"));
+        assert!(!state.is_on("libraries-docs"));
+        assert!(!state.is_on("instruments-marketplace"));
     }
 
     #[test]
