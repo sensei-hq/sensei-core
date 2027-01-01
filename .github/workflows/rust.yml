@@ -126,10 +126,17 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        # pgvector build: the schema declares the vector extension and stock
+        # postgres:17 does not carry it — every deploy test failed with
+        # 'extension "vector" is not available' (core#45/#67).
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: sensei_test
+          # Throwaway CI database: the deploy tests shell out to psql/dbd
+          # with varying user/password combinations; trust beats password
+          # plumbing for a service that lives only for the job.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -150,4 +157,9 @@ jobs:
       - name: Upgrade-deploy tests against Postgres
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sensei_test
+          # dbd/psql subprocesses read PGUSER/PGPASSWORD (foundation
+          # database.rs deploy_with_source); unset, they fall back to the
+          # OS user — 'runner' on CI, a role that does not exist.
+          PGUSER: postgres
+          PGPASSWORD: postgres
         run: cargo test -p sensei-foundation --test deploy_upgrade -- --ignored
