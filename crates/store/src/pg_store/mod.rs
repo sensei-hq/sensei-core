@@ -17,6 +17,7 @@ use dojo_protocol::runs::RunStatus;
 use sensei_foundation::{
     DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS, DB_POOL_MAX_CONNECTIONS,
     DB_POOL_MAX_LIFETIME_SECS, DB_POOL_MIN_CONNECTIONS, DB_POOL_RELEASE_PING_TIMEOUT_SECS,
+    DB_STATEMENT_TIMEOUT_SECS,
 };
 use sqlx_postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
@@ -717,6 +718,15 @@ impl PgStore {
                         .await?;
                     sqlx_core::query::query(&format!(
                         "SET client_connection_check_interval = '{DB_CLIENT_CHECK_INTERVAL_SECS}s'"
+                    ))
+                    .execute(&mut *conn)
+                    .await?;
+                    // Bound every statement server-side (#35 residual): a
+                    // statement stranded on a half-open socket across a host
+                    // sleep waits forever without it, holding its pool slot.
+                    // Longer jobs raise it with SET LOCAL (existing pattern).
+                    sqlx_core::query::query(&format!(
+                        "SET statement_timeout = '{DB_STATEMENT_TIMEOUT_SECS}s'"
                     ))
                     .execute(&mut *conn)
                     .await
