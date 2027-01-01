@@ -163,6 +163,34 @@ struct FqnNodeRow<'a> {
 /// How many files [`PgStore::get_files_by_tag`] returns; the total rides beside them.
 pub const FILES_BY_TAG_LIMIT: i64 = 200;
 
+/// Mirrors `sensei.canonical_path` (SQL) exactly — see
+/// `graph_version_path_tests` for the pinned cases. `workspace_graph_version`
+/// replicates `linked_worktree_folders`' exclusion with these instead of
+/// expanding that view (#132).
+fn canonical_path(p: &str) -> String {
+    let mut chars = p.chars();
+    let first = chars.next();
+    let drive = matches!((first, chars.next()), (Some(c), Some(':')) if c.is_ascii_alphabetic());
+    if drive {
+        let c = first.expect("drive letter checked");
+        let mut out = c.to_ascii_uppercase().to_string();
+        out.push_str(&p[c.len_utf8()..].replace('\\', "/"));
+        out
+    } else if p.starts_with("\\\\") || p.starts_with("//") {
+        p.replace('\\', "/")
+    } else {
+        p.to_string()
+    }
+}
+
+/// Mirrors `sensei.path_is_below` (SQL) exactly.
+fn path_is_below(p: &str, ancestor: &str) -> bool {
+    let cp = canonical_path(p);
+    let ca_t = canonical_path(ancestor);
+    let ca_t = ca_t.trim_end_matches('/');
+    cp.trim_end_matches('/') != ca_t && cp.starts_with(&format!("{ca_t}/"))
+}
+
 impl PgStore {
     /// BM25-style keyword ranking: matches nodes by name/signature/docstring.
     pub async fn rank_bm25(
@@ -3800,17 +3828,72 @@ impl PgStore {
     /// A failure is an `Err` and is never flattened into it.
     ///
     /// 93 ms over 101,266 `files` rows, against the 1.5-74 s read it guards.
+    ///
+    /// Measured 2026-12-31 this probe itself took 6.5 s on workspace `sensei`
+    /// (1,053 folders): joining `workspace_code_folders` drags in the
+    /// `linked_worktree_folders` view, whose self-join over `folders` with
+    /// per-row `canonical_path` calls costs seconds before the max is even
+    /// taken — on EVERY diagram request, cache hit or miss. So the folder set
+    /// is taken from `folder_workspaces` (a plain join, ~7 ms) and the
+    /// linked-worktree exclusion is replicated over just those rows in Rust
+    /// ([`canonical_path`]/[`path_is_below`] mirror the SQL functions the view
+    /// uses; main-checkout detection stays in SQL over git folders only).
+    /// The folder set is identical, so the version — and the cache contract
+    /// above — is unchanged (worktree_scope_tests pin it).
     pub async fn workspace_graph_version(
         &self,
         workspace_id: &uuid::Uuid,
     ) -> Result<Option<chrono::DateTime<chrono::Utc>>, String> {
-        let row: (Option<chrono::DateTime<chrono::Utc>>,) = sqlx_core::query_as::query_as(
-            "SELECT max(fi.indexed_at)
-               FROM sensei.files fi
-               JOIN sensei.workspace_code_folders fp ON fp.folder_id = fi.folder_id
-              WHERE fp.workspace_id = $1",
+        let rows: Vec<(uuid::Uuid, String, String, Option<String>)> =
+            sqlx_core::query_as::query_as(
+                "SELECT fw.folder_id, f.abs_path, f.kind::text, f.git_common_dir
+                   FROM sensei.folder_workspaces fw
+                   JOIN sensei.folders f ON f.id = fw.folder_id
+                  WHERE fw.workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| format!("workspace_graph_version: folders: {e}"))?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        let mains: Vec<(String,)> = sqlx_core::query_as::query_as(
+            "SELECT git_common_dir FROM sensei.folders
+              WHERE kind = 'git' AND git_common_dir IS NOT NULL
+                AND sensei.canonical_path(git_common_dir)
+                    = sensei.canonical_path(abs_path) || '/.git'",
         )
-        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("workspace_graph_version: mains: {e}"))?;
+        let main_gcds: std::collections::HashSet<&str> =
+            mains.iter().map(|(g,)| g.as_str()).collect();
+        let worktrees: Vec<(uuid::Uuid, &str)> = rows
+            .iter()
+            .filter(|(_, abs, kind, gcd)| {
+                kind == "git"
+                    && gcd.as_deref().is_some_and(|g| {
+                        main_gcds.contains(g)
+                            && canonical_path(g) != format!("{}/.git", canonical_path(abs))
+                    })
+            })
+            .map(|(id, abs, _, _)| (*id, abs.as_str()))
+            .collect();
+        let folder_ids: Vec<uuid::Uuid> = rows
+            .iter()
+            .filter(|(id, abs, _, _)| {
+                !worktrees.iter().any(|(wt_id, wt_abs)| id == wt_id || path_is_below(abs, wt_abs))
+            })
+            .map(|(id, _, _, _)| *id)
+            .collect();
+        if folder_ids.is_empty() {
+            return Ok(None);
+        }
+        let row: (Option<chrono::DateTime<chrono::Utc>>,) = sqlx_core::query_as::query_as(
+            "SELECT max(indexed_at) FROM sensei.files WHERE folder_id = ANY($1)",
+        )
+        .bind(&folder_ids)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| format!("workspace_graph_version: {e}"))?;
@@ -4373,5 +4456,51 @@ impl PgStore {
         .await
         .map_err(|e| e.to_string())?;
         Ok(unplaced)
+    }
+}
+
+#[cfg(test)]
+mod graph_version_path_tests {
+    use super::{canonical_path, path_is_below};
+
+    // These mirror sensei.canonical_path / sensei.path_is_below (SQL) exactly:
+    // workspace_graph_version replicates linked_worktree_folders' exclusion
+    // in Rust over the workspace's folder set (#132), so the helpers must not
+    // drift from the functions the view uses.
+
+    #[test]
+    fn canonicalizes_drive_letter_paths() {
+        assert_eq!(canonical_path(r"c:\Users\dev\repo"), "C:/Users/dev/repo");
+        assert_eq!(canonical_path("C:/Users/dev/repo"), "C:/Users/dev/repo");
+        assert_eq!(canonical_path(r"d:\x"), "D:/x");
+    }
+
+    #[test]
+    fn canonicalizes_unc_paths_only() {
+        assert_eq!(canonical_path(r"\\server\share\repo"), "//server/share/repo");
+        assert_eq!(canonical_path("//server/share/repo"), "//server/share/repo");
+    }
+
+    #[test]
+    fn leaves_posix_and_relative_paths_alone() {
+        assert_eq!(canonical_path("/home/dev/repo"), "/home/dev/repo");
+        assert_eq!(canonical_path("relative/repo"), "relative/repo");
+        // A backslash mid-path without drive/UNC prefix is NOT rewritten.
+        assert_eq!(canonical_path(r"foo\bar"), r"foo\bar");
+    }
+
+    #[test]
+    fn path_is_below_excludes_equal_and_siblings() {
+        assert!(path_is_below("/repo/lane-a/sub", "/repo/lane-a"));
+        assert!(path_is_below("/repo/lane-a/sub/", "/repo/lane-a/"));
+        assert!(!path_is_below("/repo/lane-a", "/repo/lane-a"), "equal is not below");
+        assert!(!path_is_below("/repo/lane-ab", "/repo/lane-a"), "prefix sibling is not below");
+        assert!(!path_is_below("/repo/lane-a", "/repo/lane-a/sub"), "ancestor is not below");
+    }
+
+    #[test]
+    fn path_is_below_canonicalizes_both_sides() {
+        assert!(path_is_below(r"c:\repo\lane\src", "C:/repo/lane"));
+        assert!(path_is_below("C:/repo/lane/src", r"c:\repo\lane"));
     }
 }
