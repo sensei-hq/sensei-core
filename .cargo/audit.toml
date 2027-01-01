@@ -46,4 +46,12 @@ ignore = [
     # desktop ships, or when the chain moves to glib >= 0.20.
     "RUSTSEC-2024-0429",
     "RUSTSEC-2024-0370",
+    # RUSTSEC-2026-0370 (zvariant) + RUSTSEC-2026-0372 (zvariant_derive) —
+    # both unmaintained, reached only via zbus (notify-rust / secret-service),
+    # a Linux D-Bus chain: `cargo tree --target aarch64-apple-darwin -i
+    # zvariant` prints nothing in either workspace, and consumers build
+    # macOS (daemon) only. No fixed release exists (crate archived). Remove
+    # the day a Linux target ships, or when the chain moves off zvariant 5.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0372",
 ]
