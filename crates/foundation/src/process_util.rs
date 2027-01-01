@@ -39,7 +39,12 @@ pub fn output_with_timeout(mut cmd: Command, timeout: Duration) -> TimedOutcome 
     let stderr = drain(child.stderr.take());
 
     let deadline = Instant::now() + timeout;
-    let poll = Duration::from_millis(50);
+    // Poll every 2ms: health probes are mostly fast commands
+    // (brew/pg_isready/psql version probes) and the previous fixed 50ms
+    // tick quantized every exit detection by up to 50ms — with several
+    // spawns per /health call that was the latency (#134). try_wait is a
+    // WNOHANG waitpid (~1µs), so even a full 5s timeout is ~2.5k ticks.
+    let poll = Duration::from_millis(2);
 
     loop {
         match child.try_wait() {
@@ -128,6 +133,24 @@ mod tests {
             TimedOutcome::TimedOut => panic!("stalled on a full pipe"),
             TimedOutcome::Failed(e) => panic!("failed: {e}"),
         }
+    }
+
+    /// Exit detection must not quantize to the poll interval: a command
+    /// finishing at ~20ms must be noticed well before a 50ms tick (#134 —
+    /// every health checker spawn paid up to a full poll quantum).
+    #[test]
+    fn exit_is_noticed_promptly_not_at_poll_interval() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("0.02");
+        let start = Instant::now();
+        let outcome = output_with_timeout(cmd, Duration::from_secs(2));
+        let elapsed = start.elapsed();
+        assert!(matches!(outcome, TimedOutcome::Done(_)));
+        assert!(
+            elapsed < Duration::from_millis(40),
+            "expected exit noticed near 20ms, took {:?}",
+            elapsed,
+        );
     }
 
     #[test]
