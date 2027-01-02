@@ -874,6 +874,28 @@ mod tests {
     // ── #312: reading a reply ────────────────────────────────────────────────
 
     #[test]
+    fn decision_deny_only_on_explicit_deny() {
+        assert_eq!(answered_decision(Reply::Declined, false, None).0, "deny");
+        assert_eq!(answered_decision(Reply::Approved, false, None).0, "allow");
+        assert_eq!(answered_decision(Reply::Unclear, false, None).0, "allow");
+    }
+
+    #[test]
+    fn decision_allow_on_approve_or_anything_else() {
+        assert_eq!(answered_decision(Reply::Approved, true, None).0, "allow");
+        assert_eq!(answered_decision(Reply::Unclear, false, None).0, "allow");
+    }
+
+    #[test]
+    fn decision_allow_on_none_timeout() {
+        // No answer at all, interactive session, no hard-block: the
+        // fail-open posture lets the call through (unattended hard-blocks
+        // are the documented exception, covered by the unanswered tests).
+        assert_eq!(unanswered_decision(false, None, "timeout").0, "allow");
+        assert_eq!(answered_decision(Reply::Unclear, false, None).0, "allow");
+    }
+
+    #[test]
     fn only_an_explicit_approval_is_read_as_approved() {
         for reply in
             [json!({"verdict": "approve"}), json!({"verdict": "APPROVE"}), json!({"approve": true})]

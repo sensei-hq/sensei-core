@@ -70,31 +70,39 @@ pub struct ResolvedRuleset {
 /// flag the mandatory (non-overridable) ones. Pure.
 pub fn structure_ruleset(rows: Vec<RawRule>) -> ResolvedRuleset {
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    // title key → (display title, kept scope, kept enforcement) for #89
-    // divergence detection: same title, different body = conflict.
-    let mut by_title: std::collections::HashMap<String, (String, String, String)> =
+    // title key → (display title, kept scope, kept enforcement, content key)
+    // for #89 divergence detection: same title with a different body is a
+    // conflict; same title+body at a weaker tier records the discarded
+    // duplicate (dojo-core corpus); identical tier stays a quiet duplicate.
+    let mut by_title: std::collections::HashMap<String, (String, String, String, String)> =
         std::collections::HashMap::new();
     let mut conflicts: Vec<RuleConflict> = Vec::new();
     let mut rules: Vec<ResolvedRule> = Vec::with_capacity(rows.len());
     for r in rows {
         let key = r.content.trim().to_lowercase();
-        if key.is_empty() || seen.contains(&key) {
-            continue; // empty or a weaker duplicate of a rule already kept
-        }
-        let title_key = r.title.trim().to_lowercase();
-        if let Some((title, kept_scope, kept_enforcement)) = by_title.get(&title_key) {
-            conflicts.push(RuleConflict {
-                title: title.clone(),
-                kept_scope: kept_scope.clone(),
-                kept_enforcement: kept_enforcement.clone(),
-                dropped_scope: r.scope.clone(),
-                dropped_enforcement: r.enforcement.clone(),
-            });
-            seen.insert(key); // one conflict per divergent body, not per repeat
+        if key.is_empty() {
             continue;
         }
-        seen.insert(key);
-        by_title.insert(title_key, (r.title.clone(), r.scope.clone(), r.enforcement.clone()));
+        let title_key = r.title.trim().to_lowercase();
+        if let Some((title, kept_scope, kept_enforcement, kept_key)) = by_title.get(&title_key) {
+            let identical = *kept_key == key && r.enforcement == *kept_enforcement;
+            if !identical {
+                conflicts.push(RuleConflict {
+                    title: title.clone(),
+                    kept_scope: kept_scope.clone(),
+                    kept_enforcement: kept_enforcement.clone(),
+                    dropped_scope: r.scope.clone(),
+                    dropped_enforcement: r.enforcement.clone(),
+                });
+            }
+            seen.insert(key); // one entry per dropped body, not per repeat
+            continue;
+        }
+        if seen.contains(&key) {
+            continue; // same body under a different title: duplicate text, quiet
+        }
+        seen.insert(key.clone());
+        by_title.insert(title_key, (r.title.clone(), r.scope.clone(), r.enforcement.clone(), key));
         let mandatory = r.enforcement == "mandatory";
         rules.push(ResolvedRule {
             id: r.id,
@@ -340,14 +348,29 @@ mod tests {
     }
 
     #[test]
-    fn same_title_same_content_is_a_quiet_duplicate() {
+    fn same_title_same_content_same_tier_is_a_quiet_duplicate() {
         let set = structure_ruleset(vec![
             raw_titled("Never log secrets", "same body", "mandatory", "organization"),
-            raw_titled("Never log secrets", "same body", "advisory", "repository"),
+            raw_titled("Never log secrets", "same body", "mandatory", "repository"),
             raw_titled("Other rule", "other body", "advisory", "repository"),
         ]);
         assert_eq!(set.total, 2);
         assert!(set.conflicts.is_empty(), "true duplicates stay quiet: {:?}", set.conflicts);
+    }
+
+    #[test]
+    fn same_title_same_content_weaker_tier_records_the_discarded_duplicate() {
+        // dojo-core corpus: the weaker copy is discarded (never-weaken) AND
+        // recorded — a local rule that intended a weaker tier must be
+        // visible losing, not silently shadowed.
+        let set = structure_ruleset(vec![
+            raw_titled("Never log secrets", "same body", "mandatory", "organization"),
+            raw_titled("Never log secrets", "same body", "advisory", "repository"),
+        ]);
+        assert_eq!(set.total, 1);
+        assert_eq!(set.conflicts.len(), 1, "discarded duplicate recorded: {:?}", set.conflicts);
+        assert_eq!(set.conflicts[0].kept_enforcement, "mandatory");
+        assert_eq!(set.conflicts[0].dropped_enforcement, "advisory");
     }
 
     #[test]
