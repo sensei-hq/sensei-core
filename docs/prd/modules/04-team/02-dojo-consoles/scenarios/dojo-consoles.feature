@@ -48,43 +48,43 @@ Feature: Dōjō Consoles — the built personal screens
     When its retryability is checked
     Then it is classified correctly
 
-  # gap: sensei-core#83 — was pinned: relay_url_encodes_tenant_as_path_segments (no test by that name; #81 sweep)
+  # gap: sensei#154 — was pinned: relay_url_encodes_tenant_as_path_segments (no test by that name; #81 sweep)
   Scenario: the relay URL encodes the tenant as path segments
     Given a tenant key and a relay suffix
     When the relay URL is built
     Then the tenant is encoded as path segments
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the personal landing renders the work-first view
     Given a signed-in user (with or without memberships)
     When the landing renders
     Then "your work" (workspaces, needs-you, relay) is primary and "My Dōjōs" is secondary
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the personal Relay screen shows live runs
     Given a user with active runs
     When they open /you/relay
     Then live runs are shown with status, progress, and gates
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the personal Library shows rule packs
     Given rule packs exist
     When the user opens /library
     Then rule packs are shown with level and non-negotiable badge
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the personal Preview shows a workspace's effective constitution
     Given a workspace with a resolved constitution
     When the user opens /preview
     Then it shows which ladder levels contributed, conflicts settled, and locks
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the Me screen shows the user's own rules from the library
     Given a user with personal rules
     When they open /me
     Then their personal constitution is shown
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the org-switcher popover shows Relay · you — all Dōjōs + memberships
     Given a user with multiple memberships
     When they open the org-switcher
