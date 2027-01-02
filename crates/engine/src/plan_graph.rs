@@ -115,6 +115,35 @@ pub fn task_progress(graph: &PlanGraph) -> (i32, i32) {
     (done, total)
 }
 
+/// A phase's rolled-up state from its tasks' states.
+///
+/// Precedence: `Failed` dominates, then `Blocked`, then `NeedsReview`,
+/// then `Active`, then `Pending`; a phase whose tasks are all terminal
+/// is `Done` (unless every task skipped). An empty phase is `Pending` —
+/// authored, not yet begun. Failure and block dominate because they are
+/// the states a human must act on; progress states never mask them.
+pub fn phase_state_rollup(phase: &PlanPhase) -> StepState {
+    let states: Vec<StepState> = phase.tasks.iter().map(|t| t.state).collect();
+    for dominant in [
+        StepState::Failed,
+        StepState::Blocked,
+        StepState::NeedsReview,
+        StepState::Active,
+        StepState::Pending,
+    ] {
+        if states.contains(&dominant) {
+            return dominant;
+        }
+    }
+    if !states.is_empty() && states.iter().all(|s| *s == StepState::Skipped) {
+        return StepState::Skipped;
+    }
+    if states.is_empty() {
+        return StepState::Pending;
+    }
+    StepState::Done
+}
+
 /// Validate graph integrity before registration (AR-2 depth gate + trust
 /// boundary): task ids are non-empty and unique, every `dep` references a real
 /// task (no dangling refs, no self-dep), and the dependency edges form a DAG
@@ -306,5 +335,59 @@ mod tests {
         }))
         .unwrap();
         assert!(validate(&g).unwrap_err().contains("cycle"));
+    }
+    fn graph_with_states(states: &[StepState]) -> PlanGraph {
+        let tasks: Vec<PlanTask> = states
+            .iter()
+            .enumerate()
+            .map(|(i, s)| PlanTask {
+                id: format!("t{i}"),
+                title: format!("task {i}"),
+                agent: None,
+                model: None,
+                spec_ref: None,
+                summary: None,
+                state: *s,
+                deps: vec![],
+            })
+            .collect();
+        PlanGraph { goal: None, phases: vec![PlanPhase { title: "P".into(), tasks }] }
+    }
+
+    #[test]
+    fn phase_state_rolls_up_from_tasks() {
+        let g = graph_with_states(&[StepState::Done, StepState::Active]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Active);
+        let g = graph_with_states(&[StepState::Done, StepState::Done]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Done);
+        let g = graph_with_states(&[]);
+        assert_eq!(
+            phase_state_rollup(&g.phases[0]),
+            StepState::Pending,
+            "empty phase is authored-pending"
+        );
+    }
+
+    #[test]
+    fn phase_state_rolls_up_from_its_tasks() {
+        let g = graph_with_states(&[StepState::Done, StepState::Failed, StepState::Pending]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Failed);
+        let g = graph_with_states(&[StepState::Done, StepState::Blocked]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Blocked);
+    }
+
+    #[test]
+    fn failure_and_block_dominate_the_rollup() {
+        let g = graph_with_states(&[
+            StepState::Active,
+            StepState::Blocked,
+            StepState::Failed,
+            StepState::NeedsReview,
+        ]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Failed, "failed dominates blocked");
+        let g = graph_with_states(&[StepState::Active, StepState::Blocked, StepState::NeedsReview]);
+        assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Blocked, "then blocked dominates");
+        let all_skipped = graph_with_states(&[StepState::Skipped, StepState::Skipped]);
+        assert_eq!(phase_state_rollup(&all_skipped.phases[0]), StepState::Skipped);
     }
 }

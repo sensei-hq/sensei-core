@@ -253,6 +253,14 @@ mod tests {
     }
 
     #[test]
+    fn sample_json_is_valid() {
+        // The prompt's own schema example (via the fixture) deserialises
+        // to a Plan the structural floor accepts.
+        let plan = parse_plan(sample_json()).expect("sample JSON is valid");
+        assert_eq!(plan.phases[0].features[0].title, "Persist the theme preference");
+    }
+
+    #[test]
     fn prompt_carries_goal_and_depth_bar() {
         let (system, user) = build_planner_prompt("Ship X", Some("some spec"));
         assert!(user.contains("Ship X"));
@@ -300,5 +308,122 @@ mod tests {
         assert!(md.contains("GET /api/prefs returns"));
         assert!(md.contains("**Scope:**"));
         assert!(md.contains("**Depends on:** prefs table exists"));
+    }
+    /// A fake TextChat adapter answering with a schema-valid plan JSON —
+    /// pins `generate_plan` end-to-end (prompt → gateway → parse →
+    /// structural floor) without a live model.
+    struct FakeChatAdapter;
+
+    impl gateway::adapters::capability::Model for FakeChatAdapter {
+        fn id(&self) -> &str {
+            "fake-chat"
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl gateway::adapters::capability::ChatModel for FakeChatAdapter {
+        async fn chat(
+            &self,
+            _cfg: &gateway::types::config::RouterConfig,
+            _req: &gateway::types::io::ChatRequest,
+        ) -> Result<gateway::types::io::ChatResponse, gateway::types::error::GatewayError> {
+            Ok(gateway::types::io::ChatResponse {
+                content: Some(
+                    r#"{"goal":"Add a dark-mode toggle","phases":[{"title":"Backend","features":[{"title":"Persist the theme preference","acceptance_criteria":["GET /api/prefs returns dark after POST"],"scope":"Store + read; NOT the UI switch.","dependencies":[]}]}]}"#
+                        .to_string(),
+                ),
+                tool_calls: Vec::new(),
+                usage: None,
+                model: Some("fake-chat".into()),
+                degraded: false,
+            })
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl gateway::adapters::RegisterInto for FakeChatAdapter {
+        async fn register_into(
+            self: std::sync::Arc<Self>,
+            reg: &gateway::adapters::AdapterRegistry,
+        ) {
+            reg.register_chat(self.clone()).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn generate_plan_returns_valid_plan_for_realistic_goal() {
+        use gateway::types::capability::Capability;
+        use gateway::types::config::*;
+        use std::collections::HashMap;
+
+        let adapters = gateway::adapters::AdapterRegistry::new();
+        adapters.register(std::sync::Arc::new(FakeChatAdapter)).await;
+
+        let mut routers = HashMap::new();
+        routers.insert(
+            "fake-chat".into(),
+            RouterConfig {
+                url: "http://fake-chat".into(),
+                api_key_env: None,
+                api_key: None,
+                enabled: true,
+                timeout_ms: None,
+                headers: HashMap::new(),
+            },
+        );
+        let mut models = HashMap::new();
+        models.insert(
+            "fake-chat".into(),
+            ModelConfig {
+                id: "fake-chat".into(),
+                api_model_id: None,
+                provider: "fake-chat".into(),
+                capabilities: vec![Capability::TextChat],
+                context_window: 1_000_000,
+                max_output_tokens: 4096,
+                pricing: None,
+                family: None,
+                catalog: None,
+            },
+        );
+        let mut chains = HashMap::new();
+        chains.insert(
+            "reasoning".into(),
+            FallbackChainConfig {
+                id: "reasoning".into(),
+                capability: Capability::TextChat,
+                models: vec![ChainEntry {
+                    model: "fake-chat".into(),
+                    router: Some("fake-chat".into()),
+                    api_model_id: None,
+                    priority: 1,
+                }],
+                fallback_triggers: vec![],
+            },
+        );
+        let config = GatewayConfig {
+            routers,
+            models,
+            chains,
+            constraints: Default::default(),
+            panels: Default::default(),
+            consensus: Default::default(),
+        };
+        let cb = gateway::circuit_breaker::CircuitBreakerManager::new(
+            gateway::circuit_breaker::CircuitBreakerConfig::default(),
+        );
+        let gateway = gateway::Gateway::new(config, adapters, cb);
+
+        let plan = generate_plan(
+            &gateway,
+            "Add a dark-mode toggle",
+            Some("Workspace context: SvelteKit app with a prefs endpoint."),
+        )
+        .await
+        .expect("fake gateway returns a valid plan");
+        assert_eq!(plan.goal, "Add a dark-mode toggle");
+        assert_eq!(plan.phases.len(), 1);
+        assert_eq!(plan.phases[0].features.len(), 1);
+        assert!(!plan.phases[0].features[0].acceptance_criteria.is_empty());
     }
 }
