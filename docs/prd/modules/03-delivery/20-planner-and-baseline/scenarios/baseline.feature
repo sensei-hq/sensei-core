@@ -60,7 +60,7 @@ Feature: Planner & Baseline — the runs API and the unbuilt baseline/ratchet
     Then it shows phases, tasks, states and progress
     This is unbuilt — blocked on planner persistence (C-1).
 
-  # gap: sensei-core#107
+  # pinned: snapshot_maps_issues_cycles_and_members
   Scenario: a Linear tracker adapter syncs task state
     Given a Linear workspace and a sensei task
     When the task state changes

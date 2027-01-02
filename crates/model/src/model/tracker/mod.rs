@@ -17,6 +17,7 @@ pub enum TrackerKind {
     Jira,
     Gitlab,
     Github,
+    Linear,
 }
 
 impl TrackerKind {
@@ -25,7 +26,7 @@ impl TrackerKind {
     pub fn capabilities(self) -> Capabilities {
         match self {
             TrackerKind::Jira => Capabilities { history: true, comment: true, fields: true },
-            TrackerKind::Gitlab | TrackerKind::Github => {
+            TrackerKind::Gitlab | TrackerKind::Github | TrackerKind::Linear => {
                 Capabilities { history: false, comment: true, fields: false }
             }
         }
@@ -36,6 +37,7 @@ impl TrackerKind {
             TrackerKind::Jira => "jira",
             TrackerKind::Gitlab => "gitlab",
             TrackerKind::Github => "github",
+            TrackerKind::Linear => "linear",
         }
     }
     pub fn parse(s: &str) -> Option<TrackerKind> {
@@ -43,6 +45,7 @@ impl TrackerKind {
             "jira" => Some(TrackerKind::Jira),
             "gitlab" => Some(TrackerKind::Gitlab),
             "github" => Some(TrackerKind::Github),
+            "linear" => Some(TrackerKind::Linear),
             _ => None,
         }
     }

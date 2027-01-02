@@ -12,6 +12,7 @@ pub mod github;
 pub mod gitlab;
 pub mod history;
 pub mod jira;
+pub mod linear;
 pub mod refs;
 pub mod runtime;
 pub mod secret;
@@ -33,7 +34,7 @@ pub fn capabilities_of_kind(kind: &str) -> Result<Capabilities, String> {
 
 /// The registered adapters — the only place a new tracker is added.
 pub fn adapters() -> &'static [&'static dyn TrackerAdapter] {
-    &[&jira::JiraAdapter, &gitlab::GitlabAdapter, &github::GithubAdapter]
+    &[&jira::JiraAdapter, &gitlab::GitlabAdapter, &github::GithubAdapter, &linear::LinearAdapter]
 }
 
 /// The adapter for a kind, if one is registered.
@@ -1183,12 +1184,14 @@ mod seam_tests {
 
     #[test]
     fn every_kind_is_registered_and_round_trips() {
-        for kind in [TrackerKind::Jira, TrackerKind::Gitlab, TrackerKind::Github] {
+        for kind in
+            [TrackerKind::Jira, TrackerKind::Gitlab, TrackerKind::Github, TrackerKind::Linear]
+        {
             assert_eq!(adapter_for_kind(kind).map(|a| a.kind()), Some(kind));
             assert_eq!(TrackerKind::parse(kind.as_str()), Some(kind));
         }
         assert_eq!(TrackerKind::parse("azure_devops"), None, "no adapter, no kind");
-        for kind in ["gitlab", "github"] {
+        for kind in ["gitlab", "github", "linear"] {
             assert_eq!(
                 capabilities_of_kind(kind),
                 Ok(Capabilities { history: false, comment: true, fields: false })

@@ -790,6 +790,7 @@ Enum "sensei"."tracker_kind" {
   "jira"
   "gitlab"
   "github"
+  "linear"
 }
 
 Enum "sensei"."tracker_level" {

@@ -294,12 +294,17 @@ mod factory_tests {
         let reader = ReqwestTransportFactory.transport(&base, auth(), 0, true).unwrap();
         assert_eq!(reader.graphql(&q).await, Ok(serde_json::json!({"ok": true})));
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
-        // Only GitHub reads GraphQL; Jira's and GitLab's credentials never reach it.
+        // Only GraphQL adapters read GraphQL (GitHub, Linear); Jira's and
+        // GitLab's credentials never reach that POST.
         for adapter in crate::tracker::adapters() {
             let reads = adapter.reads_graphql();
             assert_eq!(
                 reads,
-                adapter.kind() == sensei_model::model::tracker::TrackerKind::Github,
+                matches!(
+                    adapter.kind(),
+                    sensei_model::model::tracker::TrackerKind::Github
+                        | sensei_model::model::tracker::TrackerKind::Linear
+                ),
                 "{:?}",
                 adapter.kind()
             );
