@@ -331,12 +331,28 @@ impl TranscriptAdapter for CursorAdapter {
 
     fn parse(&self, content: &str) -> ParsedTranscript {
         let session = parse_cursor_session(content);
+        let turns = parse_cursor_transcript(content);
+        // Session-grain tokens from the per-turn usage the parser already
+        // extracted (C-25): summed once per turn, cache classes summed
+        // only where reported. No usage anywhere stays None — the
+        // honest-empty contract, never a fabricated zero row.
+        let mut tokens: Option<super::SessionTokens> = None;
+        for turn in &turns {
+            let f = &turn.facts;
+            if f.tokens_in.is_some() || f.tokens_out.is_some() {
+                let acc = tokens.get_or_insert_with(super::SessionTokens::default);
+                acc.input += f.tokens_in.unwrap_or(0);
+                acc.output += f.tokens_out.unwrap_or(0);
+                super::add_reported(&mut acc.cache_read, f.cache_read);
+                super::add_reported(&mut acc.cache_write, f.cache_write);
+            }
+        }
         ParsedTranscript {
-            turns: parse_cursor_transcript(content),
+            turns,
             cwds: session.as_ref().map_or_else(Vec::new, |s| s.cwds.clone()),
             events: session.as_ref().map_or_else(Vec::new, |s| s.events.clone()),
             model: None, // Cursor JSONL does not carry model info
-            tokens: None,
+            tokens,
             messages: Vec::new(),
         }
     }
@@ -460,6 +476,25 @@ mod tests {
         assert!(!looks_like_uuid("not-a-uuid"));
         assert!(!looks_like_uuid("abc"));
         assert!(!looks_like_uuid("550e8400-e29b-41d4-a716-44665544000")); // too short
+    }
+
+    #[test]
+    fn session_tokens_aggregate_turn_usage_split() {
+        // C-25 contract: the session total carries the split the turns
+        // reported (fresh / cache read / cache write / output), summed
+        // once per turn; a usage-free session stays None (honest-empty).
+        let adapter = CursorAdapter::new(PathBuf::from("/tmp"));
+        let content = r#"{"type":"user","timestamp":"2026-06-22T10:00:00.000Z","message":{"role":"user","content":"go"}}
+{"type":"assistant","timestamp":"2026-06-22T10:00:02.000Z","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"one"}],"usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":100,"cache_creation_input_tokens":7}}}
+{"type":"assistant","timestamp":"2026-06-22T10:00:03.000Z","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"two"}],"usage":{"input_tokens":5,"output_tokens":6,"cache_read_input_tokens":50}}}
+"#;
+        let p = adapter.parse(content);
+        let tokens = p.tokens.expect("usage-bearing session aggregates tokens");
+        assert_eq!(tokens.input, 15);
+        assert_eq!(tokens.output, 26);
+        assert_eq!(tokens.cache_read, Some(150));
+        assert_eq!(tokens.cache_write, Some(7));
+        assert_eq!(tokens.cost, None, "Cursor meters no cost — NULL, never fabricated");
     }
 
     #[test]

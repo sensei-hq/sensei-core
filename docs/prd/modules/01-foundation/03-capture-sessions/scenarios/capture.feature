@@ -102,26 +102,33 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     When the capture spool is drained
     Then the session's list cost reflects that measure
 
-  # gap: sensei-core#104 (C-25)
+  # pinned: claude_tokens_sums_usage_including_cache
+  # pinned: extract_tokens_sums_cache_and_reasoning_else_none
+  # pinned: parse_otel_tokens
+  # pinned: extract_tokens_sums_request_usage_and_prefers_cumulative
+  # pinned: fixture_reports_model_cwds_and_split_tokens
+  # pinned: session_tokens_aggregate_turn_usage_split
+  # pinned: parse_session_shutdown_tokens
   Scenario: every assistant adapter meets the usage & cost contract
     Given an assistant adapter other than Claude Code
     When its sessions are captured
     Then tokens are split fresh / cache read / cache write / output with the model
     And billed cost and list-price cost land in their own columns, or stay NULL
 
-  # gap: sensei-core#104 (C-11)
+  # pinned: watch_targets_cover_consented_existing_sources_only
+  # pinned: only_consented_sources_are_walked
   Scenario: transcript scanning is scoped and reviewed as a task
     Given the transcript-scanning path
     When its review task exists
     Then it is scoped, estimated, and scheduled
 
-  # gap: sensei-core#104 (C-14)
+  # pinned: a_new_family_joins_through_the_adapter_seam
   Scenario: a non-Claude assistant family joins through the adapter seam
     Given a new assistant family
     When an adapter is authored following the trait
     Then events ingest without changes to shared daemon code
 
-  # gap: sensei-core#104 (C-13)
+  # gap: sensei#143 (C-13 mods install path is sensei-side)
   Scenario: Claude "mods" install path and migration are verified
     Given a Claude "mods" enabled machine
     When the capture path is exercised

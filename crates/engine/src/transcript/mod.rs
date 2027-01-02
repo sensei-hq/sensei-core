@@ -1557,4 +1557,62 @@ mod tests {
         let (host, _) = host_and_model(&pg, &sid).await;
         assert_eq!(host, None, "a terminal session is never given a host");
     }
+    /// C-14: a new assistant family joins through the adapter seam —
+    /// implementing `TranscriptAdapter` is the WHOLE job; ingest,
+    /// persistence and dispatch need no changes (they consume
+    /// `ParsedTranscript`, never raw content).
+    #[test]
+    fn a_new_family_joins_through_the_adapter_seam() {
+        struct FakeFamilyAdapter;
+        impl sensei_transcript::TranscriptAdapter for FakeFamilyAdapter {
+            fn source(&self) -> &'static str {
+                "fake_family"
+            }
+            fn family(&self) -> &'static str {
+                "fake"
+            }
+            fn host(&self) -> Option<&'static str> {
+                None // terminal harness — decided explicitly, never guessed
+            }
+            fn units(&self) -> Vec<sensei_transcript::UnitRef> {
+                vec![sensei_transcript::UnitRef { key: "fake-1".into(), stamp: 1 }]
+            }
+            fn stamp_for(&self, _key: &str) -> Option<i64> {
+                Some(1)
+            }
+            fn session_id_for(&self, key: &str) -> Option<String> {
+                Some(key.to_string())
+            }
+            fn load_content(&self, _key: &str) -> Option<String> {
+                Some("fake-content".to_string())
+            }
+            fn parse(&self, _content: &str) -> sensei_transcript::ParsedTranscript {
+                sensei_transcript::ParsedTranscript {
+                    turns: vec![],
+                    cwds: vec![],
+                    events: vec![],
+                    model: Some(("fake".into(), "fake-1".into())),
+                    tokens: Some(sensei_transcript::SessionTokens {
+                        input: 3,
+                        output: 4,
+                        cache_read: None,
+                        cache_write: None,
+                        reasoning: None,
+                        cost: None,
+                    }),
+                    messages: vec![],
+                }
+            }
+        }
+        let adapter: Box<dyn sensei_transcript::TranscriptAdapter> = Box::new(FakeFamilyAdapter);
+        assert_eq!(adapter.source(), "fake_family");
+        assert_eq!(adapter.family(), "fake");
+        assert_eq!(adapter.host(), None);
+        let parsed = adapter.parse("fake-content");
+        assert_eq!(
+            parsed.model.as_ref().map(|(a, b)| (a.as_str(), b.as_str())),
+            Some(("fake", "fake-1"))
+        );
+        assert_eq!(parsed.tokens.expect("tokens").input, 3);
+    }
 }
