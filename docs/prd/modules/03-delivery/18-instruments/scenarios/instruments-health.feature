@@ -66,32 +66,31 @@ Feature: Instruments — the health grid, MCP listing and the unbuilt benchmark 
     When its short name is taken
     Then it is search
 
-  NO TEST
+  # gap: sensei#159
   Scenario: the tools-health grid renders from live data
     Given tools with real health data
     When the grid renders
     Then it shows servers × tools from live data
 
-  NO TEST
+  # gap: sensei#159
   Scenario: refresh re-reads the health grid
     Given the health grid is rendered
     When refresh is triggered
     Then the grid re-reads from the source
 
-  NO TEST
+  # gap: sensei#159
   Scenario: the MCP server tool listing reads from the manifest
     Given an MCP server with a tool manifest
     When its tools are listed
     Then they come from the manifest
 
-  NO TEST
+  # gap: sensei#159
   Scenario: the Playground issues a tool call and renders the response
     Given a tool in the Playground
     When it is called
     Then the raw response is rendered including errors
 
-  # gap: C-5
-  NO TEST
+  # gap: sensei#159
   Scenario: the Benchmark runner executes a suite and stores results
     Given a benchmark suite
     When it is run

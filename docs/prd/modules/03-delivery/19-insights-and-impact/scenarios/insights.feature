@@ -10,7 +10,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the delta is within ±0.05
     Then the verdict is neutral
 
-  # gap: sensei-core#83 — was pinned: compose_headline (no test by that name; #81 sweep)
+  # gap: sensei#159
   Scenario: the headline composes for each verdict
     Given a positive verdict with a delta and a top model
     When the headline is composed
@@ -22,7 +22,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the headline is composed
     Then it stays quiet
 
-  # gap: sensei-core#83 — was pinned: compose_body (no test by that name; #81 sweep)
+  # gap: sensei#159
   Scenario: the body composes for each verdict
     Given a positive verdict with baseline, current and a source memory
     When the body is composed
@@ -34,7 +34,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the body is composed
     Then it omits the revision
 
-  # gap: sensei-core#83 — was pinned: suggested_revision (no test by that name; #81 sweep)
+  # gap: sensei#159
   Scenario: a negative verdict gets a concrete revision
     Given a negative verdict with model effectiveness data
     When the revision is suggested
@@ -118,7 +118,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When they are folded
     Then they merge and order by volume
 
-  # NO TEST (real test: facts_hash_is_order_independent): narration_cache_key_is_sha256_of_kind_plus_canonical_json
+  # gap: sensei#159
   Scenario: the narration cache key is sha256 of kind plus canonical json
     Given identical inputs in different orders
     When the cache key is computed
@@ -127,26 +127,26 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the cache key is computed
     Then the keys differ
 
-  # NO TEST (real test: reinforce_source_memory_for_rec_bumps_promotes_and_is_idempotent): positive_verdict_idempotently_promotes_reinforce_memory
+  # gap: sensei#159
   Scenario: a positive verdict reinforces its source memory once
     Given a positive verdict with a source memory
     When MeasureVerdicts runs twice
     Then exactly one applied outcome is recorded on the source memory
 
-  # NO TEST (real test: measure_regressed_rec_challenges_source_memory_once): negative_verdict_idempotently_promotes_challenge_memory_with_revision
+  # gap: sensei#159
   Scenario: a negative verdict challenges its source memory once, retiring it when weak
     Given a negative verdict with a suggested revision
     When MeasureVerdicts runs twice
     Then exactly one violated outcome is recorded on the source memory
     And the memory is challenged, or archived (retired) once its strength falls below 1.0
 
-  # NO TEST (no test exists — neutral verdict promotes nothing): neutral_verdict_promotes_no_memory
+  # gap: sensei#159
   Scenario: a neutral verdict records no outcome
     Given a neutral verdict
     When MeasureVerdicts runs
     Then no outcome is recorded on the source memory
 
-  NO TEST
+  # gap: sensei#159
   Scenario: every verdict on the Impact pane offers its next step
     Given a positive, a negative and a neutral verdict
     When the Impact pane renders them

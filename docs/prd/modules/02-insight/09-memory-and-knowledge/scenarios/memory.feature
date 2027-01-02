@@ -143,13 +143,13 @@ Feature: Memory & Knowledge — formation, scoping, lifecycle, retrieval
     Then a rule materializes from it
     And the provenance is recorded
 
-  NO TEST
+  # gap: sensei-core#100
   Scenario: continuity memories auto-decay after seven days
     Given a continuity memory from a long session end
     When seven days pass
     Then it decays and is never promoted to a rule
 
-  NO TEST
+  # gap: sensei-core#100
   Scenario: Share moves a memory one step outward on the promotion path
     Given a memory at the user step that has helped
     When the user shares it
@@ -157,14 +157,14 @@ Feature: Memory & Knowledge — formation, scoping, lifecycle, retrieval
     And it never takes precedence over a repository rule or memory
     This is unbuilt — memory_scope has no user, repository or dojo step (G-MEM-SCOPE, D56).
 
-  NO TEST
+  # gap: sensei-core#100
   Scenario: leaving a dōjō for global shared needs three contributors
     Given a dōjō-step memory backed by two distinct contributors
     When it is shared to global shared
     Then it is held until a third contributor stands behind it
     The dōjō side enforces K_ANONYMITY_MIN_CONTRIBUTORS = 3 (D26, T1); no daemon-side test.
 
-  NO TEST
+  # gap: sensei-core#100
   Scenario: two misses of a blocking target on the same cause propose a memory
     Given a blocking target missed twice on the same cause
     When the second miss is recorded
@@ -172,7 +172,7 @@ Feature: Memory & Knowledge — formation, scoping, lifecycle, retrieval
     And it is offered for sharing once a positive verdict shows it helps
     This is unbuilt (D66).
 
-  NO TEST
+  # gap: sensei-core#100
   Scenario: the assistant reports which loaded memories it followed, skipped or violated
     Given memories loaded for a session
     When the assistant calls report_memory_use at session end

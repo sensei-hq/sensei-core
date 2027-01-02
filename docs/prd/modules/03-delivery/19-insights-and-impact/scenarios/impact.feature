@@ -1,30 +1,33 @@
 Feature: Insights & Impact — the impact endpoint and the unbuilt tables
  
-   # gap: sensei#155 (was NO TEST: get_project_impact_endpoint)
+  # gap: sensei#155
    Scenario: the workspace impact endpoint returns the verdict, trend and source memory
     Given a workspace with FTR history and a verdict
     When the impact endpoint is called
     Then it returns the verdict, the trend markers and the source memory link
 
-  # gap: sensei#155 (was NO TEST: list_impact_verdicts)
+  # gap: sensei#155
   Scenario: listing impact verdicts returns the workspace's verdicts
     Given a workspace with several impact verdicts
     When the list endpoint is called
     Then it returns all verdicts
 
-  # gap: sensei#155 (was NO TEST: create_impact_verdict)
+  # pinned: verdict_create_links_a_memory
+  # gap: sensei#155
   Scenario: creating an impact verdict stores it
     Given a workspace
     When an impact verdict is created
     Then it is stored and can be listed
 
-  # gap: sensei#155 (was NO TEST: decide_impact_verdict)
+  # pinned: verdict_success_reinforces_and_failure_retires
+  # pinned: verdict_mixed_keeps_and_suggests_retire
+  # gap: sensei#155
   Scenario: deciding an impact verdict updates its state
     Given a pending impact verdict
     When it is decided
     Then its state updates
 
-  # gap: sensei#155 (was NO TEST: tool_insights_endpoint)
+  # gap: sensei#155
   Scenario: the observatory tool-insights endpoint returns tool-level insights
     Given tool usage and verdict data
     When the tool-insights endpoint is called
