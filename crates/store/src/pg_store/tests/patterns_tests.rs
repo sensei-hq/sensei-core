@@ -340,3 +340,42 @@ async fn derived_patterns_auto_promote_after_consistent_usage_store() {
         .await
         .ok();
 }
+
+#[tokio::test]
+async fn pattern_choice_read_back_and_never_reasked() {
+    // M10/#112: record a choice, read it back (the next session's
+    // lookup), and confirm a re-choice replaces the single row.
+    let s = pg_store().await;
+    let suffix = format!("pat_choice_{}", uuid::Uuid::new_v4());
+    let (proj_id, _fid) = create_test_workspace_and_folder(&s, &suffix).await;
+    assert_eq!(s.pattern_choice(&proj_id, "caching-layer").await.unwrap(), None);
+
+    s.record_pattern_choice(&proj_id, "caching-layer", "redis").await.unwrap();
+    assert_eq!(
+        s.pattern_choice(&proj_id, "caching-layer").await.unwrap().as_deref(),
+        Some("redis"),
+        "read back instead of re-asked"
+    );
+
+    s.record_pattern_choice(&proj_id, "caching-layer", "in-process lru").await.unwrap();
+    assert_eq!(
+        s.pattern_choice(&proj_id, "caching-layer").await.unwrap().as_deref(),
+        Some("in-process lru"),
+        "a new choice replaces the old one"
+    );
+    let n: (i64,) = sqlx_core::query_as::query_as(
+        "SELECT count(*) FROM sensei.pattern_choices WHERE workspace_id = $1 AND decision_key = $2",
+    )
+    .bind(proj_id)
+    .bind("caching-layer")
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(n.0, 1, "still one row per decision key");
+
+    sqlx_core::query::query("DELETE FROM sensei.workspaces WHERE id = $1")
+        .bind(proj_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}

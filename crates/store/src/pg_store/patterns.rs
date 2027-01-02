@@ -952,6 +952,49 @@ impl PgStore {
         Ok(updated.rows_affected() as u32)
     }
 
+    /// Record (or replace) a user's architectural-option choice
+    /// (M10, sensei-core#112). One row per (workspace, decision_key):
+    /// a new choice updates the existing row in place.
+    pub async fn record_pattern_choice(
+        &self,
+        workspace_id: &uuid::Uuid,
+        decision_key: &str,
+        choice: &str,
+    ) -> Result<(), String> {
+        sqlx_core::query::query(
+            "INSERT INTO sensei.pattern_choices (workspace_id, decision_key, choice)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (workspace_id, decision_key)
+             DO UPDATE SET choice = EXCLUDED.choice, chosen_at = now()",
+        )
+        .bind(workspace_id)
+        .bind(decision_key)
+        .bind(choice)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Read back a recorded architectural-option choice, if any — the
+    /// read-back a new session performs instead of re-asking.
+    pub async fn pattern_choice(
+        &self,
+        workspace_id: &uuid::Uuid,
+        decision_key: &str,
+    ) -> Result<Option<String>, String> {
+        let row: Option<(String,)> = sqlx_core::query_as::query_as(
+            "SELECT choice FROM sensei.pattern_choices
+              WHERE workspace_id = $1 AND decision_key = $2",
+        )
+        .bind(workspace_id)
+        .bind(decision_key)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row.map(|(c,)| c))
+    }
+
     pub async fn promote_pattern(&self, id: &uuid::Uuid, lifecycle: &str) -> Result<(), String> {
         sqlx_core::query::query(
             "UPDATE inference.detected_patterns SET lifecycle = $2::sensei.pattern_lifecycle, modified_at = now() WHERE id = $1"

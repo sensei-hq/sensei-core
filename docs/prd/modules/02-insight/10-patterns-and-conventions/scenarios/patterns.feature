@@ -106,7 +106,7 @@ Feature: Patterns & Conventions — five sources, the MCP surface, anti-patterns
     Then it surfaces as a derived pattern
     And can be auto-promoted with a user override
 
-  # gap: sensei-core#112 (M10)
+  # pinned: pattern_choice_read_back_and_never_reasked
   Scenario: an architectural option is stored and read back, never re-asked
     Given a chosen architectural option
     When the next session starts
