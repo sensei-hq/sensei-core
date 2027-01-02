@@ -30,6 +30,31 @@ pub struct Deployment {
     pub closes_bug_ticket: bool,
 }
 
+/// A git release tag as the fallback reader sees it (#108 D-1):
+/// the tag name, the commit it points at, and when that commit landed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagRef {
+    pub name: String,
+    pub commit_sha: String,
+    pub commit_time: i64,
+}
+
+/// Tag fallback (#108): release tags become deployments when no forge
+/// deployment record exists. A tag proves a release was cut at the
+/// commit's time — `deployed_at` is the commit time (the only honest
+/// timestamp a tag carries) and no tag-derived deployment closes a bug
+/// ticket by itself. No tags ⇒ empty vec ⇒ keys read "not measured".
+pub fn tag_deployments(tags: &[TagRef]) -> Vec<Deployment> {
+    tags.iter()
+        .map(|t| Deployment {
+            id: t.name.clone(),
+            commit_time: t.commit_time,
+            deployed_at: t.commit_time,
+            closes_bug_ticket: false,
+        })
+        .collect()
+}
+
 /// One production incident linked to a deployment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Incident {
@@ -460,5 +485,24 @@ mod tests {
             .execute(pg.pool())
             .await
             .ok();
+    }
+
+    #[test]
+    fn tags_become_deployments_and_no_tags_is_not_measured() {
+        // #108 D-1 fallback: tags map 1:1 with deployed_at = commit_time;
+        // an empty tag set yields an empty sample, and compute_keys
+        // reads that as None ("not measured"), never zero.
+        let tags = vec![
+            TagRef { name: "v1.2.0".into(), commit_sha: "abc".into(), commit_time: 100 },
+            TagRef { name: "v1.3.0".into(), commit_sha: "def".into(), commit_time: 200 },
+        ];
+        let deps = tag_deployments(&tags);
+        assert_eq!(deps.len(), 2);
+        assert_eq!(deps[0].id, "v1.2.0");
+        assert_eq!(deps[0].deployed_at, 100);
+        assert!(!deps[0].closes_bug_ticket);
+        assert!(tag_deployments(&[]).is_empty());
+        let keys = compute_keys(&[], &[], 30.0, false);
+        assert_eq!(keys.deployment_frequency_per_day, None);
     }
 }

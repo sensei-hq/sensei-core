@@ -19,6 +19,7 @@ pub mod command_approvals_tests;
 pub mod command_catalogue_tests;
 pub mod config_tests;
 pub mod delivery_tests;
+pub mod deployments_tests;
 pub mod dojo_tests;
 pub mod gateway_tests;
 pub mod graph_tests;

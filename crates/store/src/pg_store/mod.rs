@@ -573,6 +573,8 @@ mod command_catalogue;
 mod commands;
 mod config;
 pub mod delivery;
+pub mod deployments;
+pub use deployments::{DeploymentRecord, DeploymentWrite};
 mod dojo;
 mod extensions;
 pub mod folders;
