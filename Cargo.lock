@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "dojo-protocol"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "serde",
  "serde_json",
@@ -4440,7 +4440,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-engine"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "async-trait",
  "axum",
@@ -4487,7 +4487,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-foundation"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4525,7 +4525,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-indexer"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "async-trait",
  "cc",
@@ -4625,7 +4625,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-logger"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "chrono",
  "reqwest 0.12.28",
@@ -4638,7 +4638,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-model"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4663,7 +4663,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-store"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4688,7 +4688,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-transcript"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "chrono",
  "dirs",
@@ -4705,7 +4705,7 @@ dependencies = [
 
 [[package]]
 name = "sensei-transcript-formats"
-version = "0.29.57"
+version = "0.29.58"
 dependencies = [
  "serde_json",
 ]
