@@ -2219,6 +2219,15 @@ pub struct NodeSearch<'a> {
     pub max_distance: f64,
 }
 
+/// The structural search arm's question (sensei-core#93): call-graph
+/// neighbours of `seed_ids`, restricted to `kinds`, folded by folder.
+pub struct StructuralNeighbours<'a> {
+    pub folder_ids: &'a [uuid::Uuid],
+    pub seed_ids: &'a [uuid::Uuid],
+    pub kinds: &'a [&'a str],
+    pub limit: i64,
+}
+
 // Read by `logs.rs`.
 /// A filter over `public.logs`, as [`PgStore::query_logs`] applies it. A `None` filter matches all.
 pub struct LogQuery<'a> {

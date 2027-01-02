@@ -1,16 +1,22 @@
 # 探 · Pipeline · Semantic search
 
-> **Status: roadmap (partial).** Semantic (pgvector) + structural (call-graph) + RRF fusion
-> are real and beat grep for embedded symbols, but as of 2026-08-05 the owner files/tables
-> below **do not exist** (`search/hybrid.rs`, `sensei.node_fts`, `node_embeddings`): there is
-> **no FTS**, the lexical arm is a `name LIKE`, the MCP `search` is a keyword router, and
-> embedding coverage is 26%. Verify against the code. See the
-> [indexer capability roadmap](../../history/analysis/2026-08-05-indexer-capability-coverage.md).
+> **Status: implemented core-side (2026-12-31, sensei-core#93).** The vector
+> store is a COLUMN, not the table below: `sensei.nodes.embedding vector(384)`
+> with HNSW cosine index (`nodes_embedding_hnsw`). Arms in core:
+> semantic (`PgStore::semantic_search_nodes`), lexical (`rank_bm25` pg
+> function — not `name LIKE`, and not FTS: there is still no tsvector
+> arm), structural (`PgStore::structural_neighbours`, call-graph
+> neighbours weighted by edge count). Fusion: N-arm reciprocal-rank in
+> `engine::analysis::fusion` (k=60, empty arms degrade exactly); the
+> daemon's existing two-arm `fuse_rankings` (sensei `query.rs`) is the
+> instance in production today — adopting the structural arm there is
+> tracked sensei-side. Embedding coverage is a data property (analyzer
+> tick), not a schema property.
 
 **Owner files:**
-- Search: `crates/senseid/src/search/hybrid.rs`
-- Full-text index: `sensei.node_fts` (pg tsvector)
-- Vector index: `sensei.node_embeddings` (pgvector)
+- Search fusion (core): `crates/engine/src/analysis/fusion.rs`; daemon composition: sensei `crates/senseid/src/api/handlers/query.rs`
+- Full-text index: **none** — lexical arm is the `rank_bm25` pg function; a tsvector FTS arm does not exist
+- Vector index: `sensei.nodes.embedding vector(384)` + HNSW (column, not a `node_embeddings` table)
 - Structural: derived from `sensei.nodes` + `sensei.edges`
 - Grep fallback: `crates/senseid/src/search/grep_fallback.rs`
 - MCP: `crates/mcp/src/tools/search.rs`
@@ -46,9 +52,9 @@ Kanji is 探 — *to search / seek*.
 
 - `sensei.node_fts` — one row per node with `tsvector` over
   name + doc + inline comments + body summary.
-- `sensei.node_embeddings` — one row per node with an embedding
-  (via `pipeline/inferencing` `embedding` chain — currently
-  `nomic-embed-text` locally).
+- Embeddings live on `sensei.nodes.embedding` (one value per embedded
+  node, via the `pipeline/inferencing` `embedding` chain — currently
+  `nomic-embed-text` locally); HNSW cosine index serves the arm.
 - Incremental — capture / watcher invalidates changed nodes;
   re-embed happens on the analyzer tick for changed nodes only.
 
@@ -125,7 +131,7 @@ mcp_call search --query="auth refresh" --project=sensei --max_results=5 \
 
 # What's index coverage?
 psql -A -t -c "select
-    (select count(*) from sensei.node_embeddings) * 100.0 /
+    (select count(*) from sensei.nodes where embedding is not null) * 100.0 /
     (select count(*) from sensei.nodes) as pct_embedded" -d sensei
 ```
 

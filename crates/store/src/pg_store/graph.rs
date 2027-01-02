@@ -1374,6 +1374,52 @@ impl PgStore {
         Ok(rows)
     }
 
+    /// The structural arm of hybrid search (sensei-core#93): nodes
+    /// adjacent to any seed in the call graph — callees AND callers,
+    /// since "where do we do X" is answered by both directions —
+    /// weighted by edge count, seeds themselves excluded.
+    ///
+    /// Empty seeds (or folders, or kinds) are an empty answer, never an
+    /// error: a query whose other arms produced nothing has no seeds to
+    /// expand, and the fusion layer degrades to those arms alone.
+    /// Ranking by weight is the arm's whole opinion; reciprocal-rank
+    /// fusion (`engine::analysis::fusion`) turns this order into the
+    /// structural contribution.
+    pub async fn structural_neighbours(
+        &self,
+        q: &StructuralNeighbours<'_>,
+    ) -> Result<Vec<(uuid::Uuid, String, Option<String>, i64)>, String> {
+        let &StructuralNeighbours { folder_ids, seed_ids, kinds, limit } = q;
+        if folder_ids.is_empty() || seed_ids.is_empty() || kinds.is_empty() || limit <= 0 {
+            return Ok(Vec::new());
+        }
+        let kind_strs: Vec<String> = kinds.iter().map(|k| k.to_string()).collect();
+        let rows: Vec<(uuid::Uuid, String, Option<String>, i64)> = sqlx_core::query_as::query_as(
+            "SELECT n.id, n.name, np.file_path, count(*)::bigint AS weight
+                   FROM sensei.edges e
+                   JOIN sensei.nodes n
+                     ON n.id = CASE WHEN e.source_id = ANY($2::uuid[]) THEN e.target_id
+                                    ELSE e.source_id END
+                   LEFT JOIN sensei.node_paths np ON np.node_id = n.id
+                  WHERE e.folder_id = ANY($1::uuid[])
+                    AND n.folder_id = ANY($1::uuid[])
+                    AND n.kind::text = ANY($3::text[])
+                    AND n.id <> ALL($2::uuid[])
+                    AND (e.source_id = ANY($2::uuid[]) OR e.target_id = ANY($2::uuid[]))
+                  GROUP BY n.id, n.name, np.file_path
+                  ORDER BY weight DESC, n.name
+                  LIMIT $4",
+        )
+        .bind(folder_ids)
+        .bind(seed_ids)
+        .bind(kind_strs)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("structural_neighbours: {e}"))?;
+        Ok(rows)
+    }
+
     /// Cosine distance from `query_embedding` to each of `node_ids`.
     ///
     /// The lexical search arm matches by substring, so it returns rows carrying

@@ -95,3 +95,24 @@ Feature: MCP & Context Delivery — hybrid search, ranking and the grep fallback
     Given a workspace whose edges are thin
     When a structural search finds nothing
     Then the response says coverage is thin rather than "no callers"
+
+  # pinned: structural_neighbours_ranks_by_weight_and_excludes_seeds
+  Scenario: the structural arm ranks call-graph neighbours by weight
+    Given seed nodes with callers and callees in the graph
+    When the structural arm expands the seeds
+    Then neighbours touching seeds most often rank first
+    And the seeds themselves are not their own neighbours
+
+  # pinned: structural_neighbours_ranks_by_weight_and_excludes_seeds
+  Scenario: no seeds yields no structural candidates, never an error
+    Given a query whose other arms found nothing
+    When the structural arm is asked anyway
+    Then it answers empty
+    And fusion degrades to the remaining arms
+
+  # pinned: a_third_structural_arm_can_lift_a_shared_hit_to_the_top
+  Scenario: three arms fused lift the hit two arms agree on
+    Given lexical, semantic and structural rankings over the same ids
+    When the arms are fused by reciprocal rank
+    Then the hit ranked by the structural arm and one other arm outranks
+      a hit the structural arm ranks second

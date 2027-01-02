@@ -2936,3 +2936,84 @@ async fn a_workspaces_duplicates_are_its_repositories_measured_groups() {
 
     crate::pg_store::test_support::cleanup_metrics_fixture(&s, &ws, Some(&fid), &[]).await;
 }
+
+/// The structural arm (sensei-core#93): call-graph neighbours of seed
+/// nodes, weighted by edge count, seeds themselves excluded, kind
+/// filter honoured, empty seeds an empty answer (never an error).
+#[tokio::test]
+async fn structural_neighbours_ranks_by_weight_and_excludes_seeds() {
+    let s = pg_store().await;
+    let fid = create_test_folder(&s, &format!("struct_{}", uuid::Uuid::new_v4())).await;
+    macro_rules! seed_fn {
+        ($name:literal) => {
+            crate::pg_store::test_support::seed_node(
+                &s,
+                &fid,
+                "function",
+                $name,
+                &format!("src/{}.rs", $name),
+                None,
+                Some(&format!("fn {}()", $name)),
+                Some(1),
+                Some(5),
+            )
+            .await
+            .unwrap()
+        };
+    }
+    let hub = seed_fn!("hub");
+    let leaf_a = seed_fn!("leaf_a");
+    let leaf_b = seed_fn!("leaf_b");
+    let other = crate::pg_store::test_support::seed_node(
+        &s,
+        &fid,
+        "struct",
+        "Other",
+        "src/other.rs",
+        None,
+        None,
+        Some(1),
+        Some(5),
+    )
+    .await
+    .unwrap();
+    for (src, dst) in [(hub, leaf_a), (hub, leaf_b), (leaf_b, hub), (other, hub)] {
+        sqlx_core::query::query(
+            "INSERT INTO sensei.edges(folder_id, source_id, target_id, kind) \
+             VALUES ($1, $2, $3, 'calls'::sensei.edge_kind)",
+        )
+        .bind(fid)
+        .bind(src)
+        .bind(dst)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    }
+
+    let out = s
+        .structural_neighbours(&crate::pg_store::StructuralNeighbours {
+            folder_ids: &[fid],
+            seed_ids: &[hub],
+            kinds: &["function"],
+            limit: 10,
+        })
+        .await
+        .unwrap();
+    let names: Vec<&str> = out.iter().map(|r| r.1.as_str()).collect();
+    assert_eq!(names, ["leaf_b", "leaf_a"], "weight DESC, seeds and struct kind excluded: {out:?}");
+    assert_eq!(out[0].3, 2, "leaf_b touches hub twice (out + in)");
+    assert_eq!(out[1].3, 1);
+
+    let empty = s
+        .structural_neighbours(&crate::pg_store::StructuralNeighbours {
+            folder_ids: &[fid],
+            seed_ids: &[],
+            kinds: &["function"],
+            limit: 10,
+        })
+        .await
+        .unwrap();
+    assert!(empty.is_empty(), "no seeds, no structural candidates");
+
+    s.delete_nodes_by_folder(&fid).await.unwrap();
+}
