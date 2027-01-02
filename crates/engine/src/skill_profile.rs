@@ -20,17 +20,28 @@ pub struct Episode {
     pub stage: Option<String>,
     pub facets: Vec<(String, u8)>,
     pub friction_tags: Vec<String>,
+    /// Outcome linkage (B3/F15, #46): the facet analyzer judged the
+    /// goal achieved (`completed`/`mostly_achieved`), the session's
+    /// token spend, and the files it edited — the inputs the
+    /// cost-per-result and fast-accept signals read.
+    pub accepted: bool,
+    pub tokens: i64,
+    pub files_edited: Vec<String>,
 }
 
 /// Build an [`Episode`] from stored parts: the `props.process.facets`
 /// object (`{"F08": {"level": "L2"}}`) is parsed defensively — unknown
 /// facet ids and levels outside `L1..L3` are dropped, never trusted.
+#[allow(clippy::too_many_arguments)]
 pub fn episode_from_parts(
     session_ref: &str,
     started_at: DateTime<Utc>,
     stage: Option<String>,
     facets_json: &serde_json::Value,
     friction_tags: Vec<String>,
+    accepted: bool,
+    tokens: i64,
+    files_edited: Vec<String>,
 ) -> Episode {
     let mut facets = Vec::new();
     if let Some(obj) = facets_json.as_object() {
@@ -47,7 +58,37 @@ pub fn episode_from_parts(
             }
         }
     }
-    Episode { session_ref: session_ref.to_string(), started_at, stage, facets, friction_tags }
+    Episode {
+        session_ref: session_ref.to_string(),
+        started_at,
+        stage,
+        facets,
+        friction_tags,
+        accepted,
+        tokens,
+        files_edited,
+    }
+}
+
+/// Fast-accept-then-rework (B3/F15, #46): an accepted episode whose
+/// edited files are edited again by a LATER episode. Returns the
+/// session_refs of the reworked accepts (each once).
+pub fn fast_accept_rework(episodes: &[&Episode]) -> std::collections::HashSet<String> {
+    let mut sorted: Vec<&Episode> = episodes.to_vec();
+    sorted.sort_by_key(|e| e.started_at);
+    let mut flagged = std::collections::HashSet::new();
+    for (i, earlier) in sorted.iter().enumerate() {
+        if !earlier.accepted || earlier.files_edited.is_empty() {
+            continue;
+        }
+        let later_edits_same = sorted[i + 1..]
+            .iter()
+            .any(|later| later.files_edited.iter().any(|f| earlier.files_edited.contains(f)));
+        if later_edits_same {
+            flagged.insert(earlier.session_ref.clone());
+        }
+    }
+    flagged
 }
 
 /// Aggregate episodes into the doc-02 profile export for `subject`
@@ -160,15 +201,35 @@ pub fn build_profile(subject: &str, episodes: &[Episode], now: DateTime<Utc>) ->
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     ranked.truncate(5);
 
+    // Outcome linkage (B3/F15, #46): accepted episodes in-window;
+    // cost per accepted result is their token spend per head; a
+    // fast-accept is an accepted episode whose files get edited
+    // again in a later episode (rework). No accepted episodes ⇒
+    // honestly null, never estimated.
+    let reworked = fast_accept_rework(&in_window);
+    let accepted_eps: Vec<_> = in_window.iter().filter(|e| e.accepted).collect();
+    let first_try_rate = if accepted_eps.is_empty() {
+        serde_json::Value::Null
+    } else {
+        let clean = accepted_eps.iter().filter(|e| !reworked.contains(&e.session_ref)).count();
+        serde_json::json!(clean as f64 / accepted_eps.len() as f64)
+    };
+    let cost_per_result = if accepted_eps.is_empty() {
+        serde_json::Value::Null
+    } else {
+        let total: i64 = accepted_eps.iter().map(|e| e.tokens).sum();
+        serde_json::json!(total as f64 / accepted_eps.len() as f64)
+    };
+    let fast_accept_rework_count = reworked.len() as i64;
+
     json!({
         "subject": subject,
         "window_days": 90,
         "facets": facets_out,
         "outcomes": {
-            // Outcome linkage signals (accepted-work) are B3b; until they
-            // exist these stay honestly null, never estimated.
-            "first_try_rate": null,
-            "cost_per_result": null,
+            "first_try_rate": first_try_rate,
+            "cost_per_result": cost_per_result,
+            "fast_accept_rework": fast_accept_rework_count,
         },
         "friction_top": ranked
             .iter()
@@ -193,6 +254,24 @@ mod tests {
             stage: stage.map(str::to_string),
             facets: facets.iter().map(|(f, l)| (f.to_string(), *l)).collect(),
             friction_tags: Vec::new(),
+            accepted: false,
+            tokens: 0,
+            files_edited: vec![],
+        }
+    }
+
+    fn ep_outcome(
+        ref_: &str,
+        days_ago: i64,
+        accepted: bool,
+        tokens: i64,
+        files: &[&str],
+    ) -> Episode {
+        Episode {
+            accepted,
+            tokens,
+            files_edited: files.iter().map(|f| f.to_string()).collect(),
+            ..ep(ref_, days_ago, Some("build"), &[])
         }
     }
 
@@ -318,7 +397,32 @@ mod tests {
             "F02": {"level": 2},
             "F03": "junk",
         });
-        let e = episode_from_parts("s", now(), None, &json, vec![]);
+        let e = episode_from_parts("s", now(), None, &json, vec![], false, 0, vec![]);
         assert_eq!(e.facets, vec![("F08".to_string(), 2)]);
+    }
+    #[test]
+    fn outcomes_link_cost_and_fast_accept_rework_over_accepted_episodes() {
+        // B3/F15 (#46): cost per accepted result = accepted episodes'
+        // tokens per head; fast-accept = accepted then same file
+        // edited again later; first_try_rate excludes reworked accepts.
+        let eps = vec![
+            ep_outcome("s1", 30, true, 1000, &["auth/login.ts"]),
+            ep_outcome("s2", 20, true, 3000, &["auth/session.ts"]),
+            ep_outcome("s3", 10, false, 500, &["auth/login.ts"]),
+            ep_outcome("s4", 5, true, 2000, &["web/app.ts"]),
+        ];
+        let p = build_profile("git:a@b.c", &eps, now());
+        assert_eq!(p["outcomes"]["cost_per_result"], 2000.0, "6000 tokens / 3 accepted");
+        assert_eq!(p["outcomes"]["fast_accept_rework"], 1, "s1 reworked by s3");
+        assert_eq!(p["outcomes"]["first_try_rate"], 2.0 / 3.0);
+    }
+
+    #[test]
+    fn outcomes_stay_null_without_accepted_episodes() {
+        let eps = vec![ep_outcome("s1", 1, false, 900, &["a.rs"])];
+        let p = build_profile("git:a@b.c", &eps, now());
+        assert_eq!(p["outcomes"]["cost_per_result"], serde_json::Value::Null);
+        assert_eq!(p["outcomes"]["first_try_rate"], serde_json::Value::Null);
+        assert_eq!(p["outcomes"]["fast_accept_rework"], 0);
     }
 }

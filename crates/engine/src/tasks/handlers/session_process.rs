@@ -262,6 +262,7 @@ pub fn tool_event_signals(events: &[ToolEventFact]) -> serde_json::Value {
     let mut edits_before_read = 0usize;
     let mut files_before_read: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut touched: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut edited: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut switches = 0usize;
     let mut prev_file: Option<&str> = None;
     for ev in events {
@@ -276,6 +277,7 @@ pub fn tool_event_signals(events: &[ToolEventFact]) -> serde_json::Value {
                 seen_read.insert(file);
             }
             ToolKind::Edit => {
+                edited.insert(file);
                 if !seen_read.contains(file) {
                     edits_before_read += 1;
                     files_before_read.insert(file);
@@ -284,12 +286,17 @@ pub fn tool_event_signals(events: &[ToolEventFact]) -> serde_json::Value {
             ToolKind::Other => {}
         }
     }
+    let mut files_edited: Vec<&str> = edited.into_iter().collect();
+    files_edited.sort_unstable();
     serde_json::json!({
         "events_total": events.len(),
         "edits_before_first_read": edits_before_read,
         "files_edited_before_read": files_before_read.len(),
         "distinct_files_touched": touched.len(),
         "file_switches": switches,
+        // Stored for the cross-episode fast-accept signal (B3/F15,
+        // #46): which files this session actually edited.
+        "files_edited": files_edited,
     })
 }
 

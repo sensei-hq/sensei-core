@@ -25,6 +25,11 @@ pub struct SkillEpisodeRow {
     pub stage: Option<String>,
     pub facets: serde_json::Value,
     pub friction_tags: Vec<String>,
+    /// B3/F15 outcome inputs (#46): goal judged achieved, token
+    /// spend (in+out), and the files this session edited.
+    pub accepted: bool,
+    pub tokens: i64,
+    pub files_edited: Vec<String>,
 }
 
 #[allow(dead_code, clippy::type_complexity)]
@@ -1885,13 +1890,21 @@ impl PgStore {
             Option<String>,
             Option<serde_json::Value>,
             Vec<String>,
+            Option<String>,
+            i64,
+            Vec<String>,
         )> = sqlx_core::query_as::query_as(
             "SELECT s.client_session_id, s.started_at, f.stage::text,
                     s.props->'process'->'facets',
                     (SELECT coalesce(array_agg(t.value ORDER BY t.value), ARRAY[]::text[])
                        FROM activity.session_facet_tags t
                       WHERE t.session_id = s.client_session_id
-                        AND t.kind = 'friction'::sensei.facet_tag_kind)
+                        AND t.kind = 'friction'::sensei.facet_tag_kind),
+                    f.goal_outcome::text,
+                    (coalesce(s.tokens_in, 0) + coalesce(s.tokens_out, 0)),
+                    (SELECT coalesce(array_agg(v ORDER BY v), ARRAY[]::text[])
+                       FROM jsonb_array_elements_text(
+                           s.props #> '{process,signals,files_edited}') v)
                FROM activity.sessions s
                LEFT JOIN activity.session_facets f ON f.session_id = s.client_session_id
               WHERE s.workspace_id = $1 AND s.props ? 'process'
@@ -1904,13 +1917,32 @@ impl PgStore {
         .map_err(|e| e.to_string())?;
         Ok(rows
             .into_iter()
-            .map(|(session_ref, started_at, stage, facets, friction_tags)| SkillEpisodeRow {
-                session_ref,
-                started_at,
-                stage,
-                facets: facets.unwrap_or_else(|| serde_json::json!({})),
-                friction_tags,
-            })
+            .map(
+                |(
+                    session_ref,
+                    started_at,
+                    stage,
+                    facets,
+                    friction_tags,
+                    outcome,
+                    tokens,
+                    files_edited,
+                )| {
+                    SkillEpisodeRow {
+                        session_ref,
+                        started_at,
+                        stage,
+                        facets: facets.unwrap_or_else(|| serde_json::json!({})),
+                        friction_tags,
+                        accepted: matches!(
+                            outcome.as_deref(),
+                            Some("completed" | "mostly_achieved")
+                        ),
+                        tokens,
+                        files_edited,
+                    }
+                },
+            )
             .collect())
     }
 

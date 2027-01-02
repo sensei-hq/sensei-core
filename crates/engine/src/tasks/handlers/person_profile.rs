@@ -50,6 +50,9 @@ pub async fn materialize_person_profile(ctx: &TaskContext, task: &Task) -> Resul
                 r.stage.clone(),
                 &r.facets,
                 r.friction_tags.clone(),
+                r.accepted,
+                r.tokens,
+                r.files_edited.clone(),
             )
         })
         .collect();
