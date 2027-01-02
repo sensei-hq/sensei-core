@@ -28,12 +28,30 @@ Feature: Resource guardrails — the daemon refuses work it cannot finish safely
     And user-facing reads (graph queries) stay responsive throughout
     And when pressure subsides, indexing resumes to completion
 
-  # gap: sensei-core#53
-  Scenario: guardrail thresholds have one home and doctor agrees with enforcement
-    Given a threshold configured in one place
-    When doctor evaluates disk and memory health
-    Then doctor's verdict matches what enforcement would do at that moment
-    And no second, divergent threshold exists in the diagnostics path
+  # pinned: assess_trips_on_either_bound_critical_first
+  Scenario: thresholds have one home; assessment trips on either bound, critical first
+    Given thresholds defined once (bytes and fraction bounds, warn and critical)
+    When a volume measurement is assessed
+    Then breaching either bound trips its level
+    And critical is reported over warn when both trip
+    And no second, divergent threshold set exists in the diagnostics path
+    # Doctor/health surfacing of this verdict is the sensei-side slice.
+
+  # pinned: measure_footprint_breaks_out_logs_and_backups
+  Scenario: the sensei footprint is measurable by part
+    Given a sensei dir with logs, rotations and pre-reconcile backups
+    When the footprint is measured
+    Then total sensei-dir bytes, log bytes, backup bytes and backup count
+      are reported separately
+    And a builds-volume root, when given, is measured on its own
+
+  # pinned: backup_prune_candidates_keep_the_newest_never_zero
+  Scenario: backup pruning never candidates the newest backups
+    Given five pre-reconcile backups and a keep-newest of three
+    When prune candidates are computed
+    Then exactly the two oldest are candidates
+    And a keep setting of zero still protects the newest backup
+    And keeping more than exist candidates nothing
 
   # gap: sensei-core#53
   Scenario: the user is told, in the surface they are looking at, why work paused
