@@ -165,3 +165,110 @@ fn every_seeded_metric_carries_a_chart_and_detail_level_by_rule() {
         assert_eq!(detail, expect_detail, "{key}: detail_level follows the assignment rule");
     }
 }
+
+/// D-6 (sensei-core#101): the two defect shapes that already bit the
+/// registry — a caption describing a retired feed (#153) and a rating
+/// scale written in the wrong unit (#154) — generalised into one
+/// validation over every seeded row, so the NEXT defected caption or
+/// mismatched scale fails here instead of being silently repeated by
+/// the presentation. Rules are exactly the shapes measured true of the
+/// seed on 2026-12-31; the synthetic-row tests prove each rule fires.
+const RETIRED_FEED_TOKENS: &[&str] = &["task_executions", "process_file"];
+
+fn registry_defects(rows: &[serde_json::Value]) -> Vec<String> {
+    let mut defects = Vec::new();
+    for m in rows {
+        let key = text(m, "key");
+        for field in ["formula", "description", "how_to_read"] {
+            let t = text(m, field).to_lowercase();
+            for token in RETIRED_FEED_TOKENS {
+                if t.contains(token) {
+                    defects.push(format!("{key}: {field} advertises retired feed `{token}`"));
+                }
+            }
+        }
+        let Some(scale) = m["rating_scale"].as_array() else { continue };
+        let scale: Vec<f64> = scale.iter().filter_map(|t| t.as_f64()).collect();
+        if scale.len() != 5 {
+            defects.push(format!("{key}: rating_scale has {} bands, expected 5", scale.len()));
+            continue;
+        }
+        let direction = text(m, "direction");
+        let decreasing = scale.windows(2).all(|w| w[0] > w[1]);
+        let increasing = scale.windows(2).all(|w| w[0] < w[1]);
+        match direction.as_str() {
+            "lower_better" if !decreasing => {
+                defects.push(format!(
+                    "{key}: lower_better scale is not strictly decreasing: {scale:?}"
+                ));
+            }
+            "higher_better" if !increasing => {
+                defects.push(format!(
+                    "{key}: higher_better scale is not strictly increasing: {scale:?}"
+                ));
+            }
+            _ => {}
+        }
+        let unit = text(m, "unit");
+        let max = scale.iter().copied().fold(f64::MIN, f64::max);
+        // The #154 shape: minute-magnitude numbers (max 60) on a
+        // seconds-valued metric rated 87% of readings zero. A seconds
+        // scale that never reaches five minutes is minutes in disguise.
+        if unit.contains("second") && max < 300.0 {
+            defects.push(format!(
+                "{key}: seconds scale tops out at {max}, below five minutes — written in minutes?"
+            ));
+        }
+        if unit == "%" && max > 100.0 {
+            defects.push(format!("{key}: percent scale exceeds 100 (max {max})"));
+        }
+    }
+    defects
+}
+
+#[test]
+fn seeded_registry_has_no_defected_captions_or_scales() {
+    let defects = registry_defects(&registry());
+    assert!(defects.is_empty(), "defected registry rows: {defects:?}");
+}
+
+#[test]
+fn a_caption_naming_a_retired_feed_is_flagged() {
+    let mut rows = registry();
+    let churn = rows.iter_mut().find(|m| m["key"] == "churn_rate").expect("churn_rate");
+    churn["formula"] = serde_json::json!("count process_file task_executions per day");
+    let defects = registry_defects(&rows);
+    assert!(
+        defects.iter().any(|d| d.contains("churn_rate") && d.contains("retired feed")),
+        "the defect must be named, got: {defects:?}"
+    );
+}
+
+#[test]
+fn a_seconds_scale_written_in_minutes_is_flagged() {
+    let mut rows = registry();
+    let m = rows
+        .iter_mut()
+        .find(|r| r["key"] == "time_to_useful_result")
+        .expect("time_to_useful_result");
+    // The #154 shape: the same thresholds divided by 60 (minutes numbers
+    // on a seconds-valued metric) — everything past a minute scored 0.
+    m["rating_scale"] = serde_json::json!([60, 30, 15, 8, 4]);
+    let defects = registry_defects(&rows);
+    assert!(
+        defects.iter().any(|d| d.contains("time_to_useful_result") && d.contains("seconds scale")),
+        "the unit mismatch must be named, got: {defects:?}"
+    );
+}
+
+#[test]
+fn a_scale_fighting_its_direction_is_flagged() {
+    let mut rows = registry();
+    let m = rows.iter_mut().find(|r| r["key"] == "churn_rate").expect("churn_rate");
+    m["rating_scale"] = serde_json::json!([4, 8, 15, 25, 40]);
+    let defects = registry_defects(&rows);
+    assert!(
+        defects.iter().any(|d| d.contains("churn_rate") && d.contains("decreasing")),
+        "the inverted scale must be named, got: {defects:?}"
+    );
+}

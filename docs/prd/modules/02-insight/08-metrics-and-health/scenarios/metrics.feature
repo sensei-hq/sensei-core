@@ -155,7 +155,7 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When the design coverage is read
     Then the chart and intended level of detail are recorded
 
-  # gap: sensei-core#101 (D-6)
+  # pinned: seeded_registry_has_no_defected_captions_or_scales
   Scenario: defected metric captions and scales are not advertised
     Given a metric whose caption describes a retired feed
     And a metric whose rating scale is in the wrong unit
