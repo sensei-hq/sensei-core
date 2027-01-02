@@ -8,11 +8,13 @@
 
 pub mod acp;
 pub mod claude;
+pub mod drive;
 pub mod fallback;
 pub mod trait_def;
 
 pub use acp::{AcpObserveDriver, RelaySegment};
 pub use claude::ClaudeDriver;
+pub use drive::{AuthorStance, DriveEvent, DriveRun, drive_once};
 pub use fallback::{CoarseStatus, FallbackDriver};
 pub use trait_def::{DriveCapability, DriveStepError, DriveStepOutcome, RunDriver};
 

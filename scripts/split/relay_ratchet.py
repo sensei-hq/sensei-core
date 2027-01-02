@@ -32,7 +32,7 @@ CEILINGS = ROOT / "scripts/split/relay-ratchet.toml"
 
 # The add-on's own files: they leave whole, so they may name relay (spec §1.1, §2 (a)).
 RELAY_BOUND = [
-    "crates/relay/**",
+    "crates/relay/**", "crates/dojo-protocol/src/relay_inbox.rs",
     "crates/engine/src/relay_drivers/**", "crates/engine/src/dojo/relay_*.rs",
     "crates/senseid/src/api/handlers/relay.rs", "crates/senseid/src/store_tests/relay_*",
     "crates/dojo-protocol/src/relay.rs",
@@ -63,6 +63,7 @@ WORD = re.compile(r"relay", re.IGNORECASE)
 # relay — everything else in those files still counts.
 REGISTRATION_LINES = (
     re.compile(r"^\s*pub mod relay_drivers;\s*$"),
+    re.compile(r"^\s*pub mod relay_inbox;\s*$"),
     re.compile(r'^\s*\("relay_drivers", Layer::'),
 )
 

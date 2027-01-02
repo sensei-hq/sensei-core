@@ -187,7 +187,7 @@ Feature: Relay — the three relay drivers and the unbuilt desktop screen
     Then the driver carries the cmd
 
   # built in the dōjō, unverified in production (D27)
-  # gap: sensei-core#95
+  # gap: sensei#163
   Scenario: the mobile relay shows live drive progress
     Given a running drive
     When the dōjō's run detail opens
@@ -195,7 +195,7 @@ Feature: Relay — the three relay drivers and the unbuilt desktop screen
     Built at (app)/you/(inbox)/runs/[run_id] over v1/…/relay/session; no
     production run has been observed yet.
 
-  # gap: sensei-core#95
+  # gap: sensei#163
   Scenario: the desktop relay screen shows the plan and live drive
     Given a run with a registered plan
     When the desktop relay screen opens

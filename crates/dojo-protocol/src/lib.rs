@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// A run's status and its steps' state, shared by the daemon and the Dōjō.
+pub mod relay_inbox;
 pub mod runs;
 
 // ---------------------------------------------------------------------------

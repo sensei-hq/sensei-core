@@ -135,6 +135,36 @@ mod tests {
     }
 
     #[test]
+    fn segment_round_trips_phase_and_gate() {
+        let seg = RelaySegment {
+            content: "ship it".into(),
+            state: StepState::Active,
+            phase: Some("build".into()),
+            gate: Some(GateSeverity::Blocking),
+        };
+        let json = serde_json::to_string(&seg).unwrap();
+        let back: RelaySegment = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, seg);
+    }
+
+    #[test]
+    fn segment_carries_plan_metadata_and_omits_none() {
+        let seg = RelaySegment::new("publish", StepState::Pending);
+        let v = serde_json::to_value(&seg).unwrap();
+        assert!(v.get("phase").is_none(), "absent phase is omitted, not null: {v}");
+        assert!(v.get("gate").is_none(), "absent gate is omitted, not null: {v}");
+        assert_eq!(v["content"], "publish");
+        let with_meta = RelaySegment {
+            phase: Some("release".into()),
+            gate: Some(GateSeverity::Advisory),
+            ..seg
+        };
+        let v2 = serde_json::to_value(&with_meta).unwrap();
+        assert_eq!(v2["phase"], "release");
+        assert_eq!(v2["gate"], "advisory");
+    }
+
+    #[test]
     fn gate_severity_db_strings_match_ddl() {
         let expected = ["blocking", "advisory"];
         let got: Vec<&str> = GateSeverity::ALL.iter().map(|v| v.as_db_str()).collect();
@@ -282,10 +312,11 @@ impl RelayMessageDirection {
 }
 
 /// Lifecycle of a Relay inbox row (`dojo.relay_inbox_status`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelayInboxStatus {
     /// Awaiting the human.
+    #[default]
     Pending,
     /// A reply was recorded (the daemon consumes it to continue).
     Answered,
@@ -314,5 +345,25 @@ impl RelayInboxStatus {
 
     pub fn from_db_str(s: &str) -> Option<Self> {
         RelayInboxStatus::ALL.iter().copied().find(|v| v.as_db_str() == s)
+    }
+}
+
+/// One outline segment on the wire: a plan step the relay publishes and
+/// the host renders. Content + state always; phase and gate only when
+/// the publishing side states them (omitted, never null, when absent).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelaySegment {
+    pub content: String,
+    pub state: StepState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<GateSeverity>,
+}
+
+impl RelaySegment {
+    /// A bare segment: content + state, no phase, no gate.
+    pub fn new(content: impl Into<String>, state: StepState) -> Self {
+        Self { content: content.into(), state, phase: None, gate: None }
     }
 }

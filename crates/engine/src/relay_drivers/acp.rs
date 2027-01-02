@@ -10,6 +10,7 @@
 //! Drive-over-ACP is deferred (P5.2b in the design): `drive_step`
 //! returns Unsupported, today and by type.
 
+pub use dojo_protocol::runs::RelaySegment;
 use dojo_protocol::runs::StepState;
 
 use super::trait_def::{DriveCapability, DriveStepError, DriveStepOutcome, RunDriver};
@@ -18,16 +19,19 @@ use super::trait_def::{DriveCapability, DriveStepError, DriveStepOutcome, RunDri
 ///
 /// `meta` and `detail` are carried so the boundary is honest about what
 /// it refuses: the projection drops both, deliberately.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlanEntry {
     pub content: String,
     pub status: AcpPlanStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
 /// The ACP plan-entry statuses (`agent-client-protocol` 1.x).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AcpPlanStatus {
     Pending,
     InProgress,
@@ -50,18 +54,10 @@ impl AcpPlanStatus {
     }
 }
 
-/// A relay segment: the workspace-facing projection of one plan entry.
-/// Content + state only — by design there is nowhere else for detail
-/// or meta to hide.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RelaySegment {
-    pub content: String,
-    pub state: StepState,
-}
-
 /// A session update from an ACP agent. Only `Plan` projects; every
 /// other variant carries payloads the boundary must never workspace.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum SessionUpdate {
     Plan {
         entries: Vec<PlanEntry>,
@@ -95,10 +91,7 @@ pub fn acp_update_to_segments(update: &SessionUpdate) -> Vec<RelaySegment> {
     match update {
         SessionUpdate::Plan { entries } => entries
             .iter()
-            .map(|e| RelaySegment {
-                content: e.content.clone(),
-                state: e.status.to_segment_state(),
-            })
+            .map(|e| RelaySegment::new(e.content.clone(), e.status.to_segment_state()))
             .collect(),
         SessionUpdate::ToolCallUpdate { .. }
         | SessionUpdate::ToolCallUpdateVariant { .. }
@@ -157,9 +150,9 @@ mod tests {
         assert_eq!(
             segments,
             vec![
-                RelaySegment { content: "scan the repo".into(), state: StepState::Done },
-                RelaySegment { content: "write the walk".into(), state: StepState::Active },
-                RelaySegment { content: "publish".into(), state: StepState::Pending },
+                RelaySegment::new("scan the repo", StepState::Done),
+                RelaySegment::new("write the walk", StepState::Active),
+                RelaySegment::new("publish", StepState::Pending),
             ]
         );
     }
@@ -241,5 +234,24 @@ mod tests {
                 reason: "observe only — drive-over-ACP is deferred"
             })
         );
+    }
+    #[test]
+    fn session_update_round_trips_and_omits_none() {
+        let update = SessionUpdate::Plan {
+            entries: vec![PlanEntry {
+                content: "ship".into(),
+                status: AcpPlanStatus::InProgress,
+                meta: None,
+                detail: None,
+            }],
+        };
+        let v = serde_json::to_value(&update).unwrap();
+        let entry = &v["entries"][0];
+        assert!(
+            entry.get("meta").is_none() && entry.get("detail").is_none(),
+            "None omitted: {entry}"
+        );
+        let back: SessionUpdate = serde_json::from_value(v).unwrap();
+        assert_eq!(back, update);
     }
 }

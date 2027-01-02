@@ -72,37 +72,37 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When the outcome is mapped
     Then it is flagged
 
-  # gap: sensei-core#95 — was pinned: enabled_drive_with_stub_emits_feature_started_then_done (no test by that name; #81 sweep)
+  # pinned: enabled_drive_with_stub_emits_feature_started_then_done
   Scenario: enabled drive with a stub emits feature started then done
     Given SENSEI_RUN_DRIVE=1 and a stub agent
     When the drive runs
     Then it emits feature started then done
 
-  # gap: sensei-core#95 — was pinned: enabled_drive_blocked_by_ask_always_author_stance (no test by that name; #81 sweep)
+  # pinned: enabled_drive_blocked_by_ask_always_author_stance
   Scenario: enabled drive blocked by ask — always author stance
     Given the author stance is enforced
     When the drive asks
     Then it blocks
 
-  # gap: sensei-core#95 — was pinned: enabled_drive_without_project_flags_and_does_not_spawn (no test by that name; #81 sweep)
+  # pinned: enabled_drive_without_project_flags_and_does_not_spawn
   Scenario: enabled drive without a workspace flags and does not spawn
     Given a run with no workspace
     When the drive runs
     Then it flags and does not spawn
 
-  # gap: sensei-core#95 — was pinned: enabled_drive_with_empty_goal_flags (no test by that name; #81 sweep)
+  # pinned: enabled_drive_with_empty_goal_flags
   Scenario: enabled drive with an empty goal flags
     Given a run with an empty goal
     When the drive runs
     Then it flags
 
-  # gap: sensei-core#95 — was pinned: enabled_drive_nonzero_exit_flags_and_stays_running (no test by that name; #81 sweep)
+  # pinned: enabled_drive_nonzero_exit_flags_and_stays_running
   Scenario: enabled drive with non-zero exit flags and stays running
     Given a stub agent that exits non-zero
     When the drive runs
     Then it flags and the run stays running
 
-  # gap: sensei-core#95 — was pinned: limit_stub_script (no test by that name; #81 sweep)
+  # pinned: limit_stub_script
   Scenario: the limit stub script emits limit strings
     Given the limit stub script
     When it is run
@@ -444,55 +444,55 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When they are tested
     Then they work
 
-  # gap: sensei-core#95 — was pinned: session_update_round_trips_and_omits_none (no test by that name; #81 sweep)
+  # pinned: session_update_round_trips_and_omits_none
   Scenario: session update round-trips and omits None
     Given a session update with some None fields
     When it round-trips
     Then the None fields are omitted
 
-  # gap: sensei-core#95 — was pinned: segment_round_trips_phase_and_gate (no test by that name; #81 sweep)
+  # pinned: segment_round_trips_phase_and_gate
   Scenario: a segment round-trips with phase and gate
     Given a segment with phase and gate
     When it round-trips
     Then they are preserved
 
-  # gap: sensei-core#95 — was pinned: segment_carries_plan_metadata_and_omits_none (no test by that name; #81 sweep)
+  # pinned: segment_carries_plan_metadata_and_omits_none
   Scenario: a segment carries plan metadata and omits None
     Given a segment with plan metadata and None fields
     When it round-trips
     Then the metadata is preserved and None fields omitted
 
-  # gap: sensei-core#95 — was pinned: inbox_item_round_trips_and_defaults_pending (no test by that name; #81 sweep)
+  # pinned: inbox_item_round_trips_and_defaults_pending
   Scenario: an inbox item round-trips and defaults to pending
     Given an inbox item
     When it round-trips
     Then it defaults to pending
 
-  # gap: sensei-core#95 — was pinned: inbox_pull_round_trips_with_cursor (no test by that name; #81 sweep)
+  # pinned: inbox_pull_round_trips_with_cursor
   Scenario: an inbox pull round-trips with a cursor
     Given an inbox pull with a cursor
     When it round-trips
     Then the cursor is preserved
 
-  # gap: sensei-core#95 — was pinned: reply_round_trips (no test by that name; #81 sweep)
+  # pinned: reply_round_trips
   Scenario: a reply round-trips
     Given a reply
     When it round-trips
     Then it is preserved
 
-  # gap: sensei-core#95 — was pinned: inbox_ack_round_trips (no test by that name; #81 sweep)
+  # pinned: inbox_ack_round_trips
   Scenario: an inbox ack round-trips
     Given an inbox ack
     When it round-trips
     Then it is preserved
 
-  # gap: sensei-core#95 — was pinned: session_ack_round_trips (no test by that name; #81 sweep)
+  # pinned: session_ack_round_trips
   Scenario: a session ack round-trips
     Given a session ack
     When it round-trips
     Then it is preserved
 
-  # gap: sensei-core#95 — was pinned: segments_publish_round_trips (no test by that name; #81 sweep)
+  # pinned: segments_publish_round_trips
   Scenario: segments publish round-trips
     Given segments to publish
     When they round-trip
