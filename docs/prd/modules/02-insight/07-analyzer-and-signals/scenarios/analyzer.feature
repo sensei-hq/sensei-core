@@ -264,3 +264,13 @@ Feature: Session facet pass — the B1 writer inside the gated analyzer
     When its skill episodes are read
     Then only the scored session returns
     And it carries its facet calls, lifecycle stage and friction tags
+
+  # pinned: person_profile_roundtrips_and_sync_gate_follows_sharing_stance
+  Scenario: derived profile rows persist locally but sync only at derived sharing
+    Given a person with no stance set (private by default)
+    When a profile is derived and saved
+    Then the row reads back per (subject, workspace)
+    And re-derivation replaces it in place
+    And sync stays refused below sharing=derived
+    And sync is allowed once the stance resolves to derived
+    And the stored row carries levels, badges and refs — never prose

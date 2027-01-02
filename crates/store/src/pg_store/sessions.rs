@@ -1914,6 +1914,62 @@ impl PgStore {
             .collect())
     }
 
+    /// Materialise a derived profile row (B4b): upsert by (subject,
+    /// workspace), stamped with this derivation's generation time. The
+    /// profile is the doc-02 export shape — levels, badges, counts and
+    /// session refs; no transcript prose ever enters this table.
+    pub async fn save_person_profile(
+        &self,
+        subject: &str,
+        workspace_id: &uuid::Uuid,
+        profile: &serde_json::Value,
+    ) -> Result<(), String> {
+        sqlx_core::query::query(
+            "INSERT INTO activity.person_profiles (subject, workspace_id, profile)
+             VALUES ($1, $2, $3::jsonb)
+             ON CONFLICT (subject, workspace_id) DO UPDATE
+                SET profile = EXCLUDED.profile, generated_at = now(), updated_at = now()",
+        )
+        .bind(subject)
+        .bind(workspace_id)
+        .bind(profile)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// The materialised profile for (subject, workspace) with its
+    /// generation time, or `None` when none was ever derived (B4b).
+    pub async fn get_person_profile(
+        &self,
+        subject: &str,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<Option<(serde_json::Value, chrono::DateTime<chrono::Utc>)>, String> {
+        sqlx_core::query_as::query_as(
+            "SELECT profile, generated_at FROM activity.person_profiles
+              WHERE subject = $1 AND workspace_id = $2",
+        )
+        .bind(subject)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
+    /// The sync gate (B4b, doc 04): derived profile rows may leave the
+    /// machine only when the person's resolved sharing stance is
+    /// `derived`. No stance set resolves to the enum default (private)
+    /// — refused. Scoring and persistence run either way; this gates
+    /// only the sync read of the derived row.
+    pub async fn derived_sync_allowed(
+        &self,
+        user_key: &str,
+        folder_id: Option<&uuid::Uuid>,
+    ) -> Result<bool, String> {
+        Ok(self.resolve_stance(user_key, folder_id).await?.sharing == "derived")
+    }
+
     // ── Workspaces ──────────────────────────────────────────────────────
 
     /// Recent sessions for a workspace with the folder role they ran in (the

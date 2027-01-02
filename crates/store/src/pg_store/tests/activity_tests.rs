@@ -1545,6 +1545,68 @@ async fn file_state_distinguishes_missing_present_and_unknown() {
     }
 }
 
+/// B4b: derived profile rows round-trip per (subject, workspace) — a
+/// re-save replaces in place (one row), and the sharing gate refuses
+/// sync below `derived` (default private included) while allowing it at
+/// `derived`.
+#[tokio::test]
+async fn person_profile_roundtrips_and_sync_gate_follows_sharing_stance() {
+    let s = pg_store().await;
+    let (wid, _fid) =
+        create_test_workspace_and_folder(&s, &format!("prof_{}", uuid::Uuid::new_v4())).await;
+    let subject = format!("git:prof-{}@example.test", uuid::Uuid::new_v4());
+
+    assert!(
+        !s.derived_sync_allowed(&subject, None).await.unwrap(),
+        "no stance set = private default = no sync"
+    );
+
+    let v1 =
+        serde_json::json!({"subject": subject, "window_days": 90, "facets": {"F08": {"level": 1}}});
+    s.save_person_profile(&subject, &wid, &v1).await.unwrap();
+    let (got, gen_at) =
+        s.get_person_profile(&subject, &wid).await.unwrap().expect("saved row reads back");
+    assert_eq!(got["facets"]["F08"]["level"], 1);
+    assert!(gen_at.timestamp() > 0);
+
+    // Re-save replaces — still one row, new content.
+    let v2 =
+        serde_json::json!({"subject": subject, "window_days": 90, "facets": {"F08": {"level": 2}}});
+    s.save_person_profile(&subject, &wid, &v2).await.unwrap();
+    let (got2, _) = s.get_person_profile(&subject, &wid).await.unwrap().unwrap();
+    assert_eq!(got2["facets"]["F08"]["level"], 2, "re-derivation replaces the row");
+
+    // patterns is below derived: still no sync.
+    s.upsert_stance(&crate::pg_store::StanceRow {
+        user_key: &subject,
+        namespace_id: None,
+        autonomy: "run_freely",
+        sharing: "patterns",
+        review: "quorum",
+    })
+    .await
+    .unwrap();
+    assert!(
+        !s.derived_sync_allowed(&subject, None).await.unwrap(),
+        "patterns sharing does not carry derived rows"
+    );
+
+    // derived: sync allowed.
+    s.upsert_stance(&crate::pg_store::StanceRow {
+        user_key: &subject,
+        namespace_id: None,
+        autonomy: "run_freely",
+        sharing: "derived",
+        review: "quorum",
+    })
+    .await
+    .unwrap();
+    assert!(
+        s.derived_sync_allowed(&subject, None).await.unwrap(),
+        "sharing=derived is the sync gate"
+    );
+}
+
 /// B4a: the profile aggregation read — scored sessions in a workspace come
 /// back with their facet calls, lifecycle stage and friction tags; an
 /// unscored session (no props.process) is not an episode.
