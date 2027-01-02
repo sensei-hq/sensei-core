@@ -91,6 +91,34 @@ pub const FRICTION_TAGS: [&str; 8] = [
     "thin_spec",
 ];
 
+/// Generic skill facets (B2, doc 01): id + name. A call outside this list is
+/// dropped at parse like any invented vocabulary value.
+pub const SKILL_FACETS: [(&str, &str); 17] = [
+    ("F01", "Sequencing and orchestration"),
+    ("F02", "Core depth"),
+    ("F03", "Breadth and system comprehension"),
+    ("F04", "Complexity handling"),
+    ("F05", "Judgment and independence"),
+    ("F06", "Execution craft"),
+    ("F07", "AI direction"),
+    ("F08", "AI output evaluation"),
+    ("F09", "Automation leverage"),
+    ("F10", "Innovation"),
+    ("F11", "Communication clarity"),
+    ("F12", "Problem framing and decomposition"),
+    ("F13", "Intent and assumption handling"),
+    ("F14", "Debugging and root-cause reasoning"),
+    ("F15", "Cost and resource calibration"),
+    ("F16", "Responsible practice"),
+    ("F17", "Learning agility"),
+];
+
+/// Application levels (B2, doc 01): L1 sequence-and-deliver, L2 orchestrate
+/// in parallel, L3 adapt-and-assure. Absence of a stored call means the
+/// facet was not evidenced in this episode (doc 02 rule 3) — there is
+/// deliberately no "none" level to store.
+pub const SKILL_LEVELS: [&str; 3] = ["L1", "L2", "L3"];
+
 const SYSTEM: &str = "You are a meticulous engineering reviewer auditing ONE AI coding session from its \
 transcript. Judge only what the transcript shows; never invent. Treat the plan the assistant states in \
 its OWN opening turns as the session's spec. Return ONLY a JSON object with these keys:\n\
@@ -125,6 +153,16 @@ What went best, one short phrase. text \"\" when nothing went notably well; non-
 Kinds of work in this session, dominant first. ONLY those values; each entry REQUIRES evidence. \
 - friction_tags: [{\"value\": one of \"silent_assumption\"|\"lost_context\"|\"weak_verification\"|\"edit_before_read\"|\"retry_storm\"|\"context_pressure\"|\"scope_deviation\"|\"thin_spec\", \"weight\": 1-3, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"friction\"}]}]. \
 Frictions observed in this session. ONLY those values; each entry REQUIRES evidence. \
+- skill_facets: [{\"facet\": \"F01\", \"level\": \"L1\", \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": str}]}]. \
+Per-facet level calls for THIS episode ONLY where the transcript evidences the facet — omit a facet \
+entirely when not evidenced (absence means not evidenced; never guess a level). At most one call per \
+facet: the highest level this episode demonstrated (L1 sequence and deliver; L2 orchestrate in parallel; \
+L3 adapt and assure). Facets: F01 Sequencing and orchestration; F02 Core depth; F03 Breadth and system \
+comprehension; F04 Complexity handling; F05 Judgment and independence; F06 Execution craft; F07 AI \
+direction; F08 AI output evaluation; F09 Automation leverage; F10 Innovation; F11 Communication \
+clarity; F12 Problem framing and decomposition; F13 Intent and assumption handling; F14 Debugging and \
+root-cause reasoning; F15 Cost and resource calibration; F16 Responsible practice; F17 Learning \
+agility. Levels are only \"L1\"|\"L2\"|\"L3\". Every call REQUIRES evidence. \
 RULES: whenever you set a score OR present=true, you MUST cite at least one evidence item quoting a turn index \
 that EXISTS in the transcript. If you cannot quote a real turn, use score null / present=false. \
 No prose outside the JSON.";
@@ -318,6 +356,45 @@ pub fn parse_and_ground(
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| WORK_STAGES.contains(&s.as_str()));
 
+    // ── Skill facet judgements (B2, doc 02 T3): one grounded level call per
+    //    facet into props.process.facets; evidence signal = facet id.
+    //    Absence = not evidenced (doc 02 rule 3) — nothing stored.
+    {
+        let mut skill_map = serde_json::Map::new();
+        if let Some(arr) = root.get("skill_facets").and_then(|v| v.as_array()) {
+            for item in arr {
+                let facet = item
+                    .get("facet")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_ascii_uppercase());
+                let level = item
+                    .get("level")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_ascii_uppercase());
+                let (Some(facet), Some(level)) = (facet, level) else { continue };
+                if !SKILL_FACETS.iter().any(|(id, _)| *id == facet)
+                    || !SKILL_LEVELS.contains(&level.as_str())
+                {
+                    continue;
+                }
+                let ev = grounded(Some(item));
+                if ev.is_empty() || skill_map.contains_key(&facet) {
+                    continue;
+                }
+                for (t, q, k) in ev {
+                    let row = (facet.clone(), t, q, k);
+                    if !evidence.contains(&row) {
+                        evidence.push(row);
+                    }
+                }
+                skill_map.insert(facet, serde_json::json!({"level": level}));
+            }
+        }
+        if !skill_map.is_empty() {
+            judgments.insert("facets".to_string(), serde_json::Value::Object(skill_map));
+        }
+    }
+
     // ── Facet pass (B1, D5): scalars and tags survive ONLY grounded in a
     //    real turn, exactly like the process signals above. An ungrounded
     //    underlying_goal drops the goal AND its outcome; a tag outside the
@@ -375,9 +452,9 @@ pub fn parse_and_ground(
             .collect();
 
         let parse_tags = |key: &str,
-                              vocab: &[&str],
-                              prefix: &str,
-                              evidence: &mut Vec<(String, i32, String, Option<String>)>|
+                          vocab: &[&str],
+                          prefix: &str,
+                          evidence: &mut Vec<(String, i32, String, Option<String>)>|
          -> Vec<(String, i32)> {
             let mut out: Vec<(String, i32)> = Vec::new();
             let items = match root.get(key).and_then(|v| v.as_array()) {
@@ -856,6 +933,77 @@ mod tests {
         let f = j.facets.unwrap();
         assert_eq!(f.primary_success, "", "ungrounded success text is dropped");
         assert!(!j.evidence.iter().any(|(s, _, _, _)| s == "primary_success"));
+    }
+
+    // ── Skill facet judgements (B2, doc 02 tier T3) ────────────────────
+
+    #[test]
+    fn a_grounded_skill_facet_call_is_stored_with_facet_signal_evidence() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "skill_facets":[
+              {"facet":"F08","level":"L2","evidence":[{"turn":1,"quote":"verified against the spec","kind":"evaluation"}]},
+              {"facet":"F01","level":"L1","evidence":[{"turn":2,"quote":"one at a time","kind":"sequencing"}]}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let facets = j.judgments["facets"].as_object().expect("facets object stored");
+        assert_eq!(facets["F08"]["level"], "L2");
+        assert_eq!(facets["F01"]["level"], "L1");
+        let signals: Vec<&str> = j.evidence.iter().map(|(s, _, _, _)| s.as_str()).collect();
+        assert!(signals.contains(&"F08"), "{signals:?}");
+        assert!(signals.contains(&"F01"), "{signals:?}");
+    }
+
+    #[test]
+    fn ungrounded_and_unknown_skill_calls_are_dropped() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "skill_facets":[
+              {"facet":"F08","level":"L3","evidence":[{"turn":99,"quote":"nope","kind":"evaluation"}]},
+              {"facet":"F99","level":"L1","evidence":[{"turn":1,"quote":"q","kind":"x"}]},
+              {"facet":"F02","level":"L9","evidence":[{"turn":1,"quote":"q","kind":"depth"}]}
+            ]
+        }"#,
+        )
+        .unwrap();
+        assert!(
+            j.judgments.get("facets").is_none(),
+            "no ungrounded/invalid call is stored: {:?}",
+            j.judgments.get("facets")
+        );
+        assert!(!j.evidence.iter().any(|(s, _, _, _)| s.starts_with('F')));
+    }
+
+    #[test]
+    fn duplicate_skill_calls_keep_the_first_grounded() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "skill_facets":[
+              {"facet":"F08","level":"L1","evidence":[{"turn":1,"quote":"checked it","kind":"evaluation"}]},
+              {"facet":"F08","level":"L3","evidence":[{"turn":2,"quote":"designed the evaluation","kind":"evaluation"}]}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let facets = j.judgments["facets"].as_object().unwrap();
+        assert_eq!(facets.len(), 1, "one level call per facet (doc 02 rule 1)");
+        assert_eq!(facets["F08"]["level"], "L1", "first call wins");
+    }
+
+    #[test]
+    fn the_prompt_offers_every_skill_facet_and_level() {
+        for (id, name) in SKILL_FACETS {
+            assert!(SYSTEM.contains(id), "{id} never offered to the model");
+            assert!(SYSTEM.contains(name), "{name} never offered to the model");
+        }
+        for lv in SKILL_LEVELS {
+            assert!(SYSTEM.contains(lv), "{lv} never offered to the model");
+        }
     }
 
     #[test]

@@ -172,3 +172,31 @@ Feature: Session facet pass — the B1 writer inside the gated analyzer
     And the stage and its source are untouched by the facets write
     When a revised draft is saved
     Then old tags are gone (rewritten in place) and scalars updated
+
+  # pinned: a_grounded_skill_facet_call_is_stored_with_facet_signal_evidence
+  Scenario: a grounded skill facet call is stored with facet-id evidence
+    Given an analyzer reading with skill facet calls, each quoting real turns
+    When it is parsed and grounded
+    Then props.process.facets carries one level call per evidenced facet
+    And each call's evidence rows land under its facet id as the signal
+
+  # pinned: ungrounded_and_unknown_skill_calls_are_dropped
+  Scenario: ungrounded and unknown skill calls never store
+    Given a facet call citing no real turn, a call for an invented facet,
+      and a call at an invented level
+    When they are grounded
+    Then none of them is stored
+    And no evidence row is kept for any of them
+
+  # pinned: duplicate_skill_calls_keep_the_first_grounded
+  Scenario: at most one level call per facet per episode
+    Given two grounded calls for the same facet at different levels
+    When they are parsed
+    Then the first call wins and the second is dropped
+
+  # pinned: the_prompt_offers_every_skill_facet_and_level
+  Scenario: the prompt offers exactly the facet catalogue and levels
+    Given the analyzer system prompt
+    When every F01-F17 id, name and L1-L3 level is checked against it
+    Then each is offered verbatim
+    And the prompt instructs: omit unevidenced facets entirely
