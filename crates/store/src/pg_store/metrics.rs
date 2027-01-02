@@ -608,73 +608,41 @@ impl PgStore {
         let sql = format!(
             "SELECT id, key, name, description, family::text, type::text, unit, direction::text,
                     purpose, how_to_read, formula, task_name, weight::float8, target::float8,
-                    effective_from, effective_until
+                    effective_from, effective_until, chart::text, detail_level::text
                FROM sensei.metrics
               WHERE {}
               ORDER BY key",
             Self::ACTIVE_METRIC_PREDICATE,
         );
-        let rows: Vec<(
-            uuid::Uuid,
-            String,
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            String,
-            String,
-            String,
-            String,
-            String,
-            f64,
-            Option<f64>,
-            chrono::NaiveDate,
-            Option<chrono::NaiveDate>,
-        )> = sqlx_core::query_as::query_as(&sql)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(rows
-            .into_iter()
-            .map(
-                |(
-                    id,
-                    key,
-                    name,
-                    description,
-                    family,
-                    metric_type,
-                    unit,
-                    direction,
-                    purpose,
-                    how_to_read,
-                    formula,
-                    task_name,
-                    weight,
-                    target,
-                    effective_from,
-                    effective_until,
-                )| Metric {
-                    id,
-                    key,
-                    name,
-                    description,
-                    family,
-                    metric_type,
-                    unit,
-                    direction,
-                    purpose,
-                    how_to_read,
-                    formula,
-                    task_name,
-                    weight,
-                    target,
-                    effective_from,
-                    effective_until,
-                },
-            )
-            .collect())
+        use sqlx_core::row::Row;
+        // Named-column mapping, not an 18-wide tuple: sqlx's FromRow stops
+        // at 16 fields, and M-9's chart/detail_level pushed this past it.
+        let rows =
+            sqlx_core::query::query(&sql).fetch_all(&self.pool).await.map_err(|e| e.to_string())?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in &rows {
+            out.push(Metric {
+                id: r.try_get("id").map_err(|e| e.to_string())?,
+                key: r.try_get("key").map_err(|e| e.to_string())?,
+                name: r.try_get("name").map_err(|e| e.to_string())?,
+                description: r.try_get("description").map_err(|e| e.to_string())?,
+                family: r.try_get("family").map_err(|e| e.to_string())?,
+                metric_type: r.try_get("type").map_err(|e| e.to_string())?,
+                unit: r.try_get("unit").map_err(|e| e.to_string())?,
+                direction: r.try_get("direction").map_err(|e| e.to_string())?,
+                purpose: r.try_get("purpose").map_err(|e| e.to_string())?,
+                how_to_read: r.try_get("how_to_read").map_err(|e| e.to_string())?,
+                formula: r.try_get("formula").map_err(|e| e.to_string())?,
+                task_name: r.try_get("task_name").map_err(|e| e.to_string())?,
+                weight: r.try_get("weight").map_err(|e| e.to_string())?,
+                target: r.try_get("target").map_err(|e| e.to_string())?,
+                effective_from: r.try_get("effective_from").map_err(|e| e.to_string())?,
+                effective_until: r.try_get("effective_until").map_err(|e| e.to_string())?,
+                chart: r.try_get("chart").map_err(|e| e.to_string())?,
+                detail_level: r.try_get("detail_level").map_err(|e| e.to_string())?,
+            });
+        }
+        Ok(out)
     }
 
     /// Distinct `task_name`s over the ACTIVE metric registry — the set of compiled
