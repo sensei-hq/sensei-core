@@ -60,6 +60,7 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("relay_drivers", Layer::Model),
     ("run_drive", Layer::Model),
     ("target_eval", Layer::Model),
+    ("dora", Layer::Model),
     ("run_limits", Layer::Model),
     ("run_watchdog", Layer::Model),
     ("shutdown", Layer::Model),

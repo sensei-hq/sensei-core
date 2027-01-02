@@ -17,6 +17,7 @@ pub mod collective;
 pub mod cost;
 pub mod dojo;
 pub mod dojo_client;
+pub mod dora;
 pub mod engine_boot;
 pub mod federation;
 pub mod gateway_keys;
