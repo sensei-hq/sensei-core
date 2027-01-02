@@ -54,7 +54,7 @@ Feature: MCP & Context Delivery — the tool catalog, the defaults contract, and
     When it is dispatched
     Then it is proxied rather than refused
 
-  # gap: sensei-core#83 — was pinned: resolve_project_matches_by_name_not_empty (no test by that name; #81 sweep)
+  # pinned: resolve_workspace_matches_by_name_not_empty
   Scenario: workspace resolution matches by name, never an empty id
     Given a call carrying a workspace name
     When the workspace is resolved
@@ -123,7 +123,7 @@ Feature: MCP & Context Delivery — the tool catalog, the defaults contract, and
     When each family is rendered to its database string
     Then every string matches the DDL check values
 
-  NO TEST
+  # gap: sensei#161
   Scenario: the third-party MCP server registry lists, enables and refreshes servers
     Given a discovered third-party MCP server
     When the servers registry is queried

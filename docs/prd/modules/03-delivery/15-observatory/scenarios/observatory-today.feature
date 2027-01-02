@@ -78,7 +78,7 @@ Feature: Observatory — Today, the hero koan, and the early/mature mood switch
     When maturity is decided
     Then it is mature
 
-  # gap: sensei-core#83 — was pinned: fresh_project_is_early (no test by that name; #81 sweep)
+  # gap: sensei#162
   Scenario: a fresh workspace is early
     Given a workspace with no watched sessions
     When maturity is decided
@@ -90,7 +90,7 @@ Feature: Observatory — Today, the hero koan, and the early/mature mood switch
     When a metrics surface is composed
     Then FTR is null rather than zero
 
-  NO TEST
+  # gap: sensei#162
   Scenario: Consolidation is reachable from the Observatory
     Given the Consolidation surface
     When the Observatory navigates to it

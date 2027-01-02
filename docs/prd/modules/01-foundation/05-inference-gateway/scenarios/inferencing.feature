@@ -65,7 +65,7 @@ Feature: Inference Gateway — chain routing, fallback, consensus, budget, and t
     When any chain is issued
     Then it resolves to the embedded model with a defined fallback path
 
-  # gap: C-12
+  # gap: sensei-core#93 (C-12)
   Scenario: the inference pipeline review is scoped as a task
     Given the inference pipeline review from decision 10
     When it is scheduled

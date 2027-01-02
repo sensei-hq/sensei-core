@@ -98,7 +98,7 @@ Feature: Distribution — the macOS/Homebrew/bootstrap health path (built)
     When it is inspected
     Then it matches the expected names
 
-  # gap: sensei-core#83 — was pinned: db_url_is_well_formed (no test by that name; #81 sweep)
+  # pinned: db_url_format_round_trips
   Scenario: the database URL is well-formed
     Given a database URL from config
     When it is validated
@@ -464,7 +464,7 @@ Feature: Distribution — the macOS/Homebrew/bootstrap health path (built)
     When it is parsed and formatted
     Then it round-trips
 
-  # gap: sensei-core#83 — was pinned: db_url_contains_db_name (no test by that name; #81 sweep)
+  # pinned: db_url_format_round_trips
   Scenario: db URL contains the db name
     Given a db URL
     When it is inspected

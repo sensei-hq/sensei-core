@@ -105,7 +105,7 @@ Feature: Observatory — Memories, Sessions, Collective, Dōjō, Logs and schedu
     When the workspaces index is listed
     Then the created workspace appears
 
-  NO TEST
+  # gap: sensei#162
   Scenario: the Upgrades lane applies, mutes and pins a downstream finding
     Given a downstream finding in the upgrades lane
     When it is applied, muted or pinned

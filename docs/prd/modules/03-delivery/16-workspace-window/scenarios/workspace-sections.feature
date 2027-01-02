@@ -1,18 +1,18 @@
 Feature: Workspace Window — the section panes, membership, patterns, libraries and merge
 
-  # gap: sensei-core#83 — was pinned: project_create_and_get (no test by that name; #81 sweep)
+  # pinned: workspace_create_and_get
   Scenario: a workspace is created and read back
     Given a workspace is created
     When it is read back
     Then its fields round-trip
 
-  # gap: sensei-core#83 — was pinned: get_project_metrics_endpoint (no test by that name; #81 sweep)
+  # pinned: get_workspace_metrics_endpoint
   Scenario: the workspace metrics endpoint serves the metrics
     Given a workspace with metrics
     When the metrics endpoint is called
     Then the metrics are returned
 
-  # gap: sensei-core#83 — was pinned: list_project_dependencies_joins_target_name_and_folder (no test by that name; #81 sweep)
+  # gap: sensei#154
   Scenario: workspace dependencies join their target name and folder
     Given a workspace with dependencies
     When the dependencies are listed
@@ -48,19 +48,19 @@ Feature: Workspace Window — the section panes, membership, patterns, libraries
     When it is saved
     Then the slot is validated
 
-  # gap: sensei-core#83 — was pinned: merge_projects_moves_folders_sessions_memories_and_deletes_source (no test by that name; #81 sweep)
+  # pinned: merge_workspaces_moves_folders_sessions_memories_and_deletes_source
   Scenario: merging workspaces moves its data and deletes the source
     Given two workspaces to merge
     When the merge runs
     Then folders, sessions and memories move and the source is deleted
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the workspace roll-up spans its repositories
     Given a workspace spanning several repositories
     When the roll-up renders
     Then each repository's status is summarised without reading code
 
-  NO TEST
+  # gap: sensei#154
   Scenario: the Tasks section renders the workspace's plan
     Given a workspace with a registered plan
     When the Tasks section renders

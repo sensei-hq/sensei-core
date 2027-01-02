@@ -51,7 +51,7 @@ Feature: Setup & Preferences — the free-navigation settings surface and the on
     When the icon style is switched
     Then the choice persists across restart
 
-  # gap: M2
+  # gap: sensei#143 (M2)
   Scenario: review cues surface tuning suggestions with a deep link
     Given sensei has data suggesting a tuning (e.g. an assistant family without a default persona)
     When the cues endpoint is polled

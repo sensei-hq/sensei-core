@@ -1,6 +1,6 @@
 Feature: Planner & Baseline — the v0 planner generate, parse, render and the graph model
 
-  # gap: sensei-core#83 — was pinned: sample_json (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: the planner's sample JSON is valid
     Given the sample JSON string
     When it is parsed
@@ -42,13 +42,13 @@ Feature: Planner & Baseline — the v0 planner generate, parse, render and the g
     When it is rendered to JSON
     Then the output includes the goal, phases, features and acceptance criteria
 
-  # gap: sensei-core#83 — was pinned: default_pending (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: a segment state defaults to pending
     Given a PlanGraph with no explicit state
     When it is deserialised
     Then the default state is pending
 
-  # gap: sensei-core#83 — was pinned: phase_rollup (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: phase state rolls up from tasks
     Given a phase with tasks in various states
     When the rollup runs
@@ -60,19 +60,19 @@ Feature: Planner & Baseline — the v0 planner generate, parse, render and the g
     When it is deserialised
     Then the default and counts are preserved
 
-  # gap: sensei-core#83 — was pinned: projects_phase_then_tasks_with_parent_seq_and_labels (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: the projection orders phases then tasks by parent_seq and labels
     Given a PlanGraph with phases, tasks and parent_seq
     When it is projected
     Then the order is phase-then-tasks by parent_seq and labels
 
-  # gap: sensei-core#83 — was pinned: phase_state_rolls_up_from_tasks (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: phase state rolls up from its tasks
     Given a phase whose tasks include failed and blocked
     When the rollup runs
     Then the phase state is failed or blocked
 
-  # gap: sensei-core#83 — was pinned: failure_and_block_dominate_the_rollup (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: failure and block dominate the rollup
     Given tasks with mixed states including failed and blocked
     When the rollup runs
@@ -162,13 +162,13 @@ Feature: Planner & Baseline — the v0 planner generate, parse, render and the g
     When an outcome is reported
     Then it marks terminal or rejects
 
-  # gap: sensei-core#83 — was pinned: get_pending_nudges_validates_and_fails_soft_without_dojo (no test by that name; #81 sweep)
+  # gap: sensei-core#99
   Scenario: getting pending nudges validates and fails soft without Dōjō
     Given a run with pending nudges
     When nudges are requested without Dōjō
     Then it validates and fails soft
 
-  NO TEST
+  # gap: sensei-core#99
   Scenario: the planner generates a plan graph for a realistic goal
     Given a realistic goal and workspace context
     When the planner generates

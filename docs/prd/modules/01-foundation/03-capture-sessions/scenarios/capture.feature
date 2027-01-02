@@ -18,7 +18,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     When it is added as a scan root
     Then the daemon returns an explicit error
 
-  # gap: sensei-core#83 — was pinned: a_scanned_repository_records_its_project_in_the_junction (no test by that name; #81 sweep)
+  # pinned: a_scanned_repository_records_its_workspace_in_the_junction
   Scenario: a scanned repository is bound to its workspace through the junction
     Given a repository under a watched root
     When it finishes scanning
@@ -54,18 +54,20 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     When they are enriched
     Then derived attributes come from the event payload itself
 
-  # gap: sensei-core#83 — was pinned: analyze_project_enriches_sessions_and_writes_turns (no test by that name; #81 sweep)
+  # pinned: analyze_workspace_enriches_sessions_and_writes_turns
   Scenario: the analyzer materialises sessions and writes turns
     Given pending assistant events
     When the analyzer tick materialises sessions
     Then sessions are enriched and turns are written
 
+  # gap: sensei#143
   Scenario: a secret-bearing prompt is redacted at capture
     Given a prompt payload matching the secret pattern list
     When it is captured
     Then the payload is redacted and the redaction is logged
     And nothing egresses to a remote host
 
+  # gap: sensei#143
   Scenario: a branch switch flips the active view to the target branch
     Given a folder scanned on branch "main"
     When the git HEAD moves to "feat-x"
@@ -73,7 +75,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     And added files are enqueued as new scan work
     And the historical main rows stay tagged main
 
-  # gap: sensei-core#83 — was pinned: session.measure posts the engine figures as a SessionMeasure event (hooks/usage.test.ts) (no test by that name; #81 sweep)
+  # gap: sensei#143
   Scenario: Claude Code's usage is captured at the source by the plugin's usage mod
     Given a Claude Code session with the sensei plugin's usage mod loaded
     When a turn ends
@@ -94,32 +96,32 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     And activity.sessions.metered_cost is not written
 
   # pinned: a_drained_session_measure_raises_the_session_list_cost
-  # gap: sensei-core#83 — was pinned: an unreachable daemon dead-letters the event to the capture spool (hooks/usage.test.ts) (no test by that name; #81 sweep)
+  # gap: sensei#143
   Scenario: a usage event that missed the daemon lands the same once drained
     Given the daemon was unreachable when a SessionMeasure was posted
     When the capture spool is drained
     Then the session's list cost reflects that measure
 
-  # gap: C-25
+  # gap: sensei-core#104 (C-25)
   Scenario: every assistant adapter meets the usage & cost contract
     Given an assistant adapter other than Claude Code
     When its sessions are captured
     Then tokens are split fresh / cache read / cache write / output with the model
     And billed cost and list-price cost land in their own columns, or stay NULL
 
-  # gap: C-11
+  # gap: sensei-core#104 (C-11)
   Scenario: transcript scanning is scoped and reviewed as a task
     Given the transcript-scanning path
     When its review task exists
     Then it is scoped, estimated, and scheduled
 
-  # gap: C-14
+  # gap: sensei-core#104 (C-14)
   Scenario: a non-Claude assistant family joins through the adapter seam
     Given a new assistant family
     When an adapter is authored following the trait
     Then events ingest without changes to shared daemon code
 
-  # gap: C-13
+  # gap: sensei-core#104 (C-13)
   Scenario: Claude "mods" install path and migration are verified
     Given a Claude "mods" enabled machine
     When the capture path is exercised

@@ -98,7 +98,7 @@ Feature: Harness & CI — the built pre-commit suite and unit tests
     When it is inspected
     Then it matches the expected names
 
-  # gap: sensei-core#83 — was pinned: db_url_is_well_formed (no test by that name; #81 sweep)
+  # pinned: db_url_format_round_trips
   Scenario: the database URL is well-formed
     Given a database URL from config
     When it is validated
@@ -458,7 +458,7 @@ Feature: Harness & CI — the built pre-commit suite and unit tests
     When it is parsed and formatted
     Then it round-trips
 
-  # gap: sensei-core#83 — was pinned: db_url_contains_db_name (no test by that name; #81 sweep)
+  # pinned: db_url_format_round_trips
   Scenario: db URL contains the db name
     Given a db URL
     When it is inspected
@@ -470,13 +470,13 @@ Feature: Harness & CI — the built pre-commit suite and unit tests
     When it is read
     Then override wins and default fills gaps
 
-  NO TEST
+  # gap: sensei#151
   Scenario: the app unit tests pass (1764 tests)
     Given the app test suite
     When bun run test:unit runs
     Then 1764 tests pass
 
-  NO TEST
+  # gap: sensei#151
   Scenario: the pre-commit hook runs the fast unit test suite
     Given a commit
     When the pre-commit hook runs

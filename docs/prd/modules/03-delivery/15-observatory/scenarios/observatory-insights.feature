@@ -62,7 +62,7 @@ Feature: Observatory — Insights, the three-column triage and its narration
     When a separate pending recommendation is dismissed
     Then its status becomes dismissed
 
-  NO TEST
+  # gap: sensei#162
   Scenario: the Insights Reasoning drawer explains one recommendation
     Given a recommendation with a reasoning trace
     When the reasoning drawer opens

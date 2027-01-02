@@ -61,7 +61,7 @@ Feature: Bootstrap — the six-gate health check that provisions the machine and
     When every component reports ready
     Then the green state closes back into the Observatory main window
 
-  # gap: M1
+  # gap: sensei#143 (M1)
   Scenario: app-only Tauri sidecar bootstrap reaches the same green as the daemon path
     Given the app runs without the full daemon stack
     When the sidecar bootstrap completes

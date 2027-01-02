@@ -142,7 +142,7 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     Then it declares whether, and how, it may gate (none | delta | ratchet)
     And the gating field is present in the registry seed
 
-  # gap: M-8
+  # gap: sensei#147 (M-8)
   Scenario: thin metrics render as coverage-aware
     Given a metric backed by few repositories
     When it is presented
@@ -155,7 +155,7 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When the design coverage is read
     Then the chart and intended level of detail are recorded
 
-  # gap: D-6
+  # gap: sensei-core#101 (D-6)
   Scenario: defected metric captions and scales are not advertised
     Given a metric whose caption describes a retired feed
     And a metric whose rating scale is in the wrong unit
