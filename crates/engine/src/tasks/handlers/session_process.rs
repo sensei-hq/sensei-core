@@ -91,33 +91,10 @@ pub const FRICTION_TAGS: [&str; 8] = [
     "thin_spec",
 ];
 
-/// Generic skill facets (B2, doc 01): id + name. A call outside this list is
-/// dropped at parse like any invented vocabulary value.
-pub const SKILL_FACETS: [(&str, &str); 17] = [
-    ("F01", "Sequencing and orchestration"),
-    ("F02", "Core depth"),
-    ("F03", "Breadth and system comprehension"),
-    ("F04", "Complexity handling"),
-    ("F05", "Judgment and independence"),
-    ("F06", "Execution craft"),
-    ("F07", "AI direction"),
-    ("F08", "AI output evaluation"),
-    ("F09", "Automation leverage"),
-    ("F10", "Innovation"),
-    ("F11", "Communication clarity"),
-    ("F12", "Problem framing and decomposition"),
-    ("F13", "Intent and assumption handling"),
-    ("F14", "Debugging and root-cause reasoning"),
-    ("F15", "Cost and resource calibration"),
-    ("F16", "Responsible practice"),
-    ("F17", "Learning agility"),
-];
-
-/// Application levels (B2, doc 01): L1 sequence-and-deliver, L2 orchestrate
-/// in parallel, L3 adapt-and-assure. Absence of a stored call means the
-/// facet was not evidenced in this episode (doc 02 rule 3) — there is
-/// deliberately no "none" level to store.
-pub const SKILL_LEVELS: [&str; 3] = ["L1", "L2", "L3"];
+/// Facet vocabulary is owned by the model crate (one list, read downward
+/// by the analyzer and the profile aggregator); re-exported here so the
+/// prompt/parse tests keep one import path.
+pub use sensei_model::skill_facets::{SKILL_FACETS, SKILL_LEVELS};
 
 const SYSTEM: &str = "You are a meticulous engineering reviewer auditing ONE AI coding session from its \
 transcript. Judge only what the transcript shows; never invent. Treat the plan the assistant states in \

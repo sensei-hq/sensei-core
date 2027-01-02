@@ -1545,6 +1545,69 @@ async fn file_state_distinguishes_missing_present_and_unknown() {
     }
 }
 
+/// B4a: the profile aggregation read — scored sessions in a workspace come
+/// back with their facet calls, lifecycle stage and friction tags; an
+/// unscored session (no props.process) is not an episode.
+#[tokio::test]
+async fn skill_episodes_reads_scored_sessions_with_facets_stage_and_friction() {
+    let s = pg_store().await;
+    let (wid, fid) =
+        create_test_workspace_and_folder(&s, &format!("skprof_{}", uuid::Uuid::new_v4())).await;
+    let client_id = format!("_test-skprof-{}", uuid::Uuid::new_v4());
+    let (sid,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO activity.sessions (folder_id, workspace_id, client_session_id, started_at)
+         VALUES ($1, $2, $3, now() - interval '2 days') RETURNING id",
+    )
+    .bind(fid)
+    .bind(wid)
+    .bind(&client_id)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    // Scored: judgments carry a grounded F08 call under props.process.facets.
+    s.save_session_process(
+        &sid,
+        &client_id,
+        &serde_json::json!({"facets": {"F08": {"level": "L2"}}}),
+        &[],
+    )
+    .await
+    .unwrap();
+    s.save_session_stage(&client_id, "build").await.unwrap();
+    s.save_session_facets(
+        &client_id,
+        &SessionFacetDraft {
+            underlying_goal: None,
+            goal_outcome: None,
+            primary_success: String::new(),
+            friction_detail: String::new(),
+            goal_tags: Vec::new(),
+            friction_tags: vec![("lost_context".to_string(), 1)],
+        },
+    )
+    .await
+    .unwrap();
+    // Unscored sibling: no process judgments — must not appear.
+    sqlx_core::query::query(
+        "INSERT INTO activity.sessions (folder_id, workspace_id, client_session_id)
+         VALUES ($1, $2, $3)",
+    )
+    .bind(fid)
+    .bind(wid)
+    .bind(format!("_test-skprof-unscored-{}", uuid::Uuid::new_v4()))
+    .execute(s.pool())
+    .await
+    .unwrap();
+
+    let rows = s.skill_episodes(&wid).await.unwrap();
+    assert_eq!(rows.len(), 1, "only the scored session is an episode");
+    let row = &rows[0];
+    assert_eq!(row.session_ref, client_id);
+    assert_eq!(row.stage.as_deref(), Some("build"));
+    assert_eq!(row.facets["F08"]["level"], "L2");
+    assert_eq!(row.friction_tags, vec!["lost_context".to_string()]);
+}
+
 #[tokio::test]
 async fn session_facets_roundtrip_replace_tags_and_preserve_stage() {
     let s = pg_store().await;

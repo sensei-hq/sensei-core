@@ -43,6 +43,7 @@ pub mod run_limits;
 pub mod run_watchdog;
 pub mod sdlc;
 pub mod shutdown;
+pub mod skill_profile;
 pub mod tasks;
 pub mod toggles;
 pub mod tool_discovery;

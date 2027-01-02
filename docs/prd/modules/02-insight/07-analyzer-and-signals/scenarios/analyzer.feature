@@ -220,3 +220,47 @@ Feature: Session facet pass — the B1 writer inside the gated analyzer
       transcript
     And the stored judgments carry the same block under deterministic,
       including for too-short (all-N/A) sessions
+
+  # pinned: level_needs_three_episodes_spanning_two_weeks
+  Scenario: one-off brilliance does not set a level
+    Given three episodes evidencing L2 for a facet inside one ISO week
+    When the person profile is aggregated
+    Then the facet level is null (not evidenced at any level)
+    And the badge reads thin (evidenced, unqualified), never none
+
+  # pinned: level_qualifies_with_three_episodes_across_two_weeks
+  # pinned: higher_level_needs_its_own_three
+  Scenario: a level is the highest with three episodes over two weeks
+    Given qualifying episodes at mixed levels across two or more weeks
+    When the profile is aggregated
+    Then each level needs its own three qualifying episodes
+    And the highest qualifying level is the person's level
+
+  # pinned: badge_and_window_boundaries
+  Scenario: coverage badges and the 90-day window bound every score
+    Given episodes older than 45 days (stale) and older than 90 (out)
+    When the profile is aggregated
+    Then out-of-window episodes do not count
+    And stale evidence caps the badge at thin
+    And recency_days reports the latest qualifying episode's age
+
+  # pinned: every_facet_is_emitted_and_unobserved_reads_none
+  # pinned: opportunity_note_names_offered_stages_and_censoring
+  # pinned: friction_top_ranks_by_count_then_tag
+  # pinned: the_export_carries_refs_never_prose
+  # pinned: episode_from_parts_drops_unknown_facets_and_levels
+  Scenario: the export is complete, censored-aware and prose-free
+    Given scored episodes with facet calls, stages and friction tags
+    When the profile is built and serialized
+    Then all seventeen facets appear, unobserved ones as none
+    And each facet carries an opportunity note naming offered stages
+    And friction_top ranks by episode count then tag
+    And evidence holds session refs only — no transcript prose
+    And uncalibrated facets say so plainly
+
+  # pinned: skill_episodes_reads_scored_sessions_with_facets_stage_and_friction
+  Scenario: only scored sessions are episodes
+    Given a workspace with one scored and one unscored session
+    When its skill episodes are read
+    Then only the scored session returns
+    And it carries its facet calls, lifecycle stage and friction tags

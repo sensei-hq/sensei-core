@@ -14,6 +14,19 @@ pub struct SessionFacetDraft {
     pub friction_tags: Vec<(String, i32)>,
 }
 
+/// One scored episode read for profile aggregation (B4a):
+/// [`PgStore::skill_episodes`]. `facets` is the stored
+/// `props.process.facets` object verbatim; the engine's aggregation
+/// parses it defensively.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkillEpisodeRow {
+    pub session_ref: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub stage: Option<String>,
+    pub facets: serde_json::Value,
+    pub friction_tags: Vec<String>,
+}
+
 #[allow(dead_code, clippy::type_complexity)]
 impl PgStore {
     /// List all sessions across all folders.
@@ -1855,6 +1868,50 @@ impl PgStore {
         }
         tx.commit().await.map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// Scored sessions in a workspace as profile-aggregation episodes
+    /// (B4a): only sessions carrying `props.process` judgements qualify —
+    /// an unscored session is not evidence of anything. Facets/stage/tags
+    /// join on `client_session_id` (their key); sessions without one
+    /// cannot be referenced and are excluded.
+    pub async fn skill_episodes(
+        &self,
+        workspace_id: &uuid::Uuid,
+    ) -> Result<Vec<SkillEpisodeRow>, String> {
+        let rows: Vec<(
+            String,
+            chrono::DateTime<chrono::Utc>,
+            Option<String>,
+            Option<serde_json::Value>,
+            Vec<String>,
+        )> = sqlx_core::query_as::query_as(
+            "SELECT s.client_session_id, s.started_at, f.stage::text,
+                    s.props->'process'->'facets',
+                    (SELECT coalesce(array_agg(t.value ORDER BY t.value), ARRAY[]::text[])
+                       FROM activity.session_facet_tags t
+                      WHERE t.session_id = s.client_session_id
+                        AND t.kind = 'friction'::sensei.facet_tag_kind)
+               FROM activity.sessions s
+               LEFT JOIN activity.session_facets f ON f.session_id = s.client_session_id
+              WHERE s.workspace_id = $1 AND s.props ? 'process'
+                AND s.client_session_id IS NOT NULL
+              ORDER BY s.started_at",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(rows
+            .into_iter()
+            .map(|(session_ref, started_at, stage, facets, friction_tags)| SkillEpisodeRow {
+                session_ref,
+                started_at,
+                stage,
+                facets: facets.unwrap_or_else(|| serde_json::json!({})),
+                friction_tags,
+            })
+            .collect())
     }
 
     // ── Workspaces ──────────────────────────────────────────────────────

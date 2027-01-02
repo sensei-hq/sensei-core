@@ -26,6 +26,7 @@ pub mod qlty;
 pub mod rework_hotspots;
 pub mod runs;
 pub mod secret_scan;
+pub mod skill_facets;
 pub mod stance;
 pub mod types;
 pub mod util;
