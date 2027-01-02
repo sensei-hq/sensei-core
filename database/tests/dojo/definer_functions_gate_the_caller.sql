@@ -71,7 +71,8 @@ declare
       'remove_dojo_viewer','remove_team_member','rename_team','repo_role_at_least',
       'repository_activity',
       'revoke_workspace_viewer','set_graph_branch','set_metric_activation','set_pack_adoption',
-      'set_repository_election','set_repository_role_override','team_metric_totals',
+      'set_repository_election','set_repository_role_override','target_clear','target_may_set',
+      'target_set','targets_for_workspace','targets_resolve','targets_resolve_batch','team_metric_totals',
       'team_tenant_member','tenant_live_session_count','tenant_pack_rules','tenant_role_at_least',
       'tenant_shared_rules','workspace_activity','workspace_delivery_boards','workspace_delivery_sprints',
       'workspace_delivery_tickets','withdraw_delivery','workspace_in_my_dojo_or_none','workspace_metric_series'];
@@ -92,6 +93,12 @@ begin
     if gone is not null then raise exception 'listed but no longer defined: %', gone; end if;
 end
 $$;
+
+-- Alice's coverage target, so her resolve/list controls return rows.
+insert into dojo.targets (id, tenant_id, level, workspace_id, metric_id, threshold, mode, set_by)
+select 'f3000000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-0000000000a1', 'workspace',
+       'c0000000-0000-4000-8000-0000000000a1', m.id, 0.85, 'block', 'a0000000-0000-4000-8000-0000000000a1'
+  from sensei.metrics m where m.key = 'coverage';
 
 insert into dojo.delivery_boards (id, tenant_id, workspace_id, board_key, kind, name, reported_by, pending_tickets) values
   ('f2000000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-0000000000a1', 'c0000000-0000-4000-8000-0000000000a1',
@@ -170,6 +177,8 @@ begin
         format('dojo.owns_membership(%s)', mid),
         format('dojo.repo_role_at_least(%s, ''contributor'')', r),
         format('dojo.team_tenant_member(%s)', tm),
+        format('dojo.target_may_set(%s, ''workspace'', %s, null)', t, w),
+        format('dojo.target_may_set(%s, ''dojo'', null, null)', t),
         format('dojo.tenant_role_at_least(%s, ''contributor'')', t),
         format('dojo.workspace_in_my_dojo_or_none(%s)', w)] loop
         begin
@@ -195,6 +204,9 @@ begin
         format('dojo.workspace_metric_series(%s, ''2000-01-01'')', w),
         format('dojo.workspace_delivery_boards(%s)', w),
         format('dojo.workspace_delivery_sprints(%s, %s, 100, 0)', w, board),
+        format('dojo.targets_for_workspace(%s)', w),
+        format('dojo.targets_resolve(%s, null, null, null)', r),
+        format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
         format('dojo.workspace_delivery_tickets(%s, %s, null, false, 100, 0)', w, board)] loop
         begin
             execute format('select count(*) from %s', call) into n;
@@ -238,7 +250,9 @@ begin
         format('dojo.set_metric_activation(%s, %s, false)', rkey, metric_key),
         format('dojo.set_pack_adoption(''ztest-no-such-pack'', ''bob'', true)'),
         format('dojo.set_repository_election(%s, false)', rkey),
-        format('dojo.set_repository_role_override(%s, %s, ''admin'')', r, bob)] loop
+        format('dojo.set_repository_role_override(%s, %s, ''admin'')', r, bob),
+        format('dojo.target_clear(''f3000000-0000-4000-8000-0000000000a1'')'),
+        format('dojo.target_set(%s, ''workspace'', %s, null, null, null, %s, null, 0.5, ''block'', false, null)', t, w, metric_key)] loop
         begin
             execute 'select * from ' || call;
         exception when others then null; -- refused: its effects are rolled back
@@ -277,9 +291,13 @@ begin
             format('dojo.can_read_workspace(%s)', w), format('dojo.is_member(%s)', t),
             format('dojo.leads_team_member(%s, %s)', alice, t), format('dojo.owns_membership(%s)', mid),
             format('dojo.repo_role_at_least(%s, ''contributor'')', r), format('dojo.team_tenant_member(%s)', tm),
+            format('dojo.target_may_set(%s, ''workspace'', %s, null)', t, w),
             format('dojo.tenant_role_at_least(%s, ''contributor'')', t),
             format('dojo.workspace_in_my_dojo_or_none(%s)', w)],
          array['dojo.my_repositories()',
+            format('dojo.targets_for_workspace(%s)', w),
+            format('dojo.targets_resolve(%s, null, null, null)', r),
+            format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
             format('dojo.org_repositories(%s)', t),
             format('dojo.workspace_activity(array[%s])', w),
             format('dojo.workspace_metric_series(%s, ''2000-01-01'')', w),

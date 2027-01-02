@@ -9,6 +9,7 @@
 alter table dojo.targets enable row level security;
 
 revoke insert, update, delete on dojo.targets from authenticated;
+grant select on dojo.targets to authenticated;
 
 drop policy if exists targets_read_member on dojo.targets;
 create policy targets_read_member on dojo.targets
