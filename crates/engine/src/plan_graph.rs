@@ -47,6 +47,15 @@ pub struct PlanTask {
     pub state: StepState,
     #[serde(default)]
     pub deps: Vec<String>,
+    /// Definition of done (#106): observable acceptance criteria that
+    /// must ALL be verified before this task may be marked `Done`.
+    /// Empty = no gate (pre-DoD graphs keep working unchanged).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acceptance_criteria: Vec<String>,
+    /// Criteria already verified — a subset of `acceptance_criteria`,
+    /// recorded by [`verify_task_criterion`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub verified_criteria: Vec<String>,
 }
 
 fn default_pending() -> StepState {
@@ -69,10 +78,43 @@ impl PlanGraph {
 /// Set a task's state in place. Returns `true` if the task id was found (and
 /// updated), `false` otherwise — the caller turns `false` into a 404 rather than
 /// silently writing back an unchanged graph.
+/// Whether this task's definition of done is met: every declared
+/// acceptance criterion verified (vacuously true when none declared).
+pub fn can_mark_done(task: &PlanTask) -> bool {
+    task.acceptance_criteria.iter().all(|c| task.verified_criteria.contains(c))
+}
+
+/// Record one acceptance criterion as verified. Returns `true` iff the
+/// task exists AND the criterion is one it declared (idempotent:
+/// re-verifying an already-verified criterion still returns `true`).
+pub fn verify_task_criterion(graph: &mut PlanGraph, task_id: &str, criterion: &str) -> bool {
+    for phase in &mut graph.phases {
+        for task in &mut phase.tasks {
+            if task.id == task_id {
+                if !task.acceptance_criteria.iter().any(|c| c == criterion) {
+                    return false;
+                }
+                if !task.verified_criteria.iter().any(|c| c == criterion) {
+                    task.verified_criteria.push(criterion.to_string());
+                }
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn set_task_state(graph: &mut PlanGraph, task_id: &str, state: StepState) -> bool {
     for phase in &mut graph.phases {
         for task in &mut phase.tasks {
             if task.id == task_id {
+                // Definition of done (#106): a task whose criteria are
+                // not all verified cannot be marked Done. The caller
+                // distinguishes refusal from not-found via
+                // [`can_mark_done`] when it needs to say why.
+                if state == StepState::Done && !can_mark_done(task) {
+                    return false;
+                }
                 task.state = state;
                 return true;
             }
@@ -349,6 +391,8 @@ mod tests {
                 summary: None,
                 state: *s,
                 deps: vec![],
+                acceptance_criteria: vec![],
+                verified_criteria: vec![],
             })
             .collect();
         PlanGraph { goal: None, phases: vec![PlanPhase { title: "P".into(), tasks }] }
@@ -389,5 +433,49 @@ mod tests {
         assert_eq!(phase_state_rollup(&g.phases[0]), StepState::Blocked, "then blocked dominates");
         let all_skipped = graph_with_states(&[StepState::Skipped, StepState::Skipped]);
         assert_eq!(phase_state_rollup(&all_skipped.phases[0]), StepState::Skipped);
+    }
+    #[test]
+    fn each_task_has_a_definition_of_done_that_must_be_met() {
+        let mut g: PlanGraph = serde_json::from_value(json!({
+            "phases": [{ "title": "P", "tasks": [
+                { "id": "t1", "title": "ship it",
+                  "acceptance_criteria": ["tests green", "docs updated"] }
+            ]}]
+        }))
+        .unwrap();
+        // Done refused while criteria unverified; state untouched.
+        assert!(!set_task_state(&mut g, "t1", StepState::Done));
+        assert_eq!(g.phases[0].tasks[0].state, StepState::Pending);
+        // Non-Done transitions are not DoD-gated.
+        assert!(set_task_state(&mut g, "t1", StepState::Active));
+        // Verify one of two: still refused.
+        assert!(verify_task_criterion(&mut g, "t1", "tests green"));
+        assert!(!set_task_state(&mut g, "t1", StepState::Done));
+        // Verify the last: Done lands.
+        assert!(verify_task_criterion(&mut g, "t1", "docs updated"));
+        assert!(set_task_state(&mut g, "t1", StepState::Done));
+        assert_eq!(g.phases[0].tasks[0].state, StepState::Done);
+    }
+
+    #[test]
+    fn verify_task_criterion_rejects_undeclared_or_unknown() {
+        let mut g: PlanGraph = serde_json::from_value(json!({
+            "phases": [{ "title": "P", "tasks": [
+                { "id": "t1", "title": "x", "acceptance_criteria": ["a"] }
+            ]}]
+        }))
+        .unwrap();
+        assert!(!verify_task_criterion(&mut g, "t1", "not declared"));
+        assert!(!verify_task_criterion(&mut g, "ghost", "a"));
+        assert!(verify_task_criterion(&mut g, "t1", "a"));
+        assert!(verify_task_criterion(&mut g, "t1", "a"), "idempotent re-verify");
+        assert_eq!(g.phases[0].tasks[0].verified_criteria, ["a"]);
+    }
+
+    #[test]
+    fn done_allowed_when_no_criteria_declared() {
+        // Back-compat: pre-DoD graphs (no criteria) mark Done freely.
+        let mut g = sample();
+        assert!(set_task_state(&mut g, "t2", StepState::Done));
     }
 }

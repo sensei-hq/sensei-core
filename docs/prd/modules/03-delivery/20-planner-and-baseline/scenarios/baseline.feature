@@ -46,7 +46,7 @@ Feature: Planner & Baseline — the runs API and the unbuilt baseline/ratchet
     When the FTR spikes then drops
     Then the baseline does not advance
 
-  # gap: sensei-core#106
+  # pinned: each_task_has_a_definition_of_done_that_must_be_met
   Scenario: each task has a definition of done that must be met
     Given a task with acceptance criteria
     When the task is marked done
