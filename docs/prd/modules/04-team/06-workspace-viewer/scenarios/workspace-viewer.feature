@@ -14,7 +14,7 @@ Feature: Workspace viewer — a granted, read-only window on one workspace's out
     And they are not a member of the dōjō
     And they read none of its repositories
 
-  # gap: sensei-core#83 — was pinned: dojo/src/lib/server/viewers-data.spec.ts (no test by that name; #81 sweep)
+  # gap: sensei#154
   Scenario: only an admin grants or revokes
     Given a maintainer of the dōjō
     When they grant or revoke a workspace view
@@ -27,38 +27,33 @@ Feature: Workspace viewer — a granted, read-only window on one workspace's out
     Then both people hold the view
     And deleting the team leaves both grants in place
 
-  # gap: T6 viewer shell
-  NO TEST
+  # gap: sensei#154
   Scenario: a viewer with one grant lands on that workspace; with two, on a home listing both
     Given a viewer granted one workspace
     When they sign in
     Then they land on that workspace's overview
     This is unbuilt — the viewer lands on their workspaces list in the dōjō shell.
 
-  # gap: T6 viewer reads
-  NO TEST
+  # gap: sensei#154
   Scenario: no viewer response carries a person, a path, a branch or a ticket key
     Given a viewer's workspace overview
     Then no field names a person, a file path, a branch or a ticket key
     This is unbuilt.
 
-  # gap: T6 viewer reads
-  NO TEST
+  # gap: sensei#147
   Scenario: an unmeasured key says so, and a thin one is flagged
     Given a workspace with no CI connection
     Then every DORA key reads "not measured"
     And a key over fewer than 5 deploys reads "low sample"
     This is unbuilt — T5 has no deployments yet.
 
-  # gap: T6 viewer reads
-  NO TEST
+  # gap: sensei#154
   Scenario: a partial index is not evaluated
     Given a repository at 62% indexed
     Then coverage and complexity read "not measured" and do not count toward the headline
     This is unbuilt.
 
-  # gap: T6 export
-  NO TEST
+  # gap: sensei#154
   Scenario: someone outside the organization cannot export
     Given a viewer invited as a client
     Then the overview offers no export
