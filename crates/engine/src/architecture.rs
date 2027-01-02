@@ -65,6 +65,7 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("run_limits", Layer::Model),
     ("run_watchdog", Layer::Model),
     ("shutdown", Layer::Model),
+    ("skill_gaps", Layer::Model),
     ("skill_profile", Layer::Model),
     ("workspace_overview", Layer::Model),
     // The store.

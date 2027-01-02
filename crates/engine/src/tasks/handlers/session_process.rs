@@ -1265,10 +1265,9 @@ mod tests {
     #[test]
     fn correction_recurrence_counts_corrections_after_principles() {
         use sensei_transcript::intent::{IntentSource, PromptClass, TurnIntent};
-        let turn = |class: PromptClass| {
-            let mut t = TranscriptTurn::default();
-            t.intent = Some(TurnIntent { class, source: IntentSource::Intent });
-            t
+        let turn = |class: PromptClass| TranscriptTurn {
+            intent: Some(TurnIntent { class, source: IntentSource::Intent }),
+            ..Default::default()
         };
         let turns = vec![
             turn(PromptClass::Correction), // before any principle: not recurrence

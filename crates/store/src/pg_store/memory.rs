@@ -442,6 +442,22 @@ impl PgStore {
         Ok(row.0)
     }
 
+    /// Whether a memory with this `source_id` exists under a specific
+    /// `origin` — the dedupe probe for proposal emitters that write
+    /// under their own origin namespace (e.g. `gap_detector`, #46 B5),
+    /// where [`Self::memory_exists_with_source`] (origin='learned')
+    /// does not apply.
+    pub async fn memory_exists_with_origin(
+        &self,
+        source_id: &uuid::Uuid,
+        origin: &str,
+    ) -> Result<bool, String> {
+        let row: (bool,) = sqlx_core::query_as::query_as(
+            "SELECT EXISTS(SELECT 1 FROM sensei.memories WHERE source_id = $1 AND origin = $2)"
+        ).bind(source_id).bind(origin).fetch_one(&self.pool).await.map_err(|e| e.to_string())?;
+        Ok(row.0)
+    }
+
     /// Fetch the learned memory that sources `source_id` (a detected-pattern id),
     /// if any. Companion to [`Self::memory_exists_with_source`] — returns the id
     /// so a caller can act on the memory (e.g. record a challenge outcome when a
