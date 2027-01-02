@@ -84,13 +84,13 @@ Feature: MCP & Context Delivery — hybrid search, ranking and the grep fallback
     When they are packed
     Then no micro-batch exceeds the limit
 
-  NO TEST
+  # gap: sensei-core#93
   Scenario: a none-confidence result carries a grep fallback hint
     Given a search whose combined confidence is none
     When the response is returned
     Then it carries a fallback hint and the caller reruns grep
 
-  NO TEST
+  # gap: sensei-core#93
   Scenario: thin graph coverage surfaces a coverage-gap hint, not an empty answer
     Given a workspace whose edges are thin
     When a structural search finds nothing
