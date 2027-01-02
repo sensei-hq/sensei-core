@@ -112,6 +112,92 @@ async fn adopted_pack_rules_resolve_with_never_weaken() {
         .unwrap();
 }
 
+/// #89 round-trip: a dōjō-side pack edit bumps the pack version; the
+/// workspace sees it as a PENDING update (pinned < current) until it
+/// re-adopts at sync, and resolution read-back reflects the edited body.
+#[tokio::test]
+async fn pack_edit_surfaces_as_pending_update_until_readopted() {
+    let pg = PgStore::test_store().await;
+    let pool = pg.pool();
+    sqlx_core::query::query("DELETE FROM sensei.rule_packs WHERE slug = 'pack-roundtrip-test'")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx_core::query::query(
+        "INSERT INTO sensei.scopes(key, name, level, shareable)
+             VALUES ('general', 'General', 5, false) ON CONFLICT (key) DO NOTHING",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let ns = pg.upsert_namespace("general", "Bundled", "bundled-roundtrip").await.unwrap();
+    let (pack,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO sensei.rule_packs
+            (slug, name, area, attribution, summary, enforcement, owner_namespace_id, status, published_by)
+         VALUES ('pack-roundtrip-test', 'T', 'principles', 'TestSource', 's',
+                 'recommended', NULL, 'active', 'test') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx_core::query::query(
+        "INSERT INTO sensei.rule_pack_rules(pack_id, ordinal, statement, body, enforcement)
+         VALUES ($1, 1, 'Rule S1', 'body v1', 'required')",
+    )
+    .bind(pack)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    // Adopt (the sync action): pins the CURRENT version.
+    let pinned = pg.adopt_pack(&pack, &ns, None, "test").await.unwrap();
+    assert_eq!(pinned, 1);
+    assert!(
+        pg.pending_pack_updates(&ns).await.unwrap().is_empty(),
+        "freshly adopted: nothing pending"
+    );
+
+    // Dōjō edit: rule body changes, pack version bumps.
+    sqlx_core::query::query(
+        "UPDATE sensei.rule_pack_rules SET body = 'body v2' WHERE pack_id = $1",
+    )
+    .bind(pack)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx_core::query::query("UPDATE sensei.rule_packs SET version = 2 WHERE id = $1")
+        .bind(pack)
+        .execute(pool)
+        .await
+        .unwrap();
+
+    let pending = pg.pending_pack_updates(&ns).await.unwrap();
+    assert_eq!(pending.len(), 1, "edit visible as pending update, never silent: {pending:?}");
+    assert_eq!(pending[0].1, "pack-roundtrip-test");
+    assert_eq!(pending[0].2, 1, "pinned at v1");
+    assert_eq!(pending[0].3, 2, "pack now at v2");
+
+    // Read-back: resolution reflects the edited body (live rows).
+    let raws = pg.resolve_local_pack_raws(Some(&uuid::Uuid::new_v4())).await.unwrap();
+    let mine = raws.iter().find(|r| r.title == "Rule S1").expect("adopted rule resolves");
+    assert_eq!(mine.content, "body v2", "effective rule matches the dōjō's edit");
+
+    // Re-adopt at sync: pin moves, pending clears.
+    let pinned = pg.adopt_pack(&pack, &ns, None, "test").await.unwrap();
+    assert_eq!(pinned, 2);
+    assert!(pg.pending_pack_updates(&ns).await.unwrap().is_empty());
+
+    sqlx_core::query::query("DELETE FROM sensei.rule_packs WHERE slug = 'pack-roundtrip-test'")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx_core::query::query("DELETE FROM sensei.namespaces WHERE id = $1")
+        .bind(ns)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// Load a jsonl datafile into its staging table, replacing whatever was there.
 ///
 /// Mirrors what dbd's import phase does (`truncate: true`, then load), so the

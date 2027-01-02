@@ -36,7 +36,8 @@ Feature: Dojo bind — a workspace joins the dōjō and round-trips its governan
     And the adopted governance reads back from the daemon
     # Identical echo in app and CLI on a second machine is sensei#145.
 
-  # gap: sensei-core#89
+  # pinned: pack_edit_surfaces_as_pending_update_until_readopted
+  # pinned: same_title_divergent_content_is_a_surfaced_conflict_not_silent
   Scenario: a governance edit round-trips dojo -> workspace -> dojo
     Given a bound workspace with an adopted pack
     When an editor changes a checker rule at the dōjō

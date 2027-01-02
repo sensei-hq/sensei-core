@@ -185,6 +185,62 @@ impl PgStore {
         Ok(rows)
     }
 
+    /// Adopt (or re-adopt) a pack at a namespace (#89): upserts the adoption
+    /// pinned to the pack's CURRENT version and returns that version. This
+    /// is the sync action — a dōjō-side edit bumps `rule_packs.version`,
+    /// the adoption keeps its old pin, and [`Self::pending_pack_updates`]
+    /// surfaces the divergence until this runs. `enforcement: None` clears
+    /// any per-adoption tier override (the pack's own tiers govern).
+    pub async fn adopt_pack(
+        &self,
+        pack_id: &uuid::Uuid,
+        namespace_id: &uuid::Uuid,
+        enforcement: Option<&str>,
+        adopted_by: &str,
+    ) -> Result<i32, String> {
+        let (pinned,): (i32,) = sqlx_core::query_as::query_as(
+            "INSERT INTO sensei.rule_pack_adoptions
+                (pack_id, namespace_id, pinned_version, enforcement, adopted_by)
+             SELECT id, $2, version, $3::sensei.enforcement, $4
+               FROM sensei.rule_packs WHERE id = $1
+             ON CONFLICT (pack_id, namespace_id) DO UPDATE
+                SET pinned_version = EXCLUDED.pinned_version,
+                    enforcement    = EXCLUDED.enforcement,
+                    adopted_by     = EXCLUDED.adopted_by,
+                    updated_at     = now()
+             RETURNING pinned_version",
+        )
+        .bind(pack_id)
+        .bind(namespace_id)
+        .bind(enforcement)
+        .bind(adopted_by)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(pinned)
+    }
+
+    /// Adoptions at a namespace whose pin trails the pack's current version
+    /// (#89): `(pack_id, slug, pinned_version, current_version)`. A dōjō
+    /// edit is visible here the moment it lands — divergence is surfaced
+    /// for the next sync to consume (re-adopt), never silent.
+    pub async fn pending_pack_updates(
+        &self,
+        namespace_id: &uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, String, i32, i32)>, String> {
+        sqlx_core::query_as::query_as(
+            "SELECT a.pack_id, p.slug, a.pinned_version, p.version
+               FROM sensei.rule_pack_adoptions a
+               JOIN sensei.rule_packs p ON p.id = a.pack_id
+              WHERE a.namespace_id = $1 AND a.pinned_version < p.version
+              ORDER BY p.slug",
+        )
+        .bind(namespace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
     /// Append a checker run to `rule_check_runs` (D-CHECKER).
     pub async fn insert_check_run(&self, row: &CheckRunRow<'_>) -> Result<(), String> {
         let &CheckRunRow {

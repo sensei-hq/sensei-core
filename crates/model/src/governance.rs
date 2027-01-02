@@ -40,12 +40,28 @@ pub struct ResolvedRule {
     pub mandatory: bool,
 }
 
+/// One surfaced divergence (#89): two rules under the same title with
+/// different bodies. The stronger instance governs (never-weaken); the
+/// weaker divergent instance is dropped but NAMED here — a local edit
+/// contradicting a pack rule is visible in the effective ruleset, never
+/// silently won by either side.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct RuleConflict {
+    pub title: String,
+    pub kept_scope: String,
+    pub kept_enforcement: String,
+    pub dropped_scope: String,
+    pub dropped_enforcement: String,
+}
+
 /// A repo's resolved governing ruleset, strongest-first.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ResolvedRuleset {
     pub rules: Vec<ResolvedRule>,
     pub total: usize,
     pub mandatory_count: usize,
+    #[serde(default)]
+    pub conflicts: Vec<RuleConflict>,
 }
 
 /// Structure already-ordered raw rules into a resolved ruleset: drop duplicates
@@ -54,12 +70,31 @@ pub struct ResolvedRuleset {
 /// flag the mandatory (non-overridable) ones. Pure.
 pub fn structure_ruleset(rows: Vec<RawRule>) -> ResolvedRuleset {
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // title key → (display title, kept scope, kept enforcement) for #89
+    // divergence detection: same title, different body = conflict.
+    let mut by_title: std::collections::HashMap<String, (String, String, String)> =
+        std::collections::HashMap::new();
+    let mut conflicts: Vec<RuleConflict> = Vec::new();
     let mut rules: Vec<ResolvedRule> = Vec::with_capacity(rows.len());
     for r in rows {
         let key = r.content.trim().to_lowercase();
-        if key.is_empty() || !seen.insert(key) {
+        if key.is_empty() || seen.contains(&key) {
             continue; // empty or a weaker duplicate of a rule already kept
         }
+        let title_key = r.title.trim().to_lowercase();
+        if let Some((title, kept_scope, kept_enforcement)) = by_title.get(&title_key) {
+            conflicts.push(RuleConflict {
+                title: title.clone(),
+                kept_scope: kept_scope.clone(),
+                kept_enforcement: kept_enforcement.clone(),
+                dropped_scope: r.scope.clone(),
+                dropped_enforcement: r.enforcement.clone(),
+            });
+            seen.insert(key); // one conflict per divergent body, not per repeat
+            continue;
+        }
+        seen.insert(key);
+        by_title.insert(title_key, (r.title.clone(), r.scope.clone(), r.enforcement.clone()));
         let mandatory = r.enforcement == "mandatory";
         rules.push(ResolvedRule {
             id: r.id,
@@ -74,7 +109,7 @@ pub fn structure_ruleset(rows: Vec<RawRule>) -> ResolvedRuleset {
     }
     let mandatory_count = rules.iter().filter(|r| r.mandatory).count();
     let total = rules.len();
-    ResolvedRuleset { rules, total, mandatory_count }
+    ResolvedRuleset { rules, total, mandatory_count, conflicts }
 }
 
 /// Header marking the global rules file as daemon-managed.
@@ -145,6 +180,19 @@ pub fn render_rules_tiers(set: &ResolvedRuleset, tiers: &[&str]) -> String {
             if let Some(impact) = r.impact.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 out.push_str(&format!("  > {impact}\n"));
             }
+        }
+    }
+    // #89: divergences ride every render — a same-title disagreement is
+    // visible wherever the effective ruleset is shown, whichever tier
+    // slice was requested.
+    if !set.conflicts.is_empty() {
+        out.push_str("\n## Conflicts — same-title rules disagree\n");
+        for c in &set.conflicts {
+            out.push_str(&format!(
+                "- **{}**: kept the {} ({}) instance; a divergent {} ({}) instance exists \
+                 and does not govern — reconcile the two bodies.\n",
+                c.title, c.kept_enforcement, c.kept_scope, c.dropped_enforcement, c.dropped_scope
+            ));
         }
     }
     out
@@ -257,6 +305,49 @@ mod tests {
         );
         assert!(secrets.mandatory);
         assert_eq!(set.rules[0].content, "never log secrets", "ordering preserved");
+    }
+
+    fn raw_titled(title: &str, content: &str, enforcement: &str, scope: &str) -> RawRule {
+        RawRule {
+            id: format!("id-{title}-{scope}"),
+            title: title.to_string(),
+            content: content.to_string(),
+            impact: None,
+            enforcement: enforcement.to_string(),
+            scope: scope.to_string(),
+            namespace: None,
+        }
+    }
+
+    #[test]
+    fn same_title_divergent_content_is_a_surfaced_conflict_not_silent() {
+        // #89: a pack rule and a local rule under the SAME title with
+        // different bodies — today both render unflagged. The stronger
+        // instance governs (never-weaken) and the divergence is surfaced.
+        let set = structure_ruleset(vec![
+            raw_titled("Never log secrets", "body from the pack", "mandatory", "organization"),
+            raw_titled("Never log secrets", "locally weakened body", "advisory", "repository"),
+        ]);
+        assert_eq!(set.total, 1, "stronger instance kept once");
+        assert_eq!(set.rules[0].content, "body from the pack");
+        assert_eq!(set.conflicts.len(), 1, "divergence visible: {:?}", set.conflicts);
+        assert_eq!(set.conflicts[0].title, "Never log secrets");
+        assert_eq!(set.conflicts[0].kept_enforcement, "mandatory");
+        assert_eq!(set.conflicts[0].dropped_scope, "repository");
+        let md = render_rules_tiers(&set, ALL_TIERS);
+        assert!(md.contains("Conflict"), "{md}");
+        assert!(md.contains("Never log secrets"), "{md}");
+    }
+
+    #[test]
+    fn same_title_same_content_is_a_quiet_duplicate() {
+        let set = structure_ruleset(vec![
+            raw_titled("Never log secrets", "same body", "mandatory", "organization"),
+            raw_titled("Never log secrets", "same body", "advisory", "repository"),
+            raw_titled("Other rule", "other body", "advisory", "repository"),
+        ]);
+        assert_eq!(set.total, 2);
+        assert!(set.conflicts.is_empty(), "true duplicates stay quiet: {:?}", set.conflicts);
     }
 
     #[test]
