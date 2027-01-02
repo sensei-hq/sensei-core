@@ -137,3 +137,4 @@ update_task_status_flips_state_bad_state_and_unknown_task	sensei daemon test —
 upgrade_event_helpers_set_expected_fields	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 workflow_state_md_renders_only_set_fields_in_stable_order	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 zones_endpoint_computes_the_main_sequence_and_refuses_to_invent_one	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
+no_two_declarations_in_this_corpus_mint_one_identity	#[ignore]d external-corpus ratchet (SENSEI_CORPUS env); manual measurement harness, not CI fixture — burn down under sensei-core#82

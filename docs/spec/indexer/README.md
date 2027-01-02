@@ -262,8 +262,8 @@ because the two mint different identities.
 | csharp | yes | **yes** | never existed; detection entry only |
 | php | yes | **yes** | never existed; detection entry only |
 | c | yes | **yes** (`.c`/`.h` only) | **deleted** — detection entry only |
-| kotlin | yes | not yet — two shapes open | live (`kotlin.rs` + `jvm.rs`) |
-| sql | yes — **T-SQL + PostgreSQL** | not yet — 14% of the corpus has no reader | live (`sql.rs`) |
+| kotlin | yes | **yes** (measured residue: 39 colliding identities ratchet, two shapes open) | **deleted** — detection entry only |
+| sql | yes — **T-SQL + PostgreSQL** | **yes** | **deleted** — detection entry only |
 | swift | **no** | no | live |
 | **c++** (`.cpp`/`.hpp`/`.cc`) | **no** | no | **no entry at all** |
 
