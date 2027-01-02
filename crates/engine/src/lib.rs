@@ -46,6 +46,7 @@ pub mod run_watchdog;
 pub mod sdlc;
 pub mod shutdown;
 pub mod skill_profile;
+pub mod target_eval;
 pub mod tasks;
 pub mod toggles;
 pub mod tool_discovery;
