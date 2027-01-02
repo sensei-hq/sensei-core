@@ -226,4 +226,133 @@ mod tests {
             .await
             .ok();
     }
+    #[tokio::test]
+    async fn section_level_drift_attributes_to_the_section_node() {
+        // M4 (sensei-core#102): drift is scanned at section granularity —
+        // a broken mention inside "## Setup" lands on the SECTION node,
+        // carrying expected (section identity) and actual (mention)
+        // signatures, and no duplicate file-level row for the same mention.
+        let ctx = make_ctx().await;
+        let pg = ctx.pg();
+        use sensei_store::pg_store::graph_seed::SeedGraph;
+        let sym = format!("section_probe_{}", uuid::Uuid::new_v4().simple());
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("GUIDE.md"),
+            format!("# Guide\n\nIntro mentions `{sym}` here.\n\n## Setup\n\nThen run `{sym}` to begin.\n"),
+        )
+        .unwrap();
+        let abs = dir.path().to_string_lossy().to_string();
+        let pid = pg
+            .create_workspace(&format!("_test:drift-sec-{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let root = pg
+            .add_watch_root(
+                &format!("/_test/drift-sec-root-{}", uuid::Uuid::new_v4()),
+                "t",
+                &serde_json::json!([]),
+            )
+            .await
+            .unwrap();
+        let fid = sensei_store::pg_store::test_support::seed_repo_folder(
+            pg,
+            &root,
+            "drift-sec-repo",
+            &abs,
+        )
+        .await
+        .unwrap();
+        pg.set_folder_workspace(&fid, &pid, "primary", None).await.unwrap();
+        pg.seed_only_file(&fid, "GUIDE.md").await.unwrap();
+        pg.seed_only_file(&fid, "src/lib.rs").await.unwrap();
+        pg.merge_doc(&fid, "Guide", "GUIDE.md").await.unwrap();
+        // Seed symbol history (was real) but no live code node ⇒ broken.
+        pg.upsert_node(&sensei_store::pg_store::NodeRow {
+            folder_id: &fid,
+            kind: "function",
+            name: &sym,
+            file_path: "src/lib.rs",
+            parent_id: None,
+            signature: Some("fn section_probe()"),
+            line_start: Some(1),
+            line_end: Some(3),
+            is_exported: false,
+        })
+        .await
+        .unwrap();
+        // The section node for "## Setup" (line 5, slug name) — as the
+        // markdown indexer mints it.
+        let section_id = pg
+            .upsert_node(&sensei_store::pg_store::NodeRow {
+                folder_id: &fid,
+                kind: "section",
+                name: "setup",
+                file_path: "GUIDE.md",
+                parent_id: None,
+                signature: Some("Guide > Setup"),
+                line_start: Some(5),
+                line_end: Some(7),
+                is_exported: false,
+            })
+            .await
+            .unwrap();
+        let task = Task::new(TaskKind::ScanDocDrift, "", &pid.to_string());
+        // First scan with the symbol live: records it into symbol history
+        // (and finds nothing broken).
+        assert_eq!(scan_doc_drift(&ctx, &task).await.unwrap(), 0);
+        sqlx_core::query::query(
+            "DELETE FROM sensei.nodes WHERE folder_id = $1 AND kind = 'function'",
+        )
+        .bind(fid)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+
+        let newly = scan_doc_drift(&ctx, &task).await.unwrap();
+        assert!(newly >= 1, "the section mention is broken");
+
+        let rows: Vec<(uuid::Uuid, Option<String>, Option<String>)> =
+            sqlx_core::query_as::query_as(
+                "SELECT di.doc_node_id, di.expected_signature, di.actual_signature
+               FROM inference.drift_items di
+              WHERE di.folder_id = $1 AND di.status = 'broken' AND di.resolved_at IS NULL",
+            )
+            .bind(fid)
+            .fetch_all(pg.pool())
+            .await
+            .unwrap();
+        assert!(
+            rows.iter().any(|(doc, exp, act)| *doc == section_id
+                && exp.as_deref().is_some_and(|s| s.contains("Setup"))
+                && act.as_deref() == Some(sym.as_str())),
+            "section-attributed row with expected+actual signatures: {rows:?}"
+        );
+        assert_eq!(
+            rows.iter().filter(|(doc, _, _)| *doc != section_id).count(),
+            1,
+            "exactly one file-level row (the intro mention), no duplicate for the section mention: {rows:?}"
+        );
+
+        // Cleanup.
+        let pool = pg.pool();
+        for q in [
+            "DELETE FROM inference.drift_items WHERE folder_id = $1",
+            "DELETE FROM sensei.nodes WHERE folder_id = $1",
+            "DELETE FROM sensei.symbol_names WHERE name = $1",
+            "DELETE FROM sensei.folders WHERE root_id = $1",
+            "DELETE FROM sensei.folders_to_watch WHERE id = $1",
+            "DELETE FROM sensei.workspaces WHERE id = $1",
+        ] {
+            let mut query = sqlx_core::query::query(q).bind(fid);
+            if q.contains("symbol_names") {
+                query = sqlx_core::query::query(q).bind(&sym);
+            } else if q.contains("root_id") || q.contains("folders_to_watch") {
+                query = sqlx_core::query::query(q).bind(root);
+            } else if q.contains("workspaces") {
+                query = sqlx_core::query::query(q).bind(pid);
+            }
+            let _ = query.execute(pool).await;
+        }
+    }
 }

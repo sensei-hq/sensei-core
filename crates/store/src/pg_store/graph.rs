@@ -3284,6 +3284,34 @@ impl PgStore {
         let ever_symbols: std::collections::HashSet<String> =
             ever_rows.into_iter().map(|(n,)| n).collect();
 
+        // 2c. Section nodes (M4, sensei-core#102): `section` kind nodes the
+        //     markdown indexer minted, keyed by (file_path, line_start) so a
+        //     doc section can be matched to its code-graph section node.
+        //     The section pass below attributes drift to the SECTION node
+        //     and carries expected (section signature) + actual (mention)
+        //     signatures; the file pass stays for section-less docs (and
+        //     file-level mentions outside any matched section).
+        let section_rows: Vec<(String, i32, uuid::Uuid, Option<String>)> =
+            sqlx_core::query_as::query_as(
+                "SELECT np.file_path, n.line_start, n.id, n.signature
+                   FROM sensei.nodes n
+                   JOIN sensei.node_paths np ON np.node_id = n.id
+                   JOIN sensei.workspace_code_folders fp ON fp.folder_id = n.folder_id
+                  WHERE fp.workspace_id = $1 AND n.kind = 'section'
+                    AND n.line_start IS NOT NULL",
+            )
+            .bind(workspace_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut sections_by_file: std::collections::HashMap<
+            String,
+            Vec<(i64, uuid::Uuid, Option<String>)>,
+        > = std::collections::HashMap::new();
+        for (file_path, line_start, id, signature) in section_rows {
+            sections_by_file.entry(file_path).or_default().push((line_start as i64, id, signature));
+        }
+
         // 3. Fan the mentions out per doc, inserting `broken` drift rows for
         //    mentions that were a real symbol and no longer resolve. We check for
         //    an existing broken row via a subquery to avoid duplicates.
@@ -3297,6 +3325,64 @@ impl PgStore {
                 Ok(text) => text,
                 Err(_) => continue,
             };
+            // 3a. Section pass (M4): mentions inside a matched section
+            //     attribute to that section's node, with signatures.
+            if let Some(section_nodes) = sections_by_file.get(file_path) {
+                let lines: Vec<&str> = content.lines().collect();
+                let ir_sections = sensei_indexer::doc_indexer::extract_sections_pub(&content);
+                for (idx, ir) in ir_sections.iter().enumerate() {
+                    let Some((_, section_id, section_sig)) = section_nodes
+                        .iter()
+                        .find(|(line_start, _, _)| *line_start == ir.line_start as i64)
+                    else {
+                        continue;
+                    };
+                    let end_line = ir_sections
+                        .get(idx + 1)
+                        .map_or(lines.len(), |next| (next.line_start as usize).saturating_sub(1));
+                    let start = (ir.line_start as usize).saturating_sub(1);
+                    if start >= lines.len() {
+                        continue;
+                    }
+                    let slice = lines[start..end_line.min(lines.len())].join("\n");
+                    for mention in extract_identifier_mentions(&slice) {
+                        if !is_broken_drift(&mention, &known, &ever_symbols) {
+                            continue;
+                        }
+                        let detail = format!("Mentions `{mention}` which is not in the code.");
+                        let existing: Option<(uuid::Uuid,)> = sqlx_core::query_as::query_as(
+                            "SELECT id FROM inference.drift_items
+                              WHERE doc_node_id = $1 AND detail = $2 AND resolved_at IS NULL
+                              LIMIT 1",
+                        )
+                        .bind(section_id)
+                        .bind(&detail)
+                        .fetch_optional(&self.pool)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                        if existing.is_some() {
+                            continue;
+                        }
+                        let expected = section_sig
+                            .clone()
+                            .unwrap_or_else(|| format!("section:{}", ir.heading));
+                        sqlx_core::query::query(
+                            "INSERT INTO inference.drift_items
+                                (folder_id, doc_node_id, code_node_id, status, detail, expected_signature, actual_signature)
+                             VALUES ($1, $2, $2, 'broken', $3, $4, $5)",
+                        )
+                        .bind(folder_id)
+                        .bind(section_id)
+                        .bind(&detail)
+                        .bind(&expected)
+                        .bind(&mention)
+                        .execute(&self.pool)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                        new_broken += 1;
+                    }
+                }
+            }
             let mentions = extract_identifier_mentions(&content);
             for mention in mentions {
                 // Flag only names that WERE a real symbol and no longer resolve.

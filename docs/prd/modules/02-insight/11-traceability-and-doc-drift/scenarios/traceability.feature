@@ -99,7 +99,7 @@ Feature: Traceability & Doc Drift — scanning, confidence tiers, apply-fix, lin
     When the index doctor runs
     Then both states are reported correctly
 
-  # gap: sensei-core#102 (M4)
+  # pinned: section_level_drift_attributes_to_the_section_node
   Scenario: requirement-level traceability renders section granularity
     Given section nodes in the code graph
     When drift is scanned at section level
