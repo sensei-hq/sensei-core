@@ -191,6 +191,62 @@ pub struct SessionJudgment {
 /// line is `[turn <i>] user: … / assistant: …`, clipped to [`MAX_TURN_CHARS`];
 /// a head+tail window past [`MAX_TURNS_FED`] elides the middle with a marker
 /// (never silent). Pure.
+/// Deterministic tier-T1 signals (B3a, doc 02): counts computed from the
+/// transcript itself, handed to the model as measured facts so it never
+/// has to estimate them (the defence against hallucinated counts). Token
+/// sums stay SPLIT (input/output/cache never folded — see `TurnFacts`)
+/// and always travel with their coverage: a sum over turns that carried
+/// no token data is a lower bound, labelled as such by the counts.
+pub fn deterministic_signals(turns: &[TranscriptTurn]) -> serde_json::Value {
+    let (mut input, mut output, mut cache_read, mut cache_write) = (0i64, 0i64, 0i64, 0i64);
+    let (mut with_data, mut sidechain) = (0usize, 0usize);
+    for t in turns {
+        if t.facts.is_sidechain == Some(true) {
+            sidechain += 1;
+        }
+        let mut any = false;
+        if let Some(v) = t.facts.tokens_in {
+            input = input.saturating_add(v.max(0));
+            any = true;
+        }
+        if let Some(v) = t.facts.tokens_out {
+            output = output.saturating_add(v.max(0));
+            any = true;
+        }
+        if let Some(v) = t.facts.cache_read {
+            cache_read = cache_read.saturating_add(v.max(0));
+            any = true;
+        }
+        if let Some(v) = t.facts.cache_write {
+            cache_write = cache_write.saturating_add(v.max(0));
+            any = true;
+        }
+        if any {
+            with_data += 1;
+        }
+    }
+    serde_json::json!({
+        "tokens": {
+            "input": input,
+            "output": output,
+            "cache_read": cache_read,
+            "cache_write": cache_write,
+        },
+        "turns_with_token_data": with_data,
+        "turns_total": turns.len(),
+        "sidechain_turns": sidechain,
+    })
+}
+
+/// The prompt tail carrying the deterministic signals (T1): the model is
+/// told to trust these counts over its own estimates.
+pub fn measured_facts_block(signals: &serde_json::Value) -> String {
+    format!(
+        "\n\nMeasured facts (computed deterministically from the transcript — \
+         trust these counts over your own estimates):\n{signals}"
+    )
+}
+
 pub fn build_transcript_prompt(turns: &[TranscriptTurn]) -> String {
     let clip = |s: &str| -> String {
         let t = s.trim();
@@ -558,16 +614,24 @@ pub async fn analyze_session_process(ctx: &TaskContext, task: &Task) -> Result<u
     let mut scored = 0u32;
     for (session_id, client_session_id) in candidates {
         let (turns, _family) = pg.get_transcript_turns_for_session(&client_session_id).await?;
+        // Deterministic tier-T1 signals (B3a): computed either way and
+        // stored under props.process.deterministic — measured facts are
+        // known even when the session is too short to judge.
+        let signals = deterministic_signals(&turns);
         // Too little to judge → store all-N/A + watermark (progress, not a retry).
         if turns.len() < MIN_TURNS {
-            pg.save_session_process(&session_id, &client_session_id, &all_na(), &[]).await?;
+            let mut judgments = all_na();
+            if let Some(obj) = judgments.as_object_mut() {
+                obj.insert("deterministic".to_string(), signals);
+            }
+            pg.save_session_process(&session_id, &client_session_id, &judgments, &[]).await?;
             scored += 1;
             continue;
         }
 
         let valid_turns: std::collections::HashSet<i32> =
             turns.iter().map(|t| t.turn_index).collect();
-        let user = build_transcript_prompt(&turns);
+        let user = format!("{}{}", build_transcript_prompt(&turns), measured_facts_block(&signals));
 
         use gateway::types::capability::Capability;
         use gateway::types::request::{InferenceRequest, Message, MessageRole, Payload};
@@ -600,10 +664,15 @@ pub async fn analyze_session_process(ctx: &TaskContext, task: &Task) -> Result<u
             }
         };
         let content = resp.content.unwrap_or_default();
-        let Some(result) = parse_and_ground(&content, &valid_turns) else {
+        let Some(mut result) = parse_and_ground(&content, &valid_turns) else {
             tracing::warn!(session = %client_session_id, "session_process: output did not parse — leaving unscored (retry next tick)");
             continue;
         };
+        // The deterministic tier rides along in the stored judgments (B3a) —
+        // measured here, never model-authored.
+        if let Some(obj) = result.judgments.as_object_mut() {
+            obj.insert("deterministic".to_string(), signals);
+        }
         pg.save_session_process(
             &session_id,
             &client_session_id,
@@ -1004,6 +1073,36 @@ mod tests {
         for lv in SKILL_LEVELS {
             assert!(SYSTEM.contains(lv), "{lv} never offered to the model");
         }
+    }
+
+    // ── Deterministic pre-signals (B3a, doc 02 tier T1) ───────────────
+
+    #[test]
+    fn deterministic_signals_sum_tokens_with_coverage() {
+        let mut a = TranscriptTurn::default();
+        a.facts.tokens_in = Some(100);
+        a.facts.tokens_out = Some(40);
+        a.facts.cache_read = Some(900);
+        let mut b = TranscriptTurn::default();
+        b.facts.tokens_in = Some(50);
+        b.facts.is_sidechain = Some(true);
+        let c = TranscriptTurn::default(); // no token data at all
+
+        let got = deterministic_signals(&[a, b, c]);
+        assert_eq!(got["tokens"]["input"], 150);
+        assert_eq!(got["tokens"]["output"], 40);
+        assert_eq!(got["tokens"]["cache_read"], 900);
+        assert_eq!(got["tokens"]["cache_write"], 0);
+        assert_eq!(got["turns_with_token_data"], 2);
+        assert_eq!(got["turns_total"], 3);
+        assert_eq!(got["sidechain_turns"], 1);
+    }
+
+    #[test]
+    fn measured_facts_block_states_counts_are_deterministic() {
+        let block = measured_facts_block(&serde_json::json!({"tokens": {"input": 7}}));
+        assert!(block.contains("Measured facts"), "{block}");
+        assert!(block.contains("\"input\":7") || block.contains("\"input\": 7"), "{block}");
     }
 
     #[test]

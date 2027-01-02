@@ -200,3 +200,23 @@ Feature: Session facet pass — the B1 writer inside the gated analyzer
     When every F01-F17 id, name and L1-L3 level is checked against it
     Then each is offered verbatim
     And the prompt instructs: omit unevidenced facets entirely
+
+  # pinned: deterministic_signals_sum_tokens_with_coverage
+  Scenario: deterministic token signals sum split fields with coverage counts
+    Given turns carrying partial token facts (some turns with none)
+    When the deterministic signals are computed
+    Then input, output, cache_read and cache_write sum separately
+      (never folded into one input total)
+    And turns_with_token_data and turns_total say how much of the episode
+      the sums actually cover
+    And sidechain turns are counted separately
+
+  # pinned: measured_facts_block_states_counts_are_deterministic
+  Scenario: the model is handed measured facts it must trust over estimates
+    Given the deterministic signals for a session
+    When the analyzer prompt is built
+    Then a Measured facts block carries the counts
+    And the block states they are computed deterministically from the
+      transcript
+    And the stored judgments carry the same block under deterministic,
+      including for too-short (all-N/A) sessions
