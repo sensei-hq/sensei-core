@@ -51,6 +51,7 @@ pub mod shutdown;
 pub mod skill_gaps;
 pub mod skill_profile;
 pub mod target_eval;
+pub mod targets;
 pub mod tasks;
 pub mod toggles;
 pub mod tool_discovery;

@@ -148,3 +148,81 @@ async fn a_tick_replaces_each_context_whole() {
         .await
         .ok();
 }
+
+#[tokio::test]
+async fn a_reevaluation_replaces_the_head_row_and_resets_shared() {
+    // TG4: one row per (target, repository, subject, head); a change
+    // result never enters the push queue; marking shared touches
+    // exactly the accepted ids.
+    let s = pg_store().await;
+    let repo_key = format!("github.com/ztest-results-{}", uuid::Uuid::new_v4());
+    let (repo_id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO sensei.repositories (repo_key, remote_url, name) VALUES ($1,$2,$3) RETURNING id",
+    )
+    .bind(&repo_key)
+    .bind(format!("git@github.com:{repo_key}.git"))
+    .bind("results-fixture")
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    let target_id = uuid::Uuid::new_v4();
+    let fix = serde_json::json!([]);
+    let write = |kind: &'static str, verdict: &'static str| crate::pg_store::TargetResultWrite {
+        repository_id: &repo_id,
+        target_id: &target_id,
+        subject_kind: kind,
+        subject_key: Some("AUTH-1"),
+        head_sha: "head1",
+        base_sha: None,
+        metric_key: "coverage",
+        paths: None,
+        level: "workspace",
+        mode: "block",
+        threshold: 0.85,
+        effective_threshold: 0.85,
+        comparator: ">=",
+        reading: Some(0.77),
+        baseline: None,
+        coverage: Some(1.0),
+        verdict,
+        reason_code: None,
+        fix_items: &fix,
+        fix_title: None,
+        fix_detail: None,
+        persona_id: None,
+    };
+    let id1 = s.upsert_target_result(&write("ticket", "missed")).await.unwrap();
+    let id2 = s.upsert_target_result(&write("ticket", "met")).await.unwrap();
+    assert_eq!(id1, id2, "same head is the same row");
+    let queue = s.unshared_target_results(&repo_id, 10).await.unwrap();
+    assert_eq!(queue.len(), 1);
+    assert_eq!(queue[0].verdict, "met", "the replacement verdict is current");
+
+    // A change-subject row never enters the push queue.
+    let change_fix = serde_json::json!([]);
+    let change = crate::pg_store::TargetResultWrite {
+        subject_kind: "change",
+        head_sha: "wt1",
+        fix_items: &change_fix,
+        ..write("ticket", "met")
+    };
+    s.upsert_target_result(&change).await.unwrap();
+    assert_eq!(s.unshared_target_results(&repo_id, 10).await.unwrap().len(), 1);
+
+    // Marking shared touches exactly the accepted ids.
+    assert_eq!(s.mark_target_results_shared(&[id1]).await.unwrap(), 1);
+    assert!(s.unshared_target_results(&repo_id, 10).await.unwrap().is_empty());
+
+    // Baseline round-trip (set, read back, advance).
+    assert_eq!(s.target_baseline(&repo_id, "coverage", None).await.unwrap(), None);
+    s.set_target_baseline(&repo_id, "coverage", None, 0.72, 3).await.unwrap();
+    assert_eq!(s.target_baseline(&repo_id, "coverage", None).await.unwrap(), Some(0.72));
+    s.set_target_baseline(&repo_id, "coverage", None, 0.79, 6).await.unwrap();
+    assert_eq!(s.target_baseline(&repo_id, "coverage", None).await.unwrap(), Some(0.79));
+
+    sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = $1")
+        .bind(repo_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}

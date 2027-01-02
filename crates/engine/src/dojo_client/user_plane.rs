@@ -272,6 +272,49 @@ pub fn targets_resolve_url(dojo_url: &str, tenant_key: &str) -> String {
     format!("{}/v1/t/{tenant_key}/targets/resolve", dojo_url.trim_end_matches('/'))
 }
 
+/// One result row as the daemon pushes it (TG4): the dojo-targets
+/// ids, the verdict, and the fix copy — everything
+/// `dojo.target_results_file` validates and files.
+#[derive(Debug, Clone, Serialize)]
+pub struct TargetResultPush {
+    pub repository_id: uuid::Uuid,
+    pub target_id: uuid::Uuid,
+    pub subject_kind: String,
+    pub subject_key: Option<String>,
+    pub head_sha: String,
+    pub verdict: String,
+    pub mode: String,
+    pub reading: Option<f64>,
+    pub threshold: f64,
+    pub effective_threshold: f64,
+    pub reason_code: Option<String>,
+    pub fix_items: serde_json::Value,
+    pub fix_title: Option<String>,
+    pub fix_detail: Option<String>,
+    pub evaluated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// What the results route accepted: a count plus the indexes it
+/// refused (the caller marks exactly the accepted rows shared).
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct TargetResultsPushOutcome {
+    pub accepted: usize,
+    #[serde(default)]
+    pub rejected: Vec<TargetResultRejected>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct TargetResultRejected {
+    pub index: usize,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// `POST /v1/t/{tenant_key}/targets/results`
+pub fn targets_results_url(dojo_url: &str, tenant_key: &str) -> String {
+    format!("{}/v1/t/{tenant_key}/targets/results", dojo_url.trim_end_matches('/'))
+}
+
 pub fn toggle_overrides_url(dojo_url: &str, tenant_key: &str) -> String {
     format!("{}/v1/t/{tenant_key}/toggles/overrides", dojo_url.trim_end_matches('/'))
 }
@@ -482,6 +525,19 @@ pub trait UserPlane: Send + Sync {
         Err("this dōjō plane cannot resolve targets yet".to_string())
     }
 
+    /// Push evaluated target results (TG4): `POST
+    /// /v1/t/{tenant_key}/targets/results`, batches of ≤200. The
+    /// default refuses — an unimplemented plane must fail loudly
+    /// (rows stay unshared), never claim acceptance.
+    async fn push_target_results(
+        &self,
+        _token: &str,
+        _tenant_key: &str,
+        _rows: &[TargetResultPush],
+    ) -> Result<TargetResultsPushOutcome, String> {
+        Err("this dōjō plane cannot accept target results yet".to_string())
+    }
+
     /// The dōjō this plane talks to — for log lines that must name it
     /// (sync-hardening F8: the legacy-complement warn; the cycle-complete
     /// line). Sync, because it is configuration, not a call.
@@ -661,6 +717,17 @@ impl UserPlane for HttpUserPlane {
         let text = send(req, token, "targets resolve").await?;
         let decoded: TargetsResolveResponse = decode("targets resolve", &text)?;
         Ok(decoded.targets)
+    }
+    async fn push_target_results(
+        &self,
+        token: &str,
+        tenant_key: &str,
+        rows: &[TargetResultPush],
+    ) -> Result<TargetResultsPushOutcome, String> {
+        let req = crate::http::http_client()
+            .post(targets_results_url(&self.dojo_url, tenant_key))
+            .json(&serde_json::json!({ "rows": rows }));
+        decode("targets results push", &send(req, token, "targets results push").await?)
     }
     async fn preferences(&self, token: &str) -> Result<super::glyph_sync::GlyphPref, String> {
         let req = crate::http::http_client().get(endpoint(&self.dojo_url, "preferences"));

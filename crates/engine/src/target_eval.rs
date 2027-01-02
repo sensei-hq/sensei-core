@@ -227,11 +227,17 @@ pub fn verdict(
         return Some(Verdict::NotMeasured { reason: "read_failed" });
     }
     let reading = match reading {
-        Some(r) if r.value.is_some() => r,
+        Some(r) => r,
         _ => return Some(Verdict::NotMeasured { reason: "no_reading" }),
     };
+    // Index incompleteness outranks a missing value (TG4 graph
+    // readers): an incomplete index explains WHY there is no value,
+    // and `index_incomplete` is the honest reason either way.
     if !reading.index_complete {
         return Some(Verdict::NotMeasured { reason: "index_incomplete" });
+    }
+    if reading.value.is_none() {
+        return Some(Verdict::NotMeasured { reason: "no_reading" });
     }
     if reading.coverage < min_coverage {
         return Some(Verdict::NotMeasured { reason: "thin_coverage" });
@@ -471,6 +477,30 @@ mod tests {
             verdict(TargetMode::Block, true, false, Some(thin), 0.5, 0.8, None, true),
             Some(Verdict::NotMeasured { reason: "thin_coverage" }),
             "0.99 on 20% coverage is not a pass"
+        );
+    }
+
+    #[test]
+    fn exactly_at_the_bar_is_met_and_exactly_at_min_coverage_counts() {
+        // Mutation-probe boundaries (TG4): `>=`/`<=` are inclusive and
+        // coverage == min_coverage is measured, not thin. Flipping
+        // either comparator must turn this test red.
+        let at_bar = reading(0.8);
+        assert_eq!(
+            verdict(TargetMode::Block, true, false, Some(at_bar), 0.5, 0.8, None, true),
+            Some(Verdict::Met),
+            "value == threshold under >= is met"
+        );
+        assert_eq!(
+            verdict(TargetMode::Block, true, false, Some(reading(4.0)), 0.5, 4.0, None, false),
+            Some(Verdict::Met),
+            "value == threshold under <= is met"
+        );
+        let at_min = Reading { value: Some(0.9), coverage: 0.5, index_complete: true };
+        assert_eq!(
+            verdict(TargetMode::Block, true, false, Some(at_min), 0.5, 0.8, None, true),
+            Some(Verdict::Met),
+            "coverage == min_coverage is measured"
         );
     }
 

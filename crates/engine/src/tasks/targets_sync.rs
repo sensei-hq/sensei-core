@@ -19,7 +19,9 @@ use sensei_store::pg_store::PgStore;
 use sensei_store::pg_store::sync::SyncMark;
 use sensei_store::pg_store::targets::TargetResolutionRow;
 
-use crate::dojo_client::user_plane::{ResolvedTarget, TargetContextInput, UserPlane};
+use crate::dojo_client::user_plane::{
+    ResolvedTarget, TargetContextInput, TargetResultPush, UserPlane,
+};
 
 const ENTITY: &str = "resolved_targets";
 
@@ -89,6 +91,7 @@ pub async fn tick(pg: Arc<PgStore>, plane: &dyn UserPlane) -> Result<(), String>
             }
         };
         sync_plan_repositories(&pg, plane, persona, &token, &plan).await;
+        push_unshared(&pg, plane, persona, &token, &plan).await;
     }
     Ok(())
 }
@@ -162,6 +165,108 @@ async fn sync_plan_repositories(
     }
 }
 
+const RESULT_ENTITY: &str = "target_result";
+
+/// Push this persona's unshared ticket/sprint results to the dōjō
+/// (TG4): batches of ≤200 per planned repository, then mark exactly
+/// the accepted rows shared (the push_allowed contract). A rejected
+/// row or a failed call leaves rows unshared for the next tick —
+/// never marked on hope. Working-tree change rows never leave the
+/// daemon (the store queue excludes them).
+pub(crate) async fn push_unshared(
+    pg: &PgStore,
+    plane: &dyn UserPlane,
+    persona: &str,
+    token: &str,
+    plan: &crate::dojo_client::user_plane::SyncPlan,
+) {
+    for repo in &plan.allowed {
+        let Ok(dojo_repo_id) = repo.repo_id.parse::<uuid::Uuid>() else {
+            continue;
+        };
+        let local = match pg.repository_id_for_key(&repo.repo_key).await {
+            Ok(Some(id)) => id,
+            _ => continue,
+        };
+        loop {
+            let rows = match pg.unshared_target_results(&local, 200).await {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!(repo = %repo.repo_key, error = %e, "targets_sync: unshared read failed");
+                    break;
+                }
+            };
+            if rows.is_empty() {
+                break;
+            }
+            let payload: Vec<TargetResultPush> = rows
+                .iter()
+                .map(|r| TargetResultPush {
+                    repository_id: dojo_repo_id,
+                    target_id: r.target_id,
+                    subject_kind: r.subject_kind.clone(),
+                    subject_key: r.subject_key.clone(),
+                    head_sha: r.head_sha.clone(),
+                    verdict: r.verdict.clone(),
+                    mode: r.mode.clone(),
+                    reading: r.reading,
+                    threshold: r.threshold,
+                    effective_threshold: r.effective_threshold,
+                    reason_code: r.reason_code.clone(),
+                    fix_items: r.fix_items.clone(),
+                    fix_title: r.fix_title.clone(),
+                    fix_detail: r.fix_detail.clone(),
+                    evaluated_at: r.evaluated_at,
+                })
+                .collect();
+            match plane.push_target_results(token, &repo.tenant, &payload).await {
+                Ok(outcome) => {
+                    let rejected: std::collections::HashSet<usize> =
+                        outcome.rejected.iter().map(|r| r.index).collect();
+                    let accepted_ids: Vec<uuid::Uuid> = rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| !rejected.contains(i))
+                        .map(|(_, r)| r.id)
+                        .collect();
+                    if accepted_ids.is_empty() {
+                        break; // no progress: do not spin on a refused batch
+                    }
+                    let _ = pg.mark_target_results_shared(&accepted_ids).await;
+                    let _ = pg
+                        .mark_synced(
+                            &SyncMark {
+                                entity: RESULT_ENTITY,
+                                key: &repo.repo_key,
+                                direction: "push",
+                                persona,
+                            },
+                            None,
+                        )
+                        .await;
+                    if (accepted_ids.len() as i64) < rows.len() as i64 {
+                        break; // partial: the refused rows wait for diagnosis
+                    }
+                }
+                Err(e) => {
+                    let _ = pg
+                        .mark_sync_error(
+                            &SyncMark {
+                                entity: RESULT_ENTITY,
+                                key: &repo.repo_key,
+                                direction: "push",
+                                persona,
+                            },
+                            &e,
+                        )
+                        .await;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 /// Resolve ONE context now (TG3 on-demand): e.g. a session fetched a
 /// ticket this install has no replica context for. Errors are errors —
 /// the caller shows them; a failed fetch never writes an empty replica.
@@ -196,7 +301,8 @@ pub async fn resolve_context_now(
         task_type: task_type.map(str::to_string),
         task_key: task_key.map(str::to_string),
     };
-    let rows = plane.targets_resolve_batch(&token, &repo.tenant, std::slice::from_ref(&ctx)).await?;
+    let rows =
+        plane.targets_resolve_batch(&token, &repo.tenant, std::slice::from_ref(&ctx)).await?;
     let n = replace_one(pg, &local, &ctx, &rows).await?;
     pg.mark_synced(&mark(repo_key, persona), None).await?;
     Ok(n)
@@ -240,6 +346,8 @@ mod tests {
         rows: Vec<ResolvedTarget>,
         err: Option<String>,
         asked: Mutex<Vec<uuid::Uuid>>,
+        pushed: Mutex<Vec<crate::dojo_client::user_plane::TargetResultPush>>,
+        push_reject_all: bool,
     }
 
     impl FakePlane {
@@ -351,6 +459,31 @@ mod tests {
         fn dojo_url(&self) -> &str {
             "https://dojo.test"
         }
+        async fn push_target_results(
+            &self,
+            _t: &str,
+            _k: &str,
+            rows: &[crate::dojo_client::user_plane::TargetResultPush],
+        ) -> Result<crate::dojo_client::user_plane::TargetResultsPushOutcome, String> {
+            self.pushed.lock().unwrap().extend(rows.iter().cloned());
+            if self.push_reject_all {
+                return Ok(crate::dojo_client::user_plane::TargetResultsPushOutcome {
+                    accepted: 0,
+                    rejected: rows
+                        .iter()
+                        .enumerate()
+                        .map(|(index, _)| crate::dojo_client::user_plane::TargetResultRejected {
+                            index,
+                            reason: Some("refused".into()),
+                        })
+                        .collect(),
+                });
+            }
+            Ok(crate::dojo_client::user_plane::TargetResultsPushOutcome {
+                accepted: rows.len(),
+                rejected: vec![],
+            })
+        }
         async fn targets_resolve_batch(
             &self,
             _t: &str,
@@ -406,6 +539,8 @@ mod tests {
             rows: vec![FakePlane::row(0, 0.85)],
             err: None,
             asked: Mutex::new(vec![]),
+            pushed: Mutex::new(vec![]),
+            push_reject_all: false,
         };
         let persona = "tsync-persona";
         // resolve_context_now needs a persona token (Keychain) — drive the
@@ -446,13 +581,15 @@ mod tests {
         // resolve failure keeps previous rows and records the error.
         let pg = PgStore::connect_test().await.unwrap();
         let (key_a, local_a) = seed_repo(&pg).await;
-        let (key_b, local_b) = seed_repo(&pg).await;
+        let (_key_b, local_b) = seed_repo(&pg).await;
         let dojo_a = uuid::Uuid::new_v4();
         let plane = FakePlane {
             plan: plan_for(&key_a, dojo_a), // only A is allowed
             rows: vec![FakePlane::row(0, 0.85)],
             err: None,
             asked: Mutex::new(vec![]),
+            pushed: Mutex::new(vec![]),
+            push_reject_all: false,
         };
         sync_plan_repositories(&pg, &plane, "persona", "tok", &plane.plan.clone()).await;
         assert_eq!(
@@ -474,6 +611,8 @@ mod tests {
             rows: vec![],
             err: Some("dōjō returned 503".into()),
             asked: Mutex::new(vec![]),
+            pushed: Mutex::new(vec![]),
+            push_reject_all: false,
         };
         sync_plan_repositories(&pg, &failing, "persona", "tok", &failing.plan.clone()).await;
         let rows = pg.list_target_resolutions(&local_a, None, None, None).await.unwrap();
@@ -487,6 +626,108 @@ mod tests {
 
         sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = ANY($1)")
             .bind(&[local_a, local_b])
+            .execute(pg.pool())
+            .await
+            .ok();
+    }
+
+    async fn seed_result(pg: &PgStore, repo_id: &uuid::Uuid, kind: &str, head: &str) -> uuid::Uuid {
+        let target_id = uuid::Uuid::new_v4();
+        let fix = serde_json::json!([]);
+        pg.upsert_target_result(&sensei_store::pg_store::TargetResultWrite {
+            repository_id: repo_id,
+            target_id: &target_id,
+            subject_kind: kind,
+            subject_key: Some("AUTH-1"),
+            head_sha: head,
+            base_sha: None,
+            metric_key: "coverage",
+            paths: None,
+            level: "workspace",
+            mode: "block",
+            threshold: 0.85,
+            effective_threshold: 0.85,
+            comparator: ">=",
+            reading: Some(0.77),
+            baseline: None,
+            coverage: Some(1.0),
+            verdict: "missed",
+            reason_code: None,
+            fix_items: &fix,
+            fix_title: None,
+            fix_detail: None,
+            persona_id: None,
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_allowed_repositories_are_pushed_and_changes_never_leave() {
+        // TG4 push acceptance: planned repo's ticket row pushes and
+        // marks shared; the unplanned repo's row is never offered; a
+        // change-subject row never leaves the daemon.
+        let pg = PgStore::connect_test().await.unwrap();
+        let (key_a, local_a) = seed_repo(&pg).await;
+        let (_key_b, local_b) = seed_repo(&pg).await;
+        let dojo_a = uuid::Uuid::new_v4();
+        seed_result(&pg, &local_a, "ticket", "head-a").await;
+        seed_result(&pg, &local_b, "ticket", "head-b").await;
+        seed_result(&pg, &local_a, "change", "head-wt").await;
+        let plane = FakePlane {
+            plan: plan_for(&key_a, dojo_a),
+            rows: vec![],
+            err: None,
+            asked: Mutex::new(vec![]),
+            pushed: Mutex::new(vec![]),
+            push_reject_all: false,
+        };
+        push_unshared(&pg, &plane, "persona", "tok", &plane.plan.clone()).await;
+        let pushed = plane.pushed.lock().unwrap();
+        assert_eq!(pushed.len(), 1, "only the planned ticket row is offered");
+        assert_eq!(pushed[0].head_sha, "head-a");
+        assert_eq!(pushed[0].subject_kind, "ticket");
+        drop(pushed);
+        assert!(
+            pg.unshared_target_results(&local_a, 10).await.unwrap().is_empty(),
+            "the accepted row is marked shared"
+        );
+        assert_eq!(
+            pg.unshared_target_results(&local_b, 10).await.unwrap().len(),
+            1,
+            "the unplanned repository's row stays unshared"
+        );
+        sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = ANY($1)")
+            .bind(&[local_a, local_b])
+            .execute(pg.pool())
+            .await
+            .ok();
+    }
+
+    #[tokio::test]
+    async fn a_rejected_batch_marks_nothing_shared() {
+        // TG4: when the dōjō refuses every row, nothing is marked —
+        // the rows wait unshared for the next tick.
+        let pg = PgStore::connect_test().await.unwrap();
+        let (key_a, local_a) = seed_repo(&pg).await;
+        let dojo_a = uuid::Uuid::new_v4();
+        seed_result(&pg, &local_a, "sprint", "head-s").await;
+        let plane = FakePlane {
+            plan: plan_for(&key_a, dojo_a),
+            rows: vec![],
+            err: None,
+            asked: Mutex::new(vec![]),
+            pushed: Mutex::new(vec![]),
+            push_reject_all: true,
+        };
+        push_unshared(&pg, &plane, "persona", "tok", &plane.plan.clone()).await;
+        assert_eq!(
+            pg.unshared_target_results(&local_a, 10).await.unwrap().len(),
+            1,
+            "a refused batch marks nothing shared"
+        );
+        sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = $1")
+            .bind(local_a)
             .execute(pg.pool())
             .await
             .ok();

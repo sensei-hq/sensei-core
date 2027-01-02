@@ -309,3 +309,284 @@ impl PgStore {
         Ok(out)
     }
 }
+
+/// One evaluation result as the evaluator writes it (borrowed).
+#[derive(Debug, Clone)]
+pub struct TargetResultWrite<'a> {
+    pub repository_id: &'a uuid::Uuid,
+    pub target_id: &'a uuid::Uuid,
+    pub subject_kind: &'a str,
+    pub subject_key: Option<&'a str>,
+    pub head_sha: &'a str,
+    pub base_sha: Option<&'a str>,
+    pub metric_key: &'a str,
+    pub paths: Option<&'a [String]>,
+    pub level: &'a str,
+    pub mode: &'a str,
+    pub threshold: f64,
+    pub effective_threshold: f64,
+    pub comparator: &'a str,
+    pub reading: Option<f64>,
+    pub baseline: Option<f64>,
+    pub coverage: Option<f64>,
+    pub verdict: &'a str,
+    pub reason_code: Option<&'a str>,
+    pub fix_items: &'a serde_json::Value,
+    pub fix_title: Option<&'a str>,
+    pub fix_detail: Option<&'a str>,
+    pub persona_id: Option<&'a uuid::Uuid>,
+}
+
+/// One stored result read back (owned).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetResultRecord {
+    pub id: uuid::Uuid,
+    pub repository_id: uuid::Uuid,
+    pub target_id: uuid::Uuid,
+    pub subject_kind: String,
+    pub subject_key: Option<String>,
+    pub head_sha: String,
+    pub metric_key: String,
+    pub mode: String,
+    pub reading: Option<f64>,
+    pub threshold: f64,
+    pub effective_threshold: f64,
+    pub verdict: String,
+    pub reason_code: Option<String>,
+    pub fix_items: serde_json::Value,
+    pub fix_title: Option<String>,
+    pub fix_detail: Option<String>,
+    pub evaluated_at: chrono::DateTime<chrono::Utc>,
+    pub shared_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+const RESULT_COLUMNS: &str = "id, repository_id, target_id, subject_kind, subject_key,
+    head_sha, metric_key, mode::text AS mode, reading::float8 AS reading,
+    threshold::float8 AS threshold, effective_threshold::float8 AS effective_threshold,
+    verdict::text AS verdict, reason_code, fix_items,
+    fix_title, fix_detail, evaluated_at, shared_at";
+
+fn result_row(r: &sqlx_postgres::PgRow) -> Result<TargetResultRecord, String> {
+    use sqlx_core::row::Row;
+    Ok(TargetResultRecord {
+        id: r.try_get("id").map_err(|e| e.to_string())?,
+        repository_id: r.try_get("repository_id").map_err(|e| e.to_string())?,
+        target_id: r.try_get("target_id").map_err(|e| e.to_string())?,
+        subject_kind: r.try_get("subject_kind").map_err(|e| e.to_string())?,
+        subject_key: r.try_get("subject_key").map_err(|e| e.to_string())?,
+        head_sha: r.try_get("head_sha").map_err(|e| e.to_string())?,
+        metric_key: r.try_get("metric_key").map_err(|e| e.to_string())?,
+        mode: r.try_get("mode").map_err(|e| e.to_string())?,
+        reading: r.try_get("reading").map_err(|e| e.to_string())?,
+        threshold: r.try_get("threshold").map_err(|e| e.to_string())?,
+        effective_threshold: r.try_get("effective_threshold").map_err(|e| e.to_string())?,
+        verdict: r.try_get("verdict").map_err(|e| e.to_string())?,
+        reason_code: r.try_get("reason_code").map_err(|e| e.to_string())?,
+        fix_items: r.try_get("fix_items").map_err(|e| e.to_string())?,
+        fix_title: r.try_get("fix_title").map_err(|e| e.to_string())?,
+        fix_detail: r.try_get("fix_detail").map_err(|e| e.to_string())?,
+        evaluated_at: r.try_get("evaluated_at").map_err(|e| e.to_string())?,
+        shared_at: r.try_get("shared_at").map_err(|e| e.to_string())?,
+    })
+}
+
+impl PgStore {
+    /// Record one evaluation result, replacing any row for the same
+    /// (target, repository, subject, head): a re-evaluation of a head
+    /// is one row whose verdict/fix copy is current. A replacement
+    /// resets `shared_at` — the dōjō's copy is stale until re-pushed.
+    pub async fn upsert_target_result(
+        &self,
+        w: &TargetResultWrite<'_>,
+    ) -> Result<uuid::Uuid, String> {
+        let base_sha = w.base_sha;
+        let (id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+            "INSERT INTO sensei.target_results (
+                repository_id, target_id, subject_kind, subject_key, head_sha, base_sha,
+                metric_key, paths, level, mode, threshold, effective_threshold, comparator,
+                reading, baseline, coverage, verdict, reason_code, fix_items, fix_title,
+                fix_detail, persona_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::sensei.target_level,$10::sensei.target_mode,
+                     $11,$12,$13,$14,$15,$16,$17::sensei.target_verdict,$18,$19,$20,$21,$22)
+             ON CONFLICT ON CONSTRAINT target_results_one_per_head DO UPDATE SET
+                base_sha = EXCLUDED.base_sha,
+                metric_key = EXCLUDED.metric_key,
+                paths = EXCLUDED.paths,
+                level = EXCLUDED.level,
+                mode = EXCLUDED.mode,
+                threshold = EXCLUDED.threshold,
+                effective_threshold = EXCLUDED.effective_threshold,
+                comparator = EXCLUDED.comparator,
+                reading = EXCLUDED.reading,
+                baseline = EXCLUDED.baseline,
+                coverage = EXCLUDED.coverage,
+                verdict = EXCLUDED.verdict,
+                reason_code = EXCLUDED.reason_code,
+                fix_items = EXCLUDED.fix_items,
+                fix_title = EXCLUDED.fix_title,
+                fix_detail = EXCLUDED.fix_detail,
+                persona_id = EXCLUDED.persona_id,
+                evaluated_at = now(),
+                shared_at = NULL
+             RETURNING id",
+        )
+        .bind(w.repository_id)
+        .bind(w.target_id)
+        .bind(w.subject_kind)
+        .bind(w.subject_key)
+        .bind(w.head_sha)
+        .bind(base_sha)
+        .bind(w.metric_key)
+        .bind(w.paths)
+        .bind(w.level)
+        .bind(w.mode)
+        .bind(w.threshold)
+        .bind(w.effective_threshold)
+        .bind(w.comparator)
+        .bind(w.reading)
+        .bind(w.baseline)
+        .bind(w.coverage)
+        .bind(w.verdict)
+        .bind(w.reason_code)
+        .bind(w.fix_items)
+        .bind(w.fix_title)
+        .bind(w.fix_detail)
+        .bind(w.persona_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    /// Ticket/sprint results of one repository not yet accepted by the
+    /// dōjō (the push queue), oldest first, capped.
+    pub async fn unshared_target_results(
+        &self,
+        repository_id: &uuid::Uuid,
+        limit: i64,
+    ) -> Result<Vec<TargetResultRecord>, String> {
+        let rows = sqlx_core::query::query(&format!(
+            "SELECT {RESULT_COLUMNS} FROM sensei.target_results
+              WHERE repository_id = $1 AND shared_at IS NULL
+                AND subject_kind IN ('ticket','sprint')
+              ORDER BY evaluated_at, id LIMIT $2"
+        ))
+        .bind(repository_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        rows.iter().map(result_row).collect()
+    }
+
+    /// Mark exactly the rows the dōjō accepted as shared (the
+    /// push_allowed contract: a rejected batch marks nothing).
+    pub async fn mark_target_results_shared(&self, ids: &[uuid::Uuid]) -> Result<u64, String> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let done = sqlx_core::query::query(
+            "UPDATE sensei.target_results SET shared_at = now() WHERE id = ANY($1)",
+        )
+        .bind(ids)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(done.rows_affected())
+    }
+
+    /// The ratchet baseline for one (repository, metric, paths) series.
+    pub async fn target_baseline(
+        &self,
+        repository_id: &uuid::Uuid,
+        metric_key: &str,
+        paths: Option<&[String]>,
+    ) -> Result<Option<f64>, String> {
+        let row: Option<(f64,)> = sqlx_core::query_as::query_as(
+            "SELECT baseline::float8 FROM sensei.target_baselines
+              WHERE repository_id = $1 AND metric_key = $2
+                AND paths IS NOT DISTINCT FROM $3",
+        )
+        .bind(repository_id)
+        .bind(metric_key)
+        .bind(paths)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.0))
+    }
+
+    /// Store (or advance) a ratchet baseline and its sprint count.
+    pub async fn set_target_baseline(
+        &self,
+        repository_id: &uuid::Uuid,
+        metric_key: &str,
+        paths: Option<&[String]>,
+        baseline: f64,
+        sprints_seen: i32,
+    ) -> Result<(), String> {
+        sqlx_core::query::query(
+            "INSERT INTO sensei.target_baselines (repository_id, metric_key, paths, baseline, sprints_seen, advanced_at)
+             VALUES ($1,$2,$3,$4,$5, now())
+             ON CONFLICT ON CONSTRAINT target_baselines_one_per_series DO UPDATE SET
+                baseline = EXCLUDED.baseline,
+                sprints_seen = EXCLUDED.sprints_seen,
+                advanced_at = now()",
+        )
+        .bind(repository_id)
+        .bind(metric_key)
+        .bind(paths)
+        .bind(baseline)
+        .bind(sprints_seen)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+impl PgStore {
+    /// Whether the repository's root folder(s) are subtree-complete in
+    /// `sensei.folder_completeness` (TG4 graph readers): the index
+    /// beneath a graph reading either covers the whole tree or the
+    /// reading is `index_incomplete`, never a partial count. A
+    /// repository with no root folder row has never been walked —
+    /// incomplete, honestly.
+    pub async fn repository_subtree_complete(
+        &self,
+        repository_id: &uuid::Uuid,
+    ) -> Result<bool, String> {
+        let row: Option<(bool,)> = sqlx_core::query_as::query_as(
+            "SELECT bool_and(c.subtree_complete) FROM sensei.folders f
+               JOIN sensei.folder_completeness c ON c.id = f.id
+              WHERE f.repository_id = $1 AND f.parent_id IS NULL",
+        )
+        .bind(repository_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row.and_then(|(b,)| b.then_some(true)).unwrap_or(false))
+    }
+
+    /// The latest stored value + props for one repository metric
+    /// (TG4 graph readers read the architecture family from
+    /// `sensei.metric_facts`). `None` when the metric has never been
+    /// computed for this repository — absence, never a fabricated 0.
+    pub async fn latest_repository_metric(
+        &self,
+        repository_id: &uuid::Uuid,
+        metric_key: &str,
+    ) -> Result<Option<(f64, serde_json::Value)>, String> {
+        let row: Option<(f64, serde_json::Value)> = sqlx_core::query_as::query_as(
+            "SELECT value::float8, props FROM sensei.metric_facts
+              WHERE repository_id = $1 AND metric = $2
+              ORDER BY computed_on DESC, identity LIMIT 1",
+        )
+        .bind(repository_id)
+        .bind(metric_key)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row)
+    }
+}

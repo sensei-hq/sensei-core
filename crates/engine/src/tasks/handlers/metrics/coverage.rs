@@ -107,12 +107,35 @@ pub(super) async fn lcov_candidates(pg: &PgStore) -> Vec<String> {
 /// report carries no `LF` at all (a minimal writer), falls back to counting `DA:` line
 /// records (`DA:<line>,<hits>` — instrumented = every `DA`, hit = `DA` with `hits > 0`).
 /// Pure so it is unit-tested on captured real lcov text.
-pub(super) fn parse_lcov(report: &str) -> (i64, i64) {
-    let (mut lh, mut lf) = (0i64, 0i64);
-    let (mut da_total, mut da_hit) = (0i64, 0i64);
+/// Per-file lcov sums (TG4, #114): one `(SF path, hit, found)` per
+/// record, using the record's LH/LF when present and its DA lines
+/// otherwise (the same fallback `parse_lcov` always applied, now
+/// per record so a paths-filtered reading can guard a subtree).
+pub(crate) fn parse_lcov_by_file(report: &str) -> Vec<(String, i64, i64)> {
+    let mut out: Vec<(String, i64, i64)> = Vec::new();
+    let mut path = String::new();
+    let (mut lh, mut lf, mut da_total, mut da_hit) = (0i64, 0i64, 0i64, 0i64);
+    let flush = |path: &mut String,
+                     lh: &mut i64,
+                     lf: &mut i64,
+                     da_total: &mut i64,
+                     da_hit: &mut i64,
+                     out: &mut Vec<(String, i64, i64)>| {
+        if !path.is_empty() || *lf > 0 || *da_total > 0 {
+            let (hit, found) = if *lf > 0 { (*lh, *lf) } else { (*da_hit, *da_total) };
+            out.push((std::mem::take(path), hit, found));
+        }
+        *lh = 0;
+        *lf = 0;
+        *da_total = 0;
+        *da_hit = 0;
+    };
     for line in report.lines() {
         let line = line.trim();
-        if let Some(rest) = line.strip_prefix("LH:") {
+        if let Some(rest) = line.strip_prefix("SF:") {
+            flush(&mut path, &mut lh, &mut lf, &mut da_total, &mut da_hit, &mut out);
+            path = rest.trim().to_string();
+        } else if let Some(rest) = line.strip_prefix("LH:") {
             lh += rest.trim().parse::<i64>().unwrap_or(0);
         } else if let Some(rest) = line.strip_prefix("LF:") {
             lf += rest.trim().parse::<i64>().unwrap_or(0);
@@ -124,14 +147,22 @@ pub(super) fn parse_lcov(report: &str) -> (i64, i64) {
             {
                 da_hit += 1;
             }
+        } else if line == "end_of_record" {
+            flush(&mut path, &mut lh, &mut lf, &mut da_total, &mut da_hit, &mut out);
         }
     }
-    if lf > 0 {
-        (lh, lf)
-    } else {
-        // No LF summary lines → derive from the DA records (0,0 if neither present).
-        (da_hit, da_total)
+    flush(&mut path, &mut lh, &mut lf, &mut da_total, &mut da_hit, &mut out);
+    out
+}
+
+pub(super) fn parse_lcov(report: &str) -> (i64, i64) {
+    // One parser (TG4): the total is the sum of the per-file records.
+    let (mut lh, mut lf) = (0i64, 0i64);
+    for (_, hit, found) in parse_lcov_by_file(report) {
+        lh += hit;
+        lf += found;
     }
+    (lh, lf)
 }
 
 /// The first existing lcov report under `root` among `candidates` (relative paths are
@@ -397,6 +428,32 @@ LF:6
 end_of_record
 ";
         assert_eq!(parse_lcov(report), (11, 16), "LH/LF summed across records");
+    }
+
+    #[test]
+    fn parse_lcov_by_file_conserves_the_total() {
+        // TG4 conservation: Σ per-file = parse_lcov total, on a report
+        // mixing LH/LF records and a DA-only record.
+        let report = "\
+SF:src/a.rs
+LH:8
+LF:10
+end_of_record
+SF:src/b.rs
+LH:3
+LF:6
+end_of_record
+SF:src/c.rs
+DA:1,5
+DA:2,0
+end_of_record
+";
+        let by_file = parse_lcov_by_file(report);
+        let summed: (i64, i64) =
+            by_file.iter().fold((0, 0), |(h, f), (_, hit, found)| (h + hit, f + found));
+        assert_eq!(summed, parse_lcov(report), "per-file sums conserve the total");
+        assert_eq!(by_file.len(), 3);
+        assert_eq!(by_file[2], ("src/c.rs".to_string(), 1, 2), "DA fallback per record");
     }
 
     #[test]
