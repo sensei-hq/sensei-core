@@ -82,3 +82,69 @@ async fn a_failed_gating_read_is_an_error_not_an_empty_list() {
     let read = s.metric_gating().await;
     assert!(read.is_err(), "a failed read is an error, got {read:?}");
 }
+
+#[tokio::test]
+async fn a_tick_replaces_each_context_whole() {
+    // #113: replacing a context removes rows the resolver no longer
+    // returns; other contexts are untouched; fetched_at is stamped.
+    let s = pg_store().await;
+    let repo_key = format!("github.com/ztest-replica-{}", uuid::Uuid::new_v4());
+    let repo_id: (uuid::Uuid,) = sqlx_core::query_as::query_as(
+        "INSERT INTO sensei.repositories (repo_key, remote_url, name) VALUES ($1,$2,$3) RETURNING id",
+    )
+    .bind(&repo_key)
+    .bind(format!("git@github.com:{repo_key}.git"))
+    .bind("replica-fixture")
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    let repo_id = repo_id.0;
+    let t1 = uuid::Uuid::new_v4();
+    let t2 = uuid::Uuid::new_v4();
+    fn row<'a>(
+        target_id: &'a uuid::Uuid,
+        threshold: f64,
+        paths: Option<&'a [String]>,
+    ) -> crate::pg_store::TargetResolutionRow<'a> {
+        crate::pg_store::TargetResolutionRow {
+            target_id,
+            level: "workspace",
+            metric_key: "coverage",
+            paths,
+            threshold,
+            comparator: ">=",
+            mode: "block",
+            ratchet: false,
+            delta_scoped: false,
+            min_coverage: Some(0.5),
+            unit: None,
+            source_label: Some("Workspace W"),
+            set_at: None,
+            note: None,
+            entitled: true,
+            reason_code: None,
+        }
+    }
+    let auth = vec![String::from("auth/**")];
+    let first = vec![row(&t1, 0.85, None), row(&t2, 0.9, Some(&auth))];
+    assert_eq!(s.replace_target_context(&repo_id, None, None, None, &first).await.unwrap(), 2);
+    // Sprint context is a different context — untouched by bare replace.
+    let sprint = vec![row(&t1, 0.95, None)];
+    s.replace_target_context(&repo_id, Some("SPR-1"), None, None, &sprint).await.unwrap();
+
+    // Resolver now returns only t1 for the bare context.
+    let second = vec![row(&t1, 0.86, None)];
+    assert_eq!(s.replace_target_context(&repo_id, None, None, None, &second).await.unwrap(), 1);
+    let bare = s.list_target_resolutions(&repo_id, None, None, None).await.unwrap();
+    assert_eq!(bare.len(), 1, "the vanished target is gone locally");
+    assert_eq!(bare[0].threshold, 0.86);
+
+    let spr = s.list_target_resolutions(&repo_id, Some("SPR-1"), None, None).await.unwrap();
+    assert_eq!(spr.len(), 1, "other contexts untouched");
+
+    sqlx_core::query::query("DELETE FROM sensei.repositories WHERE id = $1")
+        .bind(repo_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}

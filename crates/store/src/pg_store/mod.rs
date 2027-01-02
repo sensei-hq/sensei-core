@@ -632,6 +632,7 @@ mod schedules;
 mod sessions;
 pub mod sync;
 pub mod targets;
+pub use targets::{StoredResolution, TargetResolutionRow};
 pub mod tracker_usage;
 pub mod trackers;
 pub mod transcript;

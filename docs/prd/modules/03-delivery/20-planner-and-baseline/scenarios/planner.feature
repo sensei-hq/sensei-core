@@ -60,7 +60,7 @@ Feature: Planner & Baseline — the v0 planner generate, parse, render and the g
     When it is deserialised
     Then the default and counts are preserved
 
-  # gap: sensei-core#96 (TG5 projection; parent_seq not in the graph model yet)
+  # gap: sensei-core#115 (TG5 projection; parent_seq not in the graph model yet)
   Scenario: the projection orders phases then tasks by parent_seq and labels
     Given a PlanGraph with phases, tasks and parent_seq
     When it is projected

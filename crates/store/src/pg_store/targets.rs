@@ -140,3 +140,172 @@ impl PgStore {
             .ok_or_else(|| "fetch link without started_at".to_string())
     }
 }
+
+/// One resolved-target row as the dōjō resolver returns it, for storage
+/// in the daemon replica (`sensei.target_resolutions`, #113).
+#[derive(Debug, Clone)]
+pub struct TargetResolutionRow<'a> {
+    pub target_id: &'a uuid::Uuid,
+    pub level: &'a str,
+    pub metric_key: &'a str,
+    pub paths: Option<&'a [String]>,
+    pub threshold: f64,
+    pub comparator: &'a str,
+    pub mode: &'a str,
+    pub ratchet: bool,
+    pub delta_scoped: bool,
+    pub min_coverage: Option<f64>,
+    pub unit: Option<&'a str>,
+    pub source_label: Option<&'a str>,
+    pub set_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub note: Option<&'a str>,
+    pub entitled: bool,
+    pub reason_code: Option<&'a str>,
+}
+
+/// A stored replica row read back (owned).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct StoredResolution {
+    pub target_id: uuid::Uuid,
+    pub level: String,
+    pub metric_key: String,
+    pub paths: Option<Vec<String>>,
+    pub threshold: f64,
+    pub comparator: String,
+    pub mode: String,
+    pub ratchet: bool,
+    pub delta_scoped: bool,
+    pub min_coverage: Option<f64>,
+    pub unit: Option<String>,
+    pub source_label: Option<String>,
+    pub set_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub note: Option<String>,
+    pub entitled: bool,
+    pub reason_code: Option<String>,
+    pub fetched_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl PgStore {
+    /// Replace one context's replica rows WHOLE, in one transaction
+    /// (#113): delete the context's rows, insert the resolver answer.
+    /// A target removed in the dōjō disappears locally. Callers only
+    /// invoke this after a SUCCESSFUL fetch — a failed fetch must leave
+    /// previous rows and `fetched_at` untouched (the sync records the
+    /// error separately). Returns rows inserted.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn replace_target_context(
+        &self,
+        repository_id: &uuid::Uuid,
+        sprint_key: Option<&str>,
+        task_type: Option<&str>,
+        task_key: Option<&str>,
+        rows: &[TargetResolutionRow<'_>],
+    ) -> Result<u32, String> {
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+        sqlx_core::query::query(
+            "DELETE FROM sensei.target_resolutions
+              WHERE repository_id = $1
+                AND sprint_key IS NOT DISTINCT FROM $2
+                AND task_type IS NOT DISTINCT FROM $3
+                AND task_key IS NOT DISTINCT FROM $4",
+        )
+        .bind(repository_id)
+        .bind(sprint_key)
+        .bind(task_type)
+        .bind(task_key)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        for row in rows {
+            sqlx_core::query::query(
+                "INSERT INTO sensei.target_resolutions (
+                    repository_id, sprint_key, task_type, task_key, target_id, level,
+                    metric_key, paths, threshold, comparator, mode, ratchet,
+                    delta_scoped, min_coverage, unit, source_label, set_at, note,
+                    entitled, reason_code, fetched_at)
+                 VALUES ($1,$2,$3,$4,$5,$6::sensei.target_level,$7,$8,$9,$10,$11::sensei.target_mode,$12,$13,$14,$15,$16,$17,$18,$19,$20, now())",
+            )
+            .bind(repository_id)
+            .bind(sprint_key)
+            .bind(task_type)
+            .bind(task_key)
+            .bind(row.target_id)
+            .bind(row.level)
+            .bind(row.metric_key)
+            .bind(row.paths)
+            .bind(row.threshold)
+            .bind(row.comparator)
+            .bind(row.mode)
+            .bind(row.ratchet)
+            .bind(row.delta_scoped)
+            .bind(row.min_coverage)
+            .bind(row.unit)
+            .bind(row.source_label)
+            .bind(row.set_at)
+            .bind(row.note)
+            .bind(row.entitled)
+            .bind(row.reason_code)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(rows.len() as u32)
+    }
+
+    /// The replica rows for exactly one context (NULL components match
+    /// NULL context keys — the bare context is its own context).
+    pub async fn list_target_resolutions(
+        &self,
+        repository_id: &uuid::Uuid,
+        sprint_key: Option<&str>,
+        task_type: Option<&str>,
+        task_key: Option<&str>,
+    ) -> Result<Vec<StoredResolution>, String> {
+        use sqlx_core::row::Row;
+        // Named-column mapping, not a 17-wide tuple: sqlx's FromRow stops
+        // at 16 fields (house idiom, cf. metrics.rs).
+        let rows = sqlx_core::query::query(
+            "SELECT target_id, level::text AS level, metric_key, paths,
+                    threshold::float8 AS threshold, comparator, mode::text AS mode,
+                    ratchet, delta_scoped, min_coverage::float8 AS min_coverage,
+                    unit, source_label, set_at, note, entitled, reason_code, fetched_at
+               FROM sensei.target_resolutions
+              WHERE repository_id = $1
+                AND sprint_key IS NOT DISTINCT FROM $2
+                AND task_type IS NOT DISTINCT FROM $3
+                AND task_key IS NOT DISTINCT FROM $4
+              ORDER BY metric_key, paths",
+        )
+        .bind(repository_id)
+        .bind(sprint_key)
+        .bind(task_type)
+        .bind(task_key)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in &rows {
+            out.push(StoredResolution {
+                target_id: r.try_get("target_id").map_err(|e| e.to_string())?,
+                level: r.try_get("level").map_err(|e| e.to_string())?,
+                metric_key: r.try_get("metric_key").map_err(|e| e.to_string())?,
+                paths: r.try_get("paths").map_err(|e| e.to_string())?,
+                threshold: r.try_get("threshold").map_err(|e| e.to_string())?,
+                comparator: r.try_get("comparator").map_err(|e| e.to_string())?,
+                mode: r.try_get("mode").map_err(|e| e.to_string())?,
+                ratchet: r.try_get("ratchet").map_err(|e| e.to_string())?,
+                delta_scoped: r.try_get("delta_scoped").map_err(|e| e.to_string())?,
+                min_coverage: r.try_get("min_coverage").map_err(|e| e.to_string())?,
+                unit: r.try_get("unit").map_err(|e| e.to_string())?,
+                source_label: r.try_get("source_label").map_err(|e| e.to_string())?,
+                set_at: r.try_get("set_at").map_err(|e| e.to_string())?,
+                note: r.try_get("note").map_err(|e| e.to_string())?,
+                entitled: r.try_get("entitled").map_err(|e| e.to_string())?,
+                reason_code: r.try_get("reason_code").map_err(|e| e.to_string())?,
+                fetched_at: r.try_get("fetched_at").map_err(|e| e.to_string())?,
+            });
+        }
+        Ok(out)
+    }
+}
