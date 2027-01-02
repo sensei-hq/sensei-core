@@ -35,7 +35,6 @@ does_not_cover_others	sensei daemon test — cross-repo pin, needed when sibling
 each_blank_field_is_named_in_its_own_refusal	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 each_brew_install_resolver_covers_one_component	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 every_enum_input_carries_its_options	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-every_first_party_edge_names_a_declaration_this_scan_holds	#[ignore]d test — burn down under sensei-core#82
 every_graph_layout_kind_is_a_declared_edge_kind	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 every_listed_tool_has_a_match_arm_in_the_dispatcher	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 every_manifest_has_the_playground_shape	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
@@ -48,7 +47,6 @@ failed_remedy_uses_db_name_in_script	sensei daemon test — cross-repo pin, need
 fallback_remedy_carries_db_name_and_manual_script	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 fallback_remedy_restarts_service	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 fallback_remedy_uses_brew_install_script	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-fastembed_through_gateway_returns_embeddings_for_a_real_model	#[ignore]d test — burn down under sensei-core#82
 full_lifecycle_proposal_accept_outcome	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 fuse_empty_lexical_uses_semantic_order	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 fuse_empty_semantic_preserves_lexical_order	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
@@ -73,7 +71,6 @@ layering_endpoint_ranks_a_seeded_graph_and_names_the_cut	sensei daemon test — 
 lib_docs_tools_declare_their_documented_params	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 library_skills_endpoints_serve_capabilities	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 list_and_get_return_run_with_events	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-load_gateway_config_reads_embedded_first_from_db	#[ignore]d test — burn down under sensei-core#82
 match_pattern_and_pattern_for_carry_their_args	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 materialize_writes_managed_global_rules_file	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 memory_archive_action_sets_archived	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
@@ -85,9 +82,7 @@ missing_models_when_nothing_installed	sensei daemon test — cross-repo pin, nee
 model_name_matching	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 model_name_matching_not_found	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 no_fabricated_zero_ftr_in_metrics_surfaces	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-no_two_declarations_mint_one_identity	#[ignore]d test — burn down under sensei-core#82
 only_the_default_instance_writes_the_users_claude_md	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-ort_through_gateway_returns_embeddings_for_a_real_model	#[ignore]d test — burn down under sensei-core#82
 package_manager_for_platform_returns_winget_on_windows	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 package_manager_id_str_for_each_variant	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 package_manager_is_homebrew	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
@@ -102,8 +97,6 @@ promote_memory_prefers_workspace_over_cwd_folder	sensei daemon test — cross-re
 provides_five_resolvers	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 range_to_days_maps_known_chips	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 re_detect_preserves_the_model_authored_description	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-real_dbd_single_file_has_deploy_component	#[ignore]d test — burn down under sensei-core#82
-real_rokkit_per_file_has_list_component	#[ignore]d test — burn down under sensei-core#82
 register_plan_rejects_bad_input	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 register_plan_stores_graph_and_returns_running_run	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 report_run_outcome_marks_terminal_or_rejects	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
@@ -137,4 +130,3 @@ update_task_status_flips_state_bad_state_and_unknown_task	sensei daemon test —
 upgrade_event_helpers_set_expected_fields	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 workflow_state_md_renders_only_set_fields_in_stable_order	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
 zones_endpoint_computes_the_main_sequence_and_refuses_to_invent_one	sensei daemon test — cross-repo pin, needed when sibling checkout absent (sensei#143)
-no_two_declarations_in_this_corpus_mint_one_identity	#[ignore]d external-corpus ratchet (SENSEI_CORPUS env); manual measurement harness, not CI fixture — burn down under sensei-core#82

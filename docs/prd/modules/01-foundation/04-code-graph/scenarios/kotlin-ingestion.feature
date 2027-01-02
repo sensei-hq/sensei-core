@@ -74,7 +74,7 @@ Feature: Kotlin ingestion — identity rules and the two open shapes
     Then the path classifies as test
     And the suffix rule does not leak into non-JVM languages
 
-  # pinned: no_two_declarations_in_this_corpus_mint_one_identity
+  # gap: sensei-core#83 (was pinned: SENSEI_CORPUS env-gated manual ratchet)
   Scenario: the collision ratchet holds at the measured residue
     Given the measured Kotlin corpus used by the ratchet test
     When identities are minted for every declaration

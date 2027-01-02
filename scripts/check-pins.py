@@ -18,7 +18,8 @@ Rules:
 - scripts/pins-allowlist.tsv (<pin><TAB><reason>) carries pins that pass
   for a stated reason. The list can only shrink: a row whose Rust pin now
   resolves to an executing test here fails stale, as does a row naming a
-  pin no scenario uses.
+  pin no scenario uses. A row may NOT excuse a vacuous (#[ignore]d) pin
+  (#82): fixture-seed the test or downgrade the scenario to a gap.
 
 Exit 1 with `file:line: pin '<name>' — <problem>` per failure.
 """
@@ -146,7 +147,7 @@ def check(root, sensei_root):
             if name not in allow:
                 failures.append(
                     f"{where} — test is #[ignore]d (vacuous pin; "
-                    f"fixture-seed it or allowlist under sensei-core#82)")
+                    f"fixture-seed it or downgrade the scenario, #82)")
             continue
         if name in allow:
             continue  # cross-repo pin, or known-ignored handled above
@@ -161,6 +162,11 @@ def check(root, sensei_root):
                 f"sensei checkout; fix the pin or downgrade the scenario")
     for name in sorted(set(allow) - used):
         failures.append(f"{ALLOW}: stale row '{name}' — no scenario pins it; remove the row")
+    for name, reason in allow.items():
+        if "#[ignore]" in reason:
+            failures.append(
+                f"{ALLOW}: row '{name}' excuses a vacuous pin — fixture-seed the "
+                f"test or downgrade the scenario (#82); vacuous pins are not allowlistable")
     return failures, len(pins), len(allow)
 
 
@@ -231,6 +237,16 @@ def self_test():
         joined = "\n".join(got)
         expect("ts title here" not in joined, "self-test: allowlisted TS pin still reported")
         expect("stale_row" in joined, "self-test: stale allowlist row not reported")
+
+        # #82: a row excusing a vacuous pin is refused outright.
+        with open(os.path.join(core, ALLOW), "a") as fh:
+            fh.write("good_test\t#[ignore]d test — burn down somewhere\n")
+        got, _t, _n = check(core, None)
+        joined = "\n".join(got)
+        expect(
+            "good_test" in joined and "vacuous" in joined,
+            "self-test: #[ignore] allowlist row not refused (#82)",
+        )
 
     if failures:
         for f in failures:

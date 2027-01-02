@@ -18,13 +18,13 @@ Feature: Libraries — detect, wrap, query and watch
     When ingestion runs
     Then only that pairing derives a sibling
 
-  # pinned: real_dbd_single_file_has_deploy_component
+  # gap: sensei-core#83 (was pinned: manual dev-checkout harness, hardcoded local path)
   Scenario: a single-file library maps components from its headings
     Given the real dbd docs as a single file
     When ingestion runs
     Then the deploy component is present
 
-  # pinned: real_rokkit_per_file_has_list_component
+  # gap: sensei-core#83 (was pinned: manual dev-checkout harness, hardcoded local path)
   Scenario: a per-file library maps components across files
     Given the real rokkit docs spread across files
     When ingestion runs

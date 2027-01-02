@@ -1,6 +1,6 @@
 Feature: Inference Gateway — chain routing, fallback, consensus, budget, and the breaker
 
-  # pinned: load_gateway_config_reads_embedded_first_from_db
+  # gap: sensei-core#83 (was pinned: env-gated real-DB smoke harness)
   Scenario: gateway config loads from the embedded bundle first, then the database
     Given a daemon boot
     When the gateway config is loaded
@@ -13,13 +13,13 @@ Feature: Inference Gateway — chain routing, fallback, consensus, budget, and t
     When the four catalog queries are issued
     Then each returns the seeded chains, routers, and models
 
-  # pinned: fastembed_through_gateway_returns_embeddings_for_a_real_model
+  # gap: sensei-core#93 (was pinned: real-model harness needs ONNX model dir; owned by semantic-search completion)
   Scenario: embeddings flow through the gateway for the fast embedding model
     Given a completion pipeline with fastembed enabled
     When an embedding request is issued
     Then embeddings for a real model return through the gateway path
 
-  # pinned: ort_through_gateway_returns_embeddings_for_a_real_model
+  # gap: sensei-core#93 (was pinned: real-model harness needs ONNX model dir; owned by semantic-search completion)
   Scenario: embeddings also flow through the ONNX runtime path
     Given an ONNX-backed model
     When an embedding request is issued
