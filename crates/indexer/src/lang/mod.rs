@@ -41,6 +41,7 @@ pub mod c;
 pub mod common;
 pub mod compiler;
 pub mod csharp;
+pub mod go;
 pub mod java;
 pub mod javascript;
 pub mod kotlin;
@@ -463,6 +464,7 @@ pub fn all_adapters() -> &'static [&'static dyn LanguageAdapter] {
         &svelte::SvelteAdapter,
         &vue::VueAdapter,
         &markdown::MarkdownAdapter,
+        &go::GoAdapter,
     ]
 }
 
@@ -538,6 +540,13 @@ pub const PRODUCTION_LANGUAGES: &[Language] = &[
     // sections and rationale markers it declares are the ones the v1 writes
     // filed — the parity tests in `handlers/process.rs` are the gate.
     Language::Markdown,
+    // GO IS ADDITIVE, like PHP: v1 never read Go (`.go` fell through to
+    // "unknown file type" in the router), so there is no producer to
+    // cut over from — this entry is the only producer there has ever
+    // been. Identity is the import path relative to the module root (the
+    // directory), NEVER the declared package name, which two directories
+    // may share. Measured bar row and ratchets live in `quality::bar`.
+    Language::Go,
 ];
 
 /// What one language can do here — sourced from the adapters that read
@@ -1043,6 +1052,14 @@ mod tests {
             }
             // Markdown declares structure, not types — a heading and a
             // backticked name are the whole fixture.
+            // Go states its package; a receiver method is the member shape
+            // the whole suite reads for `wide`.
+            "go" => {
+                "package p\n\n\
+                 type Widget struct{}\n\n\
+                 func (w *Widget) Wide() int { return 1 }\n\n\
+                 func Go() int { w := &Widget{}; return w.Wide() }\n"
+            }
             "markdown" => "# Widget\n\nThe `wide` path. See [plans](docs/plans.md).\n",
             // The same component, in Vue's dialect: a MUSTACHE rather than a
             // single brace, which is the whole of what differs between the two.

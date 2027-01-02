@@ -476,12 +476,12 @@ pub fn read_files(package: &str, files: &[(String, String)]) -> Vec<Read> {
 /// them states `extends`/`implements`, so B4 and B9's inheritance fact
 /// are absent rows for them, recorded as such rather than failed.
 const INHERITANCE_LANGS: &[&str] =
-    &["rust", "typescript", "javascript", "java", "python", "csharp", "php", "kotlin"];
+    &["rust", "typescript", "javascript", "java", "python", "csharp", "php", "kotlin", "go"];
 
 /// Languages whose syntax states statics and construction. SQL and
 /// Markdown state neither; every code language states both.
 const CONSTRUCT_LANGS: &[&str] =
-    &["rust", "typescript", "javascript", "java", "python", "csharp", "php", "kotlin", "c"];
+    &["rust", "typescript", "javascript", "java", "python", "csharp", "php", "kotlin", "c", "go"];
 
 /// Ratcheted floors: `(language, row, floor)` where row is one of
 /// `b1 b2 b3 b4 b5 b6_fields b6_params b6_returns`. A language below
@@ -521,6 +521,15 @@ const RATCHETS: &[(&str, &str, f64)] = &[
     ("c", "b2", 0.30),
     ("kotlin", "b2", 0.74),
     ("kotlin", "b6_returns", 0.89),
+    // Go measured 2026-12-31 on the vendored fixture (2 files): b1
+    // 0.833, b2 0.667, b4 0.50, b6_returns 0.667 — ratcheted below the
+    // measured values with drift margin, per spec 28. B4 counts only
+    // stated interface embeddings (Go has no other inheritance), so its
+    // population is the embedded elements themselves.
+    ("go", "b1", 0.80),
+    ("go", "b2", 0.64),
+    ("go", "b4", 0.48),
+    ("go", "b6_returns", 0.64),
 ];
 
 /// Facts a language is measured to emit none of, ratcheted by name —
@@ -551,6 +560,7 @@ const B9_RATCHETED_DERIVATIONS: &[(&str, &[&str])] = &[
     ("php", &["facades", "adapters"]),
     ("python", &["facades", "adapters"]),
     ("kotlin", &["facades", "adapters"]),
+    ("go", &["facades", "adapters"]),
 ];
 
 fn has_compiler_engine(language: &str) -> bool {

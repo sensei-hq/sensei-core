@@ -118,6 +118,10 @@ pub enum Language {
     /// declaration a reader can point at, and a backtick name in prose is a
     /// use site the drift report reads.
     Markdown,
+    /// Go. A package is its IMPORT PATH, declared by `package` and completed
+    /// by the directory — the one language here whose namespace has a
+    /// filesystem half. Methods live on receivers, not inside types.
+    Go,
 }
 
 impl Language {
@@ -135,6 +139,7 @@ impl Language {
             Language::C,
             Language::Sql,
             Language::Markdown,
+            Language::Go,
         ]
     }
 
@@ -152,6 +157,7 @@ impl Language {
             Self::C => "c",
             Self::Sql => "sql",
             Self::Markdown => "markdown",
+            Self::Go => "go",
         }
     }
 
@@ -170,6 +176,7 @@ impl Language {
             "c" => Some(Self::C),
             "sql" => Some(Self::Sql),
             "markdown" => Some(Self::Markdown),
+            "go" => Some(Self::Go),
             _ => None,
         }
     }
@@ -1503,10 +1510,11 @@ mod tests {
                 | Language::Php
                 | Language::C
                 | Language::Sql
-                | Language::Markdown => {}
+                | Language::Markdown
+                | Language::Go => {}
             }
         }
-        assert_eq!(all_languages().len(), 10);
+        assert_eq!(all_languages().len(), 11);
 
         for k in all_symbol_kinds() {
             match k {

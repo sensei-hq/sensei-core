@@ -125,7 +125,10 @@ fn inline_tests_begin(text: &str, language: Language) -> Option<u32> {
         // the only signal, and the path rule already has it. Markdown is the
         // same: a document declares no tests in-file.
         | Language::Sql
-        | Language::Markdown => {
+        | Language::Markdown
+        // Go joins them: tests are separate `x_test.go` files (in-package or
+        // `x_test`), which the path rule answers; there is no in-file marker.
+        | Language::Go => {
             return None;
         }
     };

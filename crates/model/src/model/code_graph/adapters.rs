@@ -19,6 +19,9 @@ pub static JAVA: Descriptor = Descriptor { name: "java", extensions: &[".java"] 
 pub static C: Descriptor = Descriptor { name: "c", extensions: &[".c", ".h"] };
 pub static CSHARP: Descriptor = Descriptor { name: "csharp", extensions: &[".cs"] };
 pub static KOTLIN: Descriptor = Descriptor { name: "kotlin", extensions: &[".kt", ".kts"] };
+/// `.go` ONLY — Go has one source extension, test files included (`x_test.go`
+/// declares package `x` or `x_test` over the same directory identity).
+pub static GO: Descriptor = Descriptor { name: "go", extensions: &[".go"] };
 pub static PHP: Descriptor = Descriptor { name: "php", extensions: &[".php"] };
 pub static SQL: Descriptor = Descriptor { name: "sql", extensions: &[".sql", ".ddl"] };
 /// `.pyi` is a STUB for the module of the same name, so it shares that
@@ -52,6 +55,7 @@ pub static DESCRIPTORS: &[&Descriptor] = &[
     &SVELTE,
     &VUE,
     &MARKDOWN,
+    &GO,
 ];
 
 /// The descriptor whose adapter claims `ext` (WITH the leading dot), if any.

@@ -403,7 +403,11 @@ pub fn specifier_names_a_module(language: Language, binding: &Binding) -> bool {
             // those as their own shapes rather than as a bare `Name`. So a
             // `Name` binding's specifier has nothing in it but a namespace, and
             // the ambiguity the Rust arm refuses to guess at does not arise.
-            Language::TypeScript | Language::Python | Language::CSharp => true,
+            // Go joins them: `import "fmt"` REQUIRES a package — Go has no
+            // item import at all (single items are reached by qualification,
+            // `fmt.Println`), so a `Name` binding's specifier is a package
+            // path and nothing else. The ambiguity does not arise.
+            Language::TypeScript | Language::Python | Language::CSharp | Language::Go => true,
             // Kotlin joins RUST rather than the three above, and for the reason
             // the Rust arm gives: `import a.b.C` imports a CLASS and
             // `import a.b.*` a package, so a `Name` binding's last segment may
