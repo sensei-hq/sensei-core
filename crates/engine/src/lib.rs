@@ -15,6 +15,7 @@ pub mod code_read;
 pub mod code_tree;
 pub mod collective;
 pub mod cost;
+pub mod deployments;
 pub mod dojo;
 pub mod dojo_client;
 pub mod dora;
