@@ -495,6 +495,15 @@ const DEFAULT_SOURCE_EXTS: &[&str] = &[
 /// NOTE this gates folder discovery, NOT file indexing. The `**/*.spec.ts`-style
 /// patterns read as "don't treat a directory of only specs as a workspace"; test
 /// files themselves are deliberately indexed and flagged via `nodes.is_test`.
+///
+/// The any-depth directory names mirror the canonical walk-prune list
+/// (`sensei_indexer::scan_logic::PRUNE_DIRS_ANY_DEPTH`, #52): this crate
+/// cannot import the indexer, so the mirror is enforced by an indexer-side
+/// test instead of by construction. The generic names (`bin`/`obj`/`out`)
+/// are deliberately absent — a glob cannot express their `src/` or
+/// holds-a-checkout exemptions; walk pruning enforces them. `vendor` is
+/// absent for a different reason: the linguist-vendored classification
+/// contract governs it (recorded, never vanished), not pruning.
 const DEFAULT_EXCLUDE_GLOBS: &[&str] = &[
     "**/node_modules/**",
     "**/dist/**",
@@ -506,6 +515,13 @@ const DEFAULT_EXCLUDE_GLOBS: &[&str] = &[
     "**/__MACOSX/**",
     "**/.venv/**",
     "**/venv/**",
+    "**/.nuxt/**",
+    "**/.cache/**",
+    "**/coverage/**",
+    "**/.gradle/**",
+    "**/.terraform/**",
+    "**/Pods/**",
+    "**/.turbo/**",
     // GENERATED OUTPUT. The graph describes code, tests and docs — a bundle is
     // none of those, and its identifiers are not the codebase's identifiers.
     // Measured: `documentation/artifacts/erd/assets/index-Cgv8QKbu.js`, a Vite

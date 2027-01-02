@@ -4,16 +4,82 @@
 
 use std::path::{Path, PathBuf};
 
-/// Directory names skipped during the scan walk: dependency/build output and
-/// generated/OS junk that never contains first-party source. Kept in one place
-/// so `walk_for_git` and `walk_dirs` agree.
-const IGNORED_DIRS: &[&str] =
-    &["node_modules", "dist", "build", "target", "__pycache__", "__MACOSX"];
+/// Directory names pruned at ANY depth during every walk (#52): dependency
+/// and build output, generated/OS junk — never first-party source.
+///
+/// THE single owner of the built-in prune list. `repo::default_prunes`,
+/// the fs-watcher's built-in exclusion and subproject discovery all derive
+/// from these two lists; three hand-copied versions had drifted apart (the
+/// watcher pruned `.next`/`.venv` the scanner walked into; `default_prunes`
+/// lacked `__MACOSX`) before consolidation here. The model crate's
+/// discovery globseed mirrors `PRUNE_DIRS_ANY_DEPTH` (it cannot import this
+/// crate) — enforced by `every_any_depth_prune_name_is_seeded_in_the_discovery_globset`.
+pub const PRUNE_DIRS_ANY_DEPTH: &[&str] = &[
+    "node_modules",
+    "dist",
+    "build",
+    "target",
+    "__pycache__",
+    "__MACOSX",
+    ".next",
+    ".nuxt",
+    ".venv",
+    "venv",
+    ".cache",
+    "coverage",
+    ".gradle",
+    ".terraform",
+    "Pods",
+    ".turbo",
+    ".svelte-kit",
+];
+
+/// Generic build-output names (#52), pruned at any depth EXCEPT under a
+/// `src/` segment — `src/bin` is Rust entry-point source, not output — and
+/// except when the directory holds a checkout (a repository cloned under
+/// `bin/` is its own repository). [`generic_prune_exempt_dir`] is the
+/// exemption test.
+///
+/// `vendor` is deliberately NOT here, though #52 lists it: two established
+/// contracts govern it instead — `.gitattributes` `linguist-vendored` files
+/// are recorded with a skip reason, never silently vanished (`repo_scan`'s
+/// vendored-code contract), and vendored submodule containers must stay
+/// discoverable. Classification, not blind pruning, owns `vendor/`.
+pub const PRUNE_DIRS_GENERIC: &[&str] = &["bin", "obj", "out"];
+
+/// Every pruned directory name, both lists concatenated (for glob-shaped
+/// consumers such as `repo::default_prunes`).
+pub fn prune_dir_names() -> impl Iterator<Item = &'static str> {
+    PRUNE_DIRS_ANY_DEPTH
+        .iter()
+        .copied()
+        .chain(PRUNE_DIRS_GENERIC.iter().copied())
+}
+
+/// True if a directory named `name` is pruned outright, or is a generic
+/// build-output name not exempted by sitting under `src/`.
+pub fn is_prune_dir(name: &str, under_src: bool) -> bool {
+    PRUNE_DIRS_ANY_DEPTH.contains(&name)
+        || (PRUNE_DIRS_GENERIC.contains(&name) && !under_src)
+}
+
+/// True if a generic-named directory must NOT be pruned despite its name:
+/// it sits under a `src/` segment, it is itself a checkout, or an immediate
+/// child is a checkout (a repository cloned under a generic name).
+pub fn generic_prune_exempt_dir(abs_dir: &Path, under_src: bool) -> bool {
+    if under_src || is_checkout(abs_dir) {
+        return true;
+    }
+    if let Ok(rd) = std::fs::read_dir(abs_dir) {
+        return rd.flatten().any(|e| e.path().is_dir() && is_checkout(&e.path()));
+    }
+    false
+}
 
 /// How deep the scan walk descends from a watch root. Lifted from the old
 /// hardcoded `3` (D15): a submodule / vendored checkout nested a few levels
 /// inside a repo that itself sits a level or two under the watch root lands well
-/// past depth 3. The walk stays affordable because `IGNORED_DIRS` and symlinks
+/// past depth 3. The walk stays affordable because the prune lists and symlinks
 /// are pruned and it never descends into `.git`; the bound is only a backstop
 /// against a pathological tree.
 pub const MAX_SCAN_DEPTH: u32 = 8;
@@ -565,7 +631,12 @@ fn find_subprojects_walk(dir: &Path, depth: u32, max_depth: u32, out: &mut Vec<P
             continue;
         }
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name.starts_with('.') || IGNORED_DIRS.contains(&name) {
+        let under_src = dir.components().any(|c| c.as_os_str() == "src");
+        if name.starts_with('.')
+            || PRUNE_DIRS_ANY_DEPTH.contains(&name)
+            || (PRUNE_DIRS_GENERIC.contains(&name)
+                && !generic_prune_exempt_dir(&p, under_src))
+        {
             continue;
         }
         // Any registered manifest filename marks a sub-project boundary.
@@ -1356,6 +1427,66 @@ mod tests {
         // Binary and extension-less files are still rejected.
         assert!(!idx("docs/diagram.png"), "binary");
         assert!(!idx("Makefile"), "no extension");
+    }
+
+    /// The discovery globseed (`sensei_model` DEFAULT_EXCLUDE_GLOBS, the
+    /// operator-tunable layer) must seed every any-depth prune name from the
+    /// canonical walk list (#52) — the model cannot import this crate, so
+    /// the mirror is enforced here instead of by construction. Generic
+    /// names (`bin`/`obj`/`out`/`vendor`) are deliberately absent: a glob
+    /// cannot express the `src/` exemption, and walk pruning is their
+    /// enforcement point.
+    #[test]
+    fn every_any_depth_prune_name_is_seeded_in_the_discovery_globset() {
+        let gs = sensei_model::fsutil::build_globset();
+        for name in [
+            "node_modules",
+            "dist",
+            "build",
+            "target",
+            "__pycache__",
+            "__MACOSX",
+            ".next",
+            ".nuxt",
+            ".venv",
+            "venv",
+            ".cache",
+            "coverage",
+            ".gradle",
+            ".terraform",
+            "Pods",
+            ".turbo",
+            ".svelte-kit",
+        ] {
+            assert!(
+                gs.is_match(&format!("x/{name}/f.rs")),
+                "{name} missing from DEFAULT_EXCLUDE_GLOBS seed"
+            );
+        }
+    }
+
+    /// Subproject discovery honours the same prune list (#52): generic
+    /// build dirs are not descended — unless they sit under `src/`.
+    #[test]
+    fn generic_build_dirs_are_not_descended_for_subprojects_except_under_src() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        let w = |rel: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "").unwrap();
+        };
+        w("Cargo.toml");
+        w("bin/tool/Cargo.toml");
+        w("out/tool/Cargo.toml");
+        w("src/bin/tool/Cargo.toml");
+
+        let found = find_subprojects(root, 8);
+        let rels: Vec<String> = found
+            .iter()
+            .map(|p| p.strip_prefix(root).unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(rels, vec!["src/bin/tool"]);
     }
 
     use super::*;

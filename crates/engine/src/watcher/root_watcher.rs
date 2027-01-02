@@ -19,18 +19,11 @@ use std::time::Duration;
 
 const DEBOUNCE_MS: u64 = 500;
 
-const EXCLUDE_DIRS: &[&str] = &[
-    "node_modules",
-    "dist",
-    "build",
-    "target",
-    ".git",
-    ".next",
-    ".svelte-kit",
-    "__pycache__",
-    ".venv",
-    "venv",
-];
+// No built-in dir list here (#52): `should_watch_path` derives its segments
+// from the single owner in `sensei_indexer::scan_logic` (`is_prune_dir`) so
+// watcher and scanner cannot drift. `.git` is handled inline there (the
+// scanner matches `.git` for discovery; the watcher must never chase its
+// internals).
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -770,10 +763,23 @@ impl RootWatcher {
     }
 
     pub fn should_watch_path(path: &Path, exclusions: &[String]) -> bool {
-        let path_str = path.to_string_lossy();
-
-        if EXCLUDE_DIRS.iter().any(|d| path_str.contains(&format!("/{}/", d))) {
-            return false;
+        // Built-in prune segments, shared with the scanner (#52): segment-
+        // based (boundary-safe, like the scanner's matcher) with the generic
+        // names' `src/` exemption. The checkout exemption cannot apply here
+        // — this predicate is pure path logic over events; a missed event
+        // under a checkout nested in a generic dir is recovered by
+        // reconcile, while a watched build tree churns tasks forever.
+        let mut under_src = false;
+        for seg in path.components() {
+            let name = seg.as_os_str().to_string_lossy();
+            if name == ".git"
+                || sensei_indexer::scan_logic::is_prune_dir(&name, under_src)
+            {
+                return false;
+            }
+            if name == "src" {
+                under_src = true;
+            }
         }
         // ONE owner for the exclusion rule. This used to be a second copy that
         // supported both the absolute and bare forms while `is_excluded`
@@ -1210,6 +1216,32 @@ mod tests {
     fn should_not_watch_node_modules() {
         assert!(!RootWatcher::should_watch_path(
             &PathBuf::from("/workspace/node_modules/foo/index.js"),
+            &[]
+        ));
+    }
+
+    /// The watcher's built-in prune list IS the scanner's (#52): expanded
+    /// build/output names are not watched either, so scanner and watcher
+    /// cannot drift apart again.
+    #[test]
+    fn should_not_watch_expanded_build_dirs() {
+        for p in [
+            "/workspace/.next/app.js",
+            "/workspace/.cache/x.rs",
+            "/workspace/coverage/x.rs",
+            "/workspace/bin/gen.rs",
+            "/workspace/obj/gen.rs",
+        ] {
+            assert!(!RootWatcher::should_watch_path(&PathBuf::from(p), &[]), "{p}");
+        }
+    }
+
+    /// Generic names under `src/` are source layout, not build output:
+    /// Rust entry points (`src/bin/main.rs`) stay watched (#52 guard).
+    #[test]
+    fn should_watch_src_bin_entry_points() {
+        assert!(RootWatcher::should_watch_path(
+            &PathBuf::from("/workspace/src/bin/main.rs"),
             &[]
         ));
     }

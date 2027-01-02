@@ -235,10 +235,29 @@ pub fn search(spec: &SearchSpec) -> Result<SearchResult, String> {
         let Some(globs) = prunes.as_ref() else { return true };
         // A path that cannot be made relative is outside the search and is not
         // ours to prune.
-        match path.strip_prefix(&root) {
-            Ok(rel) => !globs.is_match(rel) && !path.file_name().is_some_and(|n| globs.is_match(n)),
-            Err(_) => true,
+        let Ok(rel) = path.strip_prefix(&root) else { return true };
+        let hit = globs.is_match(rel)
+            || path.file_name().is_some_and(|n| globs.is_match(n));
+        if !hit {
+            return true;
         }
+        // Generic build-dir names (`bin`/`obj`/`out`/`vendor`, #52) do not
+        // prune under a `src/` segment or when the directory holds a
+        // checkout — a glob cannot say either, so the exemption is checked
+        // here, at the one place prunes are enforced.
+        let generic = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| crate::scan_logic::PRUNE_DIRS_GENERIC.contains(&n));
+        if generic {
+            let under_src = rel
+                .parent()
+                .is_some_and(|p| p.components().any(|c| c.as_os_str() == "src"));
+            if crate::scan_logic::generic_prune_exempt_dir(path, under_src) {
+                return true;
+            }
+        }
+        false
     });
 
     let mut found = BTreeSet::new();

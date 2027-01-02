@@ -48,14 +48,18 @@ use sensei_model::model::code_graph::facts::Language;
 /// a match does not stop the walk, so without this the scan descends into every
 /// repository's object store.
 ///
+/// The directory names are DERIVED from the single owner list in
+/// `scan_logic` (#52) — this fn adds only the `.git` glob and the credential
+/// dirs. Generic names (`bin`/`obj`/`out`) are exempted under `src/`
+/// and when they hold a checkout, inside [`search`]'s filter (see
+/// `scan_logic::generic_prune_exempt_dir`); the globs here carry the names.
+///
 /// The rest are a cost guard, not a correctness one: measured over this
 /// machine's 140 checkouts, NONE sits inside one of them.
 pub fn default_prunes() -> Vec<String> {
-    let mut out: Vec<String> =
-        ["**/.git/**", "node_modules", "dist", "build", "target", "__pycache__"]
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect();
+    let mut out: Vec<String> = std::iter::once("**/.git/**".to_string())
+        .chain(crate::scan_logic::prune_dir_names().map(str::to_string))
+        .collect();
     out.extend(CREDENTIAL_DIRS.iter().map(|d| (*d).to_string()));
     out
 }
@@ -531,6 +535,122 @@ mod tests {
         let d = discover(t.path(), &excl).unwrap();
 
         assert_eq!(rels(&d, t.path()), vec!["kept-repo"]);
+    }
+
+    /// Expanded built-in build/output dirs (#52): zero files from them in a
+    /// repo scan, at any depth. Generic names (`bin`, `obj`, `out`) prune
+    /// too — EXCEPT under a `src/` segment, where `src/bin` is Rust
+    /// entry-point source, not build output. `vendor/` is NOT pruned: the
+    /// linguist-vendored classification contract governs it (see
+    /// `PRUNE_DIRS_GENERIC`).
+    #[test]
+    fn expanded_build_dirs_are_pruned_from_a_repo_scan() {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path().join("repo");
+        mk_checkout(t.path(), "repo");
+        for rel in [
+            ".next/app.rs",
+            ".nuxt/app.rs",
+            "sub/.venv/lib.rs",
+            "venv/lib.rs",
+            ".cache/x.rs",
+            "coverage/x.rs",
+            ".gradle/x.rs",
+            ".terraform/x.rs",
+            "Pods/x.swift",
+            ".turbo/x.rs",
+            ".svelte-kit/x.rs",
+            "__MACOSX/x.rs",
+            "bin/gen.rs",
+            "obj/gen.rs",
+            "out/gen.rs",
+        ] {
+            write(&repo, rel, "");
+        }
+        write(&repo, "src/lib.rs", "");
+        write(&repo, "src/bin/main.rs", "");
+        write(&repo, "src/nested/bin/keep.rs", "");
+        // vendor/ stays: linguist classification governs it, not pruning.
+        write(&repo, "vendor/pkg/dep.rs", "");
+
+        let c = scan(&repo, &[]).unwrap();
+        let got: Vec<String> = c
+            .entries
+            .iter()
+            .map(|e| e.rel_path.to_string_lossy().to_string())
+            .filter(|r| r.ends_with(".rs") || r.ends_with(".swift"))
+            .collect();
+        assert_eq!(
+            got,
+            vec!["src/bin/main.rs", "src/lib.rs", "src/nested/bin/keep.rs", "vendor/pkg/dep.rs"]
+        );
+    }
+
+    /// Root discovery prunes during the walk itself (#52): a checkout inside
+    /// an expanded build dir is never reached, dot-dir or not (`discover`
+    /// runs hidden:true, so only the prune — not hidden-skipping — can
+    /// explain `.next`/`.cache` here).
+    #[test]
+    fn a_checkout_inside_an_expanded_build_dir_is_not_discovered() {
+        let t = tempfile::tempdir().unwrap();
+        mk_checkout(t.path(), "outer");
+        mk_checkout(t.path(), "outer/.next/inner");
+        mk_checkout(t.path(), "outer/.cache/inner");
+        mk_checkout(t.path(), "outer/coverage/inner");
+        mk_checkout(t.path(), "outer/kept");
+
+        let d = discover(t.path(), &[]).unwrap();
+
+        assert_eq!(rels(&d, t.path()), vec!["outer", "outer/kept"]);
+    }
+
+    /// The prune list has ONE owner (`scan_logic`); `default_prunes` derives
+    /// from it. The two copies had already drifted (`__MACOSX` missing here)
+    /// before #52 — this asserts the derivation by content.
+    #[test]
+    fn default_prunes_cover_the_single_owner_list() {
+        let prunes = default_prunes();
+        for name in [
+            "node_modules",
+            "dist",
+            "build",
+            "target",
+            "__pycache__",
+            "__MACOSX",
+            ".next",
+            ".nuxt",
+            ".venv",
+            "venv",
+            ".cache",
+            "coverage",
+            ".gradle",
+            ".terraform",
+            "Pods",
+            ".turbo",
+            ".svelte-kit",
+            "bin",
+            "obj",
+            "out",
+        ] {
+            assert!(prunes.iter().any(|p| p == name), "{name} missing from default_prunes");
+        }
+        assert!(prunes.iter().any(|p| p == "**/.git/**"), ".git glob missing from default_prunes");
+    }
+
+    /// Root discovery deliberately does NOT honour `.gitignore` (#52 settled
+    /// rule): an outer repo's ignore must not hide an inner checkout. Build
+    /// output is covered by the built-in prune list instead; inside one
+    /// repository, `scan` DOES honour its rules.
+    #[test]
+    fn root_discovery_does_not_honour_gitignore() {
+        let t = tempfile::tempdir().unwrap();
+        mk_checkout(t.path(), "outer");
+        mk_checkout(t.path(), "inner");
+        write(t.path(), ".gitignore", "inner/\n");
+
+        let d = discover(t.path(), &[]).unwrap();
+
+        assert_eq!(rels(&d, t.path()), vec!["inner", "outer"]);
     }
 
     #[test]

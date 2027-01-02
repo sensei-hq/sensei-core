@@ -1,25 +1,34 @@
-Feature: Indexer pruning — what the scan refuses to index, and what it removes
+Feature: Indexer pruning — what the scan refuses to walk, and what it removes
 
-  # Defines done for sensei-core#52. Zero scenarios before 2026-12-31
-  # (gap report §1). Pruning is two-sided: exclusion at scan time and
-  # removal of already-indexed state when scope changes.
+  # Walk-time pruning landed with sensei-core#52: one owner list in
+  # scan_logic (PRUNE_DIRS_ANY_DEPTH + PRUNE_DIRS_GENERIC), derived into
+  # repo::default_prunes and the watcher; generic names (bin/obj/out) are
+  # exempt under src/ and when holding a checkout. `vendor/` is NOT pruned:
+  # the linguist-vendored classification contract governs it (recorded with
+  # a skip reason, never vanished). Apply-to-existing-state (scenarios
+  # marked #87) is the follow-up in sensei-core#87.
 
-  # gap: sensei-core#52
+  # pinned: expanded_build_dirs_are_pruned_from_a_repo_scan
+  # pinned: a_checkout_inside_an_expanded_build_dir_is_not_discovered
   Scenario: excluded paths are never walked
-    Given a workspace with an exclude entry for its build output directory
-    When a scan runs
-    Then no node is created for any file under the excluded path
+    Given a workspace with build/output directories at several depths
+      (.next, .venv, coverage, bin, obj, ...)
+    When a repo scan and a root discovery run
+    Then no file is emitted from any pruned directory
+    And no checkout inside a pruned directory is discovered
     And the scan reports the path as excluded, not as unreadable
 
-  # gap: sensei-core#52
-  Scenario: ignore files are respected by default and overridable explicitly
-    Given a repo whose .gitignore excludes generated sources
-    When a scan runs with defaults
-    Then generated sources produce no nodes
-    When the user explicitly includes the path
-    Then they are indexed, and the override is recorded on the scan
+  # pinned: root_discovery_does_not_honour_gitignore
+  Scenario: root discovery ignores .gitignore; the built-in list covers build output
+    Given a repo whose .gitignore excludes an inner checkout's path
+    When root discovery runs
+    Then the inner checkout is still discovered — an outer repo's ignore
+      rules are not a statement about inner checkouts (settled rule)
+    And build/output trees are pruned by the built-in list instead
+    And user watch-root exclusions stack on top of the built-in list
+    And inside one repository, its own .gitignore IS honoured by the scan
 
-  # gap: sensei-core#52
+  # gap: sensei-core#87
   Scenario: narrowing scope prunes scan state without orphaning edges
     Given a workspace fully indexed, including directory D
     When the user excludes D and a rescan runs
@@ -27,21 +36,21 @@ Feature: Indexer pruning — what the scan refuses to index, and what it removes
     And no edge in the remaining graph references a pruned node
     And community assignment of surviving nodes is unchanged
 
-  # gap: sensei-core#52
+  # gap: sensei-core#87
   Scenario: widening scope indexes the newly included tree incrementally
     Given a workspace indexed with directory D excluded
     When the user removes the exclusion and a rescan runs
     Then only D's files are parsed and indexed
     And previously indexed files keep their parse state
 
-  # gap: sensei-core#52
+  # gap: sensei-core#87
   Scenario: a linked worktree root is pruned as a root, not file by file
     Given a scan root that is a linked worktree of another scanned repo
     When pruning runs for that root
     Then its scan state is removed as one root-scoped operation
     And the main checkout's graph is untouched
 
-  # gap: sensei-core#52
+  # gap: sensei-core#87
   Scenario: pruning is idempotent and reported
     Given pruning has already removed directory D
     When pruning runs again with the same scope
