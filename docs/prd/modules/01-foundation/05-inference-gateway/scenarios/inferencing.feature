@@ -1,6 +1,6 @@
 Feature: Inference Gateway — chain routing, fallback, consensus, budget, and the breaker
 
-  # gap: sensei-core#83 (was pinned: env-gated real-DB smoke harness)
+  # gap: sensei-core#93 (was pinned: env-gated real-DB smoke harness)
   Scenario: gateway config loads from the embedded bundle first, then the database
     Given a daemon boot
     When the gateway config is loaded

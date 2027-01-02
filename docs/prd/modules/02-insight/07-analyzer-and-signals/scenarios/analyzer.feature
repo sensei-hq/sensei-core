@@ -1,6 +1,6 @@
 Feature: Analyzer — the incremental scheduler tick and enrichment contract
 
-  # gap: sensei-core#83 — was pinned: projects_due_picks_new_then_only_advanced (no test by that name; #81 sweep)
+  # pinned: workspaces_due_picks_new_then_only_advanced
   Scenario: the scheduler picks only workspaces with genuinely new sessions
     Given a warm daemon with several indexed workspaces
     And some workspaces have sessions newer than the persisted watermark
@@ -9,7 +9,7 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     Then only the workspaces with new sessions are due
     And the unchanged workspaces are not re-analyzed
 
-  # gap: sensei-core#83 — was pinned: due_project_enqueues_analyze_and_doc_drift (no test by that name; #81 sweep)
+  # pinned: due_workspace_enqueues_analyze_and_doc_drift
   Scenario: a due workspace enqueues its analysis work
     Given a workspace that is due
     When the tick resolves it
@@ -40,7 +40,7 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     When the global passes are ordered
     Then classification completes before aggregate tool insights
 
-  # gap: sensei-core#83 — was pinned: analyze_project_enriches_sessions_and_writes_turns (no test by that name; #81 sweep)
+  # pinned: analyze_workspace_enriches_sessions_and_writes_turns
   Scenario: enrichment writes turns and stamps the session atomically
     Given a session that has not been analyzed
     When analyze_project enriches it
@@ -105,14 +105,14 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     When model insight is derived
     Then a clear-winner recommendation is emitted for the workspace
 
-  # gap: M7
+  # gap: sensei#147 (M7 low-signal / per-model FTR presentation)
   Scenario: the low-signal chip notes thin workspaces instead of guessing
     Given a workspace whose sessions are sparse
     When the insight surface renders
     Then a low-signal note is shown with the real session count
     And no fabricated "low FTR" is implied
 
-  # gap: M7
+  # gap: sensei#147 (M7 low-signal / per-model FTR presentation)
   Scenario: a per-model FTR decision aid is available
     Given per-model session aggregates
     When the user inspects a model
