@@ -1,27 +1,42 @@
 Feature: Dojo bind — a workspace joins the dōjō and round-trips its governance
 
-  # Defines done for sensei-core#49. The sync substrate and pack adoption
-  # are specified in dojo-consoles.feature / dojo-governance-authoring.feature;
-  # the user-visible bind loop (prompt -> bind -> adopt -> echo) was absent
-  # (gap report §1). Scenarios here are the first cross-repo flow set:
-  # daemon state must be observable identically from app and CLI.
+  # Core bind state (sensei-core#49, closed core-side): the store carries
+  # workspaces.dojo_id (bind/unbind/get/list), the engine owns the
+  # user-confirmed write (bind_workspace) and the never-writing suggestion
+  # inference (suggest_binding over routing::infer_binding). Pack adoption
+  # happens at stack detection/sync, not inside bind. The daemon endpoint,
+  # confirm-chip UI and second-machine echo are sensei#145. Atlas is
+  # retired (replaced by Code map); no Atlas surface is specified here.
 
-  # gap: sensei-core#49
-  Scenario: an unbound workspace in a dōjō stack is offered the bind, once
-    Given a workspace detected as part of a dōjō stack, not yet bound
-    When the user opens the workspace
-    Then a single bind offer names the dōjō and what binding adopts
-    And declining dismisses the offer for this workspace, without penalty
+  # pinned: infer_binding_matches_owner_to_membership_org
+  # pinned: infer_binding_returns_none_when_no_membership_covers_the_owner
+  Scenario: a suggestion exists only for an unbound workspace with a covered owner
+    Given an unbound workspace whose git-remote owner a membership covers
+    When binding is inferred
+    Then a suggestion names that membership and the matched slug
+    And an already-bound workspace, or an owner no membership covers,
+      infers nothing
+    # Rendering the chip once, and honouring decline, is sensei#145.
 
-  # gap: sensei-core#49
-  Scenario: binding adopts the pack at the workspace and echoes it back
-    Given the user accepts the bind offer
-    When the bind completes
-    Then the stack's pack is adopted at the workspace
-    And the app reads the adopted pack back from the daemon and shows it
-    And the CLI reports the same adopted pack for the same workspace
+  # pinned: dojo_membership_crud_and_workspace_binding_roundtrip
+  Scenario: binding writes dojo_id and unbinding clears it
+    Given a workspace and a registered membership
+    When the workspace is bound
+    Then workspaces.dojo_id names the membership
+    And the membership's bound-workspaces list contains the workspace
+    When the workspace is unbound
+    Then dojo_id is null again and the bound list no longer contains it
 
-  # gap: sensei-core#49
+  # pinned: dojo_membership_crud_and_workspace_binding_roundtrip
+  # pinned: a_detected_stack_adopts_its_pack_at_the_repository
+  Scenario: a bound stack workspace adopts its pack and reads it back
+    Given a workspace in a dōjō stack, bound to its membership
+    When the stack is detected (and at the next sync)
+    Then the stack's pack is adopted at the repository
+    And the adopted governance reads back from the daemon
+    # Identical echo in app and CLI on a second machine is sensei#145.
+
+  # gap: sensei-core#89
   Scenario: a governance edit round-trips dojo -> workspace -> dojo
     Given a bound workspace with an adopted pack
     When an editor changes a checker rule at the dōjō
@@ -29,24 +44,16 @@ Feature: Dojo bind — a workspace joins the dōjō and round-trips its governan
     And the effective rule shown in the workspace matches the dōjō's
     And a conflicting local edit is surfaced as conflict, never silently won
 
-  # gap: sensei-core#49
-  Scenario: binding is per-workspace; one workspace's bind never binds its siblings
-    Given two workspaces in the same stack
-    When the user binds only the first
-    Then the second remains unbound and still gets its own offer
-    And unbinding the first does not disturb the second
+  # pinned: dojo_membership_crud_and_workspace_binding_roundtrip
+  Scenario: binding is per-workspace; unbinding one leaves siblings bound
+    Given two workspaces bound to (or offered) the same membership
+    When only the first is bound, then unbound
+    Then the second's binding is untouched throughout
+    And binding state is read back per workspace, never inherited
 
-  # gap: sensei-core#49
-  Scenario: unbind stops adoption without deleting local governance history
-    Given a bound workspace with adopted rules in effect
-    When the user unbinds
-    Then further dōjō changes no longer arrive
-    And rules already adopted stay in effect locally until edited
-    And the workspace's governance history remains intact and readable
-
-  # gap: sensei-core#49
-  Scenario: bind state survives app restart and daemon restart identically
+  # pinned: dojo_membership_crud_and_workspace_binding_roundtrip
+  Scenario: bind state survives restart because it is a database row
     Given a bound and an unbound workspace
-    When the app and daemon both restart
-    Then each workspace re-reads its bind state from the daemon
-    And neither is prompted again, nor silently unbound
+    When the daemon restarts (state re-read from the store)
+    Then each workspace's binding reads back as it was
+    And neither is silently bound or unbound by the restart
