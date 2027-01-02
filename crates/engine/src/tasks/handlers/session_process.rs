@@ -215,6 +215,134 @@ pub fn deterministic_signals(turns: &[TranscriptTurn]) -> serde_json::Value {
     })
 }
 
+/// One tool event as the B3b signals consume it: name + file (when the
+/// event names one). Extracted from stored hook events at the call site.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolEventFact {
+    pub tool_name: String,
+    pub file_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToolKind {
+    Read,
+    Edit,
+    Search,
+    Other,
+}
+
+/// Adapter-agnostic tool-name classification (B3b measured heuristic,
+/// documented): read-ish names before edit-ish would misclassify
+/// `str_replace_editor`-style names, so edit markers win first.
+fn tool_kind(name: &str) -> ToolKind {
+    let n = name.to_ascii_lowercase();
+    if ["edit", "write", "replace", "patch", "insert", "create_file", "notebook"]
+        .iter()
+        .any(|m| n.contains(m))
+    {
+        return ToolKind::Edit;
+    }
+    if ["grep", "glob", "search", "find_files", "list_files"].iter().any(|m| n.contains(m)) {
+        return ToolKind::Search;
+    }
+    if ["read", "view", "cat_file", "open_file"].iter().any(|m| n.contains(m)) {
+        return ToolKind::Read;
+    }
+    ToolKind::Other
+}
+
+/// B3b tool-event signals (doc 02 tier T1): edit-before-read bursts and
+/// parallel-track interleaving, counted from the ordered tool events.
+/// A file counts as "read first" when a Read/Search event names it
+/// before the edit. File switches between adjacent file-bearing events
+/// measure interleaving (the parallel-tracks proxy the transcript
+/// alone supports — segment ids are a DB-turn concern, not events').
+pub fn tool_event_signals(events: &[ToolEventFact]) -> serde_json::Value {
+    let mut seen_read: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut edits_before_read = 0usize;
+    let mut files_before_read: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut touched: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut switches = 0usize;
+    let mut prev_file: Option<&str> = None;
+    for ev in events {
+        let Some(file) = ev.file_path.as_deref() else { continue };
+        touched.insert(file);
+        if prev_file.is_some_and(|p| p != file) {
+            switches += 1;
+        }
+        prev_file = Some(file);
+        match tool_kind(&ev.tool_name) {
+            ToolKind::Read | ToolKind::Search => {
+                seen_read.insert(file);
+            }
+            ToolKind::Edit => {
+                if !seen_read.contains(file) {
+                    edits_before_read += 1;
+                    files_before_read.insert(file);
+                }
+            }
+            ToolKind::Other => {}
+        }
+    }
+    serde_json::json!({
+        "events_total": events.len(),
+        "edits_before_first_read": edits_before_read,
+        "files_edited_before_read": files_before_read.len(),
+        "distinct_files_touched": touched.len(),
+        "file_switches": switches,
+    })
+}
+
+/// Correction recurrence after principle turns (B3b, doc 02 F17): a
+/// correction that lands AFTER the user stated a principle counts as
+/// recurrence — the principle did not hold. Class source: the stored
+/// intent label when present, else the phrase list.
+pub fn correction_recurrence_signals(turns: &[TranscriptTurn]) -> serde_json::Value {
+    use sensei_transcript::intent::PromptClass;
+    let (mut principles, mut corrections, mut after_principle) = (0usize, 0usize, 0usize);
+    let mut principle_seen = false;
+    for t in turns {
+        let class = match &t.intent {
+            Some(intent) => intent.class,
+            None => super::turn_intent::phrase_label(t.user_text.as_deref().unwrap_or("")),
+        };
+        match class {
+            PromptClass::Principle => {
+                principles += 1;
+                principle_seen = true;
+            }
+            PromptClass::Correction => {
+                corrections += 1;
+                if principle_seen {
+                    after_principle += 1;
+                }
+            }
+            PromptClass::Neither => {}
+        }
+    }
+    serde_json::json!({
+        "principle_turns": principles,
+        "corrections_total": corrections,
+        "corrections_after_principle": after_principle,
+    })
+}
+
+/// [`deterministic_signals`] plus the B3b tool-event and recurrence
+/// signals when events were loadable. `events = None` (load failed or
+/// no events stored) omits `tool_events` entirely — not measured,
+/// never a fabricated zero block.
+pub fn deterministic_signals_with_events(
+    turns: &[TranscriptTurn],
+    events: Option<&[ToolEventFact]>,
+) -> serde_json::Value {
+    let mut signals = deterministic_signals(turns);
+    if let Some(events) = events {
+        signals["tool_events"] = tool_event_signals(events);
+    }
+    signals["correction_recurrence"] = correction_recurrence_signals(turns);
+    signals
+}
+
 /// The prompt tail carrying the deterministic signals (T1): the model is
 /// told to trust these counts over its own estimates.
 pub fn measured_facts_block(signals: &serde_json::Value) -> String {
@@ -593,8 +721,32 @@ pub async fn analyze_session_process(ctx: &TaskContext, task: &Task) -> Result<u
         let (turns, _family) = pg.get_transcript_turns_for_session(&client_session_id).await?;
         // Deterministic tier-T1 signals (B3a): computed either way and
         // stored under props.process.deterministic — measured facts are
-        // known even when the session is too short to judge.
-        let signals = deterministic_signals(&turns);
+        // known even when the session is too short to judge. B3b adds
+        // tool-event + correction-recurrence counts; an events-load
+        // failure omits tool_events (not measured), never blocks.
+        let tool_facts: Option<Vec<ToolEventFact>> =
+            match pg.get_hook_events_for_session(&client_session_id).await {
+                Ok(rows) => Some(
+                    rows.iter()
+                        .filter_map(|row| {
+                            let tool_name = row["tool_name"].as_str()?.to_string();
+                            let payload = &row["payload"];
+                            let file_path = payload["file_path"]
+                                .as_str()
+                                .or_else(|| payload["tool_input"]["file_path"].as_str())
+                                .or_else(|| payload["input"]["file_path"].as_str())
+                                .map(str::to_string);
+                            Some(ToolEventFact { tool_name, file_path })
+                        })
+                        .collect(),
+                ),
+                Err(e) => {
+                    tracing::warn!(session = %client_session_id, error = %e,
+                        "process: hook events unloadable — tool_events omitted (not measured)");
+                    None
+                }
+            };
+        let signals = deterministic_signals_with_events(&turns, tool_facts.as_deref());
         // Too little to judge → store all-N/A + watermark (progress, not a retry).
         if turns.len() < MIN_TURNS {
             let mut judgments = all_na();
@@ -1087,5 +1239,58 @@ mod tests {
         for v in GOAL_OUTCOMES.iter().chain(GOAL_TAGS.iter()).chain(FRICTION_TAGS.iter()) {
             assert!(SYSTEM.contains(v), "{v} never offered to the model");
         }
+    }
+    #[test]
+    fn tool_event_signals_count_edit_before_read_bursts() {
+        let ev = |name: &str, file: Option<&str>| ToolEventFact {
+            tool_name: name.into(),
+            file_path: file.map(str::to_string),
+        };
+        let events = vec![
+            ev("Edit", Some("src/a.rs")),  // edit before any read
+            ev("Write", Some("src/a.rs")), // still before read
+            ev("Read", Some("src/a.rs")),  // now read
+            ev("Edit", Some("src/a.rs")),  // fine now
+            ev("Read", Some("src/b.rs")),
+            ev("str_replace_editor", Some("src/b.rs")), // read first: fine
+            ev("Bash", None),                           // no file: ignored
+        ];
+        let got = tool_event_signals(&events);
+        assert_eq!(got["edits_before_first_read"], 2);
+        assert_eq!(got["files_edited_before_read"], 1);
+        assert_eq!(got["distinct_files_touched"], 2);
+        assert_eq!(got["file_switches"], 1, "one adjacent a→b transition in a,a,a,a,b,b");
+    }
+
+    #[test]
+    fn correction_recurrence_counts_corrections_after_principles() {
+        use sensei_transcript::intent::{IntentSource, PromptClass, TurnIntent};
+        let turn = |class: PromptClass| {
+            let mut t = TranscriptTurn::default();
+            t.intent = Some(TurnIntent { class, source: IntentSource::Intent });
+            t
+        };
+        let turns = vec![
+            turn(PromptClass::Correction), // before any principle: not recurrence
+            turn(PromptClass::Principle),
+            turn(PromptClass::Neither),
+            turn(PromptClass::Correction), // recurrence
+            turn(PromptClass::Correction), // recurrence
+        ];
+        let got = correction_recurrence_signals(&turns);
+        assert_eq!(got["principle_turns"], 1);
+        assert_eq!(got["corrections_total"], 3);
+        assert_eq!(got["corrections_after_principle"], 2);
+    }
+
+    #[test]
+    fn deterministic_signals_with_events_merges_and_omits_honestly() {
+        let turns = vec![TranscriptTurn::default()];
+        let merged = deterministic_signals_with_events(&turns, Some(&[]));
+        assert!(merged["tool_events"].is_object());
+        assert!(merged["correction_recurrence"].is_object());
+        let bare = deterministic_signals_with_events(&turns, None);
+        assert!(bare.get("tool_events").is_none(), "unloaded events: absent, not zero");
+        assert!(bare["correction_recurrence"].is_object());
     }
 }
