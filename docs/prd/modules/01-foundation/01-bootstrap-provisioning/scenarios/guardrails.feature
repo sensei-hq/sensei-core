@@ -20,7 +20,16 @@ Feature: Resource guardrails — the daemon refuses work it cannot finish safely
     And already-indexed state remains valid and queryable
     And resuming after space is freed completes the same scan
 
-  # gap: sensei-core#53
+  # pinned: memory_pressure_trips_at_the_limit_and_zero_disables
+  # pinned: process_rss_reads_self_and_misses_the_dead
+  Scenario: memory pressure is measured against one ceiling, 0 disables it
+    Given a daemon RSS measurement and a configured limit
+    When pressure is assessed
+    Then at-or-over the limit is pressure, below it is not
+    And a limit of 0 disables the guardrail (never always-defers)
+    And a live process's RSS reads back; a dead pid reads None
+
+  # gap: sensei#146 — pause/resume wiring around the predicate is daemon-side
   Scenario: memory pressure pauses indexing and resumes cleanly
     Given indexing in progress
     When memory pressure crosses the guardrail threshold

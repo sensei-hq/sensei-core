@@ -246,6 +246,27 @@ pub fn should_defer_indexing(level: GuardrailLevel) -> bool {
     level == GuardrailLevel::Critical
 }
 
+/// Default daemon RSS ceiling (2 GiB) for the memory guardrail (#53
+/// slice 3). Above it, indexing defers; capture and reads do not.
+pub const DEFAULT_MEMORY_LIMIT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// True when `rss_bytes` is at or over `limit_bytes`. A limit of 0
+/// disables the guardrail (never pressure) — the retention-style rule
+/// that a setting must not silently mean "always defer".
+pub fn memory_under_pressure(rss_bytes: u64, limit_bytes: u64) -> bool {
+    limit_bytes > 0 && rss_bytes >= limit_bytes
+}
+
+/// Resident set size of `pid` in bytes, when the OS will say (None for a
+/// dead/foreign pid). The watchdog's measurement half; the pause/resume
+/// wiring around it is daemon-side.
+pub fn process_rss_bytes(pid: u32) -> Option<u64> {
+    let sys = sysinfo::System::new_with_specifics(
+        sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::everything()),
+    );
+    sys.process(sysinfo::Pid::from(pid as usize)).map(|p| p.memory())
+}
+
 /// Which backups a prune may delete: everything older than the newest
 /// `keep_newest` — and the newest overall is NEVER a candidate, even when
 /// `keep_newest` is 0 (floored to 1). Input is (path, modified) pairs in
@@ -413,6 +434,26 @@ mod tests {
         let report = report.unwrap();
         assert!(report.removed.is_empty());
         assert_eq!(report.failed.len(), 2, "both candidates named: {:?}", report.failed);
+    }
+
+    #[test]
+    fn memory_pressure_trips_at_the_limit_and_zero_disables() {
+        assert!(!memory_under_pressure(0, 100));
+        assert!(!memory_under_pressure(99, 100));
+        assert!(memory_under_pressure(100, 100), "at the limit is pressure");
+        assert!(memory_under_pressure(101, 100));
+        assert!(
+            !memory_under_pressure(u64::MAX, 0),
+            "limit 0 disables the guardrail, never always-defers"
+        );
+        assert_eq!(DEFAULT_MEMORY_LIMIT_BYTES, 2 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn process_rss_reads_self_and_misses_the_dead() {
+        let me = process_rss_bytes(std::process::id()).expect("self has an RSS");
+        assert!(me > 0);
+        assert_eq!(process_rss_bytes(999_999_999), None);
     }
 
     #[test]
