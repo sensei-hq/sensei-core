@@ -56,9 +56,44 @@ pub const WORK_STAGES: [&str; 7] =
 pub const OCCURRENCE_SIGNALS: [&str; 3] =
     ["spec_deviation", "refuted_findings", "incomplete_analysis_llm"];
 
+/// Facet-pass vocabularies (B1, spec 2026-08-26; build plan 04-build-plan).
+/// Closed lists: a value outside them is discarded at parse, never stored —
+/// the rollups group by these, and a model-invented category would silently
+/// become its own bucket. Frozen for the pilot (build plan B6); changes ship
+/// after review, in one place here.
+pub const GOAL_OUTCOMES: [&str; 6] =
+    ["completed", "mostly_achieved", "partial", "blocked", "abandoned", "unclear"];
+
+/// Starter goal-tag vocabulary. The retrospective spec left the list open
+/// (per-ACP question); this is the owned starting set, frozen at pilot.
+pub const GOAL_TAGS: [&str; 8] = [
+    "feature_implementation",
+    "bug_fix",
+    "refactor",
+    "investigation",
+    "testing",
+    "documentation",
+    "operations",
+    "learning",
+];
+
+/// Friction-tag vocabulary from the build plan (B1): the versioned list the
+/// analyzer may emit. A friction with no name here is unrecorded, however
+/// real — the list grows by review, not by model invention.
+pub const FRICTION_TAGS: [&str; 8] = [
+    "silent_assumption",
+    "lost_context",
+    "weak_verification",
+    "edit_before_read",
+    "retry_storm",
+    "context_pressure",
+    "scope_deviation",
+    "thin_spec",
+];
+
 const SYSTEM: &str = "You are a meticulous engineering reviewer auditing ONE AI coding session from its \
 transcript. Judge only what the transcript shows; never invent. Treat the plan the assistant states in \
-its OWN opening turns as the session's spec. Return ONLY a JSON object with these four keys:\n\
+its OWN opening turns as the session's spec. Return ONLY a JSON object with these keys:\n\
 - spec_depth: {\"score\": <0-5 or null>, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"plan\"}], \"note\": str}. \
 How complete/observable the STATED plan was before implementation (acceptance criteria, inputs/outputs/deps, \
 no TBDs). 5=hand-to-an-autonomous-run deep, 1=one vague line. Quote the plan turn(s). score null (and no \
@@ -79,6 +114,17 @@ analyze=diagnosing a specific problem, plan=designing before implementing, build
 behaviour, verify=testing/reviewing existing behaviour, fix=repairing something known broken, \
 operate=deploying/releasing/infrastructure. Use null if the session genuinely spans several with \
 no dominant one — do NOT guess.\n\
+- underlying_goal: {\"text\": str|null, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"goal\"}]}. \
+One sentence: what the person was trying to achieve. text null unless evidence quotes real turns. \
+- goal_outcome: one of \"completed\"|\"mostly_achieved\"|\"partial\"|\"blocked\"|\"abandoned\"|\"unclear\", or null. \
+Whether that goal landed. null unless underlying_goal is grounded. \
+- primary_success: {\"text\": str, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"result\"}]}. \
+What went best, one short phrase. text \"\" when nothing went notably well; non-empty text REQUIRES evidence. \
+- friction_detail: str. One sentence naming what got in the way; \"\" when the session ran clean. \
+- goal_tags: [{\"value\": one of \"feature_implementation\"|\"bug_fix\"|\"refactor\"|\"investigation\"|\"testing\"|\"documentation\"|\"operations\"|\"learning\", \"weight\": 1-3, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"goal\"}]}]. \
+Kinds of work in this session, dominant first. ONLY those values; each entry REQUIRES evidence. \
+- friction_tags: [{\"value\": one of \"silent_assumption\"|\"lost_context\"|\"weak_verification\"|\"edit_before_read\"|\"retry_storm\"|\"context_pressure\"|\"scope_deviation\"|\"thin_spec\", \"weight\": 1-3, \"evidence\": [{\"turn\": int, \"quote\": str, \"kind\": \"friction\"}]}]. \
+Frictions observed in this session. ONLY those values; each entry REQUIRES evidence. \
 RULES: whenever you set a score OR present=true, you MUST cite at least one evidence item quoting a turn index \
 that EXISTS in the transcript. If you cannot quote a real turn, use score null / present=false. \
 No prose outside the JSON.";
@@ -93,6 +139,9 @@ pub struct SessionJudgment {
     /// something not in the enum" — both mean the session is excluded from
     /// stage rollups rather than defaulted into a bucket.
     pub stage: Option<String>,
+    /// The facet reading (B1) when anything in it survived grounding —
+    /// `None` means no facet record is written for this session.
+    pub facets: Option<sensei_store::pg_store::SessionFacetDraft>,
     pub evidence: Vec<(String, i32, String, Option<String>)>,
     /// True when at least one signal produced a real, grounded value (a depth
     /// score, or a present=true occurrence). A clean session (all present=false)
@@ -147,7 +196,7 @@ pub fn build_transcript_prompt(turns: &[TranscriptTurn]) -> String {
         s = s.chars().take(MAX_PROMPT_CHARS).collect();
         s.push_str("\n[… transcript truncated to fit the model context …]");
     }
-    s.push_str("\nReturn the JSON object of the four judgments only.");
+    s.push_str("\nReturn the JSON object only.");
     s
 }
 
@@ -269,9 +318,121 @@ pub fn parse_and_ground(
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| WORK_STAGES.contains(&s.as_str()));
 
+    // ── Facet pass (B1, D5): scalars and tags survive ONLY grounded in a
+    //    real turn, exactly like the process signals above. An ungrounded
+    //    underlying_goal drops the goal AND its outcome; a tag outside the
+    //    closed vocabulary, or without grounded evidence, is dropped.
+    let facets = {
+        let text_of = |key: &str| -> String {
+            root.get(key)
+                .and_then(|o| o.get("text"))
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
+        let push_ev =
+            |signal: &str,
+             ev: Vec<(i32, String, Option<String>)>,
+             evidence: &mut Vec<(String, i32, String, Option<String>)>| {
+                for (t, q, k) in ev {
+                    let row = (signal.to_string(), t, q, k);
+                    if !evidence.contains(&row) {
+                        evidence.push(row);
+                    }
+                }
+            };
+
+        let goal_text = text_of("underlying_goal");
+        let goal_ev = grounded(root.get("underlying_goal"));
+        let underlying_goal = if !goal_text.is_empty() && !goal_ev.is_empty() {
+            push_ev("underlying_goal", goal_ev, &mut evidence);
+            Some(goal_text)
+        } else {
+            None
+        };
+        let goal_outcome = root
+            .get("goal_outcome")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| underlying_goal.is_some() && GOAL_OUTCOMES.contains(&s.as_str()));
+
+        let success_text = text_of("primary_success");
+        let success_ev = grounded(root.get("primary_success"));
+        let primary_success = if !success_text.is_empty() && !success_ev.is_empty() {
+            push_ev("primary_success", success_ev, &mut evidence);
+            success_text
+        } else {
+            String::new()
+        };
+        let friction_detail: String = root
+            .get("friction_detail")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(500)
+            .collect();
+
+        let parse_tags = |key: &str,
+                              vocab: &[&str],
+                              prefix: &str,
+                              evidence: &mut Vec<(String, i32, String, Option<String>)>|
+         -> Vec<(String, i32)> {
+            let mut out: Vec<(String, i32)> = Vec::new();
+            let items = match root.get(key).and_then(|v| v.as_array()) {
+                Some(a) => a,
+                None => return out,
+            };
+            for item in items {
+                let value = match item.get("value").and_then(|v| v.as_str()) {
+                    Some(v) => v.trim().to_ascii_lowercase(),
+                    None => continue,
+                };
+                if !vocab.contains(&value.as_str()) {
+                    continue;
+                }
+                let ev = grounded(Some(item));
+                if ev.is_empty() {
+                    continue;
+                }
+                let weight =
+                    item.get("weight").and_then(|w| w.as_i64()).unwrap_or(1).clamp(1, 3) as i32;
+                push_ev(&format!("{prefix}:{value}"), ev, evidence);
+                match out.iter_mut().find(|(v, _)| *v == value) {
+                    Some((_, w)) => *w = (*w).max(weight),
+                    None => out.push((value, weight)),
+                }
+            }
+            out
+        };
+        let goal_tags = parse_tags("goal_tags", &GOAL_TAGS, "goal", &mut evidence);
+        let friction_tags = parse_tags("friction_tags", &FRICTION_TAGS, "friction", &mut evidence);
+
+        if underlying_goal.is_some()
+            || goal_outcome.is_some()
+            || !primary_success.is_empty()
+            || !friction_detail.is_empty()
+            || !goal_tags.is_empty()
+            || !friction_tags.is_empty()
+        {
+            Some(sensei_store::pg_store::SessionFacetDraft {
+                underlying_goal,
+                goal_outcome,
+                primary_success,
+                friction_detail,
+                goal_tags,
+                friction_tags,
+            })
+        } else {
+            None
+        }
+    };
+
     Some(SessionJudgment {
         judgments: serde_json::Value::Object(judgments),
         stage,
+        facets,
         evidence,
         scored_any,
     })
@@ -378,6 +539,12 @@ pub async fn analyze_session_process(ctx: &TaskContext, task: &Task) -> Result<u
         // carrying a default that a rollup would count.
         if let Some(stage) = &result.stage {
             pg.save_session_stage(&client_session_id, stage).await?;
+        }
+        // B1 facet record, same gated pass (D1): written only when something
+        // in it survived grounding. Independent of the stage write — a
+        // session can carry facets without a committed stage and vice versa.
+        if let Some(facets) = &result.facets {
+            pg.save_session_facets(&client_session_id, facets).await?;
         }
         scored += 1;
         tracing::debug!(session = %client_session_id, scored_any = result.scored_any, evidence = result.evidence.len(), "session_process: scored");
@@ -592,6 +759,109 @@ mod tests {
         assert!(na["spec_depth"]["score"].is_null(), "spec_depth score null in all-N/A");
         for &s in OCCURRENCE_SIGNALS.iter() {
             assert!(na[s]["present"].is_null(), "{s} present null in all-N/A (not a clean false)");
+        }
+    }
+
+    // ── Facet pass (B1, spec 2026-08-26 D1–D5) ─────────────────────────
+
+    #[test]
+    fn a_grounded_facet_output_populates_the_draft() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "underlying_goal":{"text":"ship the prune list","evidence":[{"turn":1,"quote":"add prune list","kind":"goal"}]},
+            "goal_outcome":"mostly_achieved",
+            "primary_success":{"text":"tests stayed green","evidence":[{"turn":2,"quote":"all passing","kind":"result"}]},
+            "friction_detail":"lost the thread twice",
+            "goal_tags":[{"value":"feature_implementation","weight":2,"evidence":[{"turn":1,"quote":"add prune list","kind":"goal"}]}],
+            "friction_tags":[{"value":"lost_context","weight":1,"evidence":[{"turn":2,"quote":"where was I","kind":"friction"}]}]
+        }"#,
+        )
+        .unwrap();
+        let f = j.facets.expect("grounded facets present");
+        assert_eq!(f.underlying_goal.as_deref(), Some("ship the prune list"));
+        assert_eq!(f.goal_outcome.as_deref(), Some("mostly_achieved"));
+        assert_eq!(f.primary_success, "tests stayed green");
+        assert_eq!(f.friction_detail, "lost the thread twice");
+        assert_eq!(f.goal_tags, vec![("feature_implementation".to_string(), 2)]);
+        assert_eq!(f.friction_tags, vec![("lost_context".to_string(), 1)]);
+        let signals: Vec<&str> = j.evidence.iter().map(|(s, _, _, _)| s.as_str()).collect();
+        assert!(signals.contains(&"underlying_goal"), "{signals:?}");
+        assert!(signals.contains(&"primary_success"), "{signals:?}");
+        assert!(signals.contains(&"goal:feature_implementation"), "{signals:?}");
+        assert!(signals.contains(&"friction:lost_context"), "{signals:?}");
+    }
+
+    #[test]
+    fn an_ungrounded_goal_drops_goal_and_outcome() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "underlying_goal":{"text":"ship x","evidence":[{"turn":99,"quote":"nope","kind":"goal"}]},
+            "goal_outcome":"completed"
+        }"#,
+        )
+        .unwrap();
+        assert!(j.facets.is_none(), "ungrounded goal → no facet record (D5)");
+    }
+
+    #[test]
+    fn tags_outside_the_vocabulary_and_ungrounded_tags_are_dropped() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "friction_tags":[
+              {"value":"invented_friction","weight":1,"evidence":[{"turn":1,"quote":"q","kind":"friction"}]},
+              {"value":"retry_storm","weight":1,"evidence":[{"turn":99,"quote":"q","kind":"friction"}]}
+            ],
+            "goal_tags":[{"value":"bug_fix","weight":1,"evidence":[{"turn":1,"quote":"q","kind":"goal"}]}]
+        }"#,
+        )
+        .unwrap();
+        let f = j.facets.expect("one grounded goal tag keeps a draft");
+        assert!(f.friction_tags.is_empty(), "invented + ungrounded friction dropped");
+        assert_eq!(f.goal_tags, vec![("bug_fix".to_string(), 1)]);
+    }
+
+    #[test]
+    fn tag_weights_clamp_into_range() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "goal_tags":[
+              {"value":"testing","weight":9,"evidence":[{"turn":1,"quote":"q","kind":"goal"}]},
+              {"value":"refactor","evidence":[{"turn":2,"quote":"q","kind":"goal"}]}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let f = j.facets.unwrap();
+        assert_eq!(
+            f.goal_tags,
+            vec![("testing".to_string(), 3), ("refactor".to_string(), 1)],
+            "weight clamps to 1..=3, missing defaults to 1"
+        );
+    }
+
+    #[test]
+    fn an_ungrounded_primary_success_stores_empty() {
+        let j = judgment_of(
+            r#"{
+            "refuted_findings":{"present":false},
+            "primary_success":{"text":"great session","evidence":[{"turn":99,"quote":"q","kind":"result"}]},
+            "underlying_goal":{"text":"do x","evidence":[{"turn":1,"quote":"q","kind":"goal"}]}
+        }"#,
+        )
+        .unwrap();
+        let f = j.facets.unwrap();
+        assert_eq!(f.primary_success, "", "ungrounded success text is dropped");
+        assert!(!j.evidence.iter().any(|(s, _, _, _)| s == "primary_success"));
+    }
+
+    #[test]
+    fn the_prompt_offers_every_facet_vocabulary_value() {
+        for v in GOAL_OUTCOMES.iter().chain(GOAL_TAGS.iter()).chain(FRICTION_TAGS.iter()) {
+            assert!(SYSTEM.contains(v), "{v} never offered to the model");
         }
     }
 }

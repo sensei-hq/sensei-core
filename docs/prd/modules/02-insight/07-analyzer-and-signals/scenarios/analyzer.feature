@@ -117,3 +117,58 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     Given per-model session aggregates
     When the user inspects a model
     Then an FTR-with-confidence decision aid is rendered
+Feature: Session facet pass — the B1 writer inside the gated analyzer
+
+  # pinned: a_grounded_facet_output_populates_the_draft
+  Scenario: a grounded facet reading populates scalars and both tag multisets
+    Given a session judged by the process analyzer with facet output
+    When the output is parsed and grounded
+    Then underlying_goal, goal_outcome, primary_success and friction_detail
+      carry the model's reading
+    And goal and friction tags carry their weights
+    And evidence rows land under signals underlying_goal, primary_success,
+      goal:<value> and friction:<value>
+
+  # pinned: an_ungrounded_goal_drops_goal_and_outcome
+  Scenario: an ungrounded underlying goal drops the goal and its outcome
+    Given a facet reading whose goal evidence cites no real turn
+    When it is grounded
+    Then no facet record is written for the session (D5)
+    And its outcome is dropped with it, never stored ungrounded
+
+  # pinned: tags_outside_the_vocabulary_and_ungrounded_tags_are_dropped
+  Scenario: invented or ungrounded tags never reach the store
+    Given friction tags outside the closed vocabulary, and tags whose
+      evidence cites no real turn
+    When they are grounded
+    Then both are dropped
+    And grounded in-vocabulary tags survive
+
+  # pinned: tag_weights_clamp_into_range
+  Scenario: tag weights clamp to the documented 1..=3 range
+    Given a tag weighted 9 and a tag with no weight
+    When they are parsed
+    Then the first stores 3 and the second stores 1
+
+  # pinned: an_ungrounded_primary_success_stores_empty
+  Scenario: an ungrounded primary success stores empty, not the claim
+    Given success text whose evidence cites no real turn
+    When it is grounded
+    Then primary_success stores "" and no evidence row is kept for it
+
+  # pinned: the_prompt_offers_every_facet_vocabulary_value
+  Scenario: the prompt offers exactly the closed vocabularies
+    Given the analyzer system prompt
+    When every goal-outcome, goal-tag and friction-tag value is checked
+      against it
+    Then each is offered to the model verbatim
+    And no value the DB enums reject is ever suggested
+
+  # pinned: session_facets_roundtrip_replace_tags_and_preserve_stage
+  Scenario: facets persist by upsert, tags rewritten in place, stage preserved
+    Given a session with an inferred stage already recorded
+    When its facet draft is saved
+    Then the scalar facets and both tag multisets read back
+    And the stage and its source are untouched by the facets write
+    When a revised draft is saved
+    Then old tags are gone (rewritten in place) and scalars updated

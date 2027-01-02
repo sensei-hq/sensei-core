@@ -772,9 +772,7 @@ impl RootWatcher {
         let mut under_src = false;
         for seg in path.components() {
             let name = seg.as_os_str().to_string_lossy();
-            if name == ".git"
-                || sensei_indexer::scan_logic::is_prune_dir(&name, under_src)
-            {
+            if name == ".git" || sensei_indexer::scan_logic::is_prune_dir(&name, under_src) {
                 return false;
             }
             if name == "src" {
@@ -1240,10 +1238,7 @@ mod tests {
     /// Rust entry points (`src/bin/main.rs`) stay watched (#52 guard).
     #[test]
     fn should_watch_src_bin_entry_points() {
-        assert!(RootWatcher::should_watch_path(
-            &PathBuf::from("/workspace/src/bin/main.rs"),
-            &[]
-        ));
+        assert!(RootWatcher::should_watch_path(&PathBuf::from("/workspace/src/bin/main.rs"), &[]));
     }
 
     #[test]

@@ -1,5 +1,19 @@
 use super::*;
 
+/// One session's facet reading, validated and grounded by the analyzer
+/// (B1, spec 2026-08-26 D1–D5), ready for [`PgStore::save_session_facets`].
+/// `goal_tags`/`friction_tags` are `(value, weight)` pairs in closed
+/// vocabularies owned by the analyzer (`session_process.rs`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionFacetDraft {
+    pub underlying_goal: Option<String>,
+    pub goal_outcome: Option<String>,
+    pub primary_success: String,
+    pub friction_detail: String,
+    pub goal_tags: Vec<(String, i32)>,
+    pub friction_tags: Vec<(String, i32)>,
+}
+
 #[allow(dead_code, clippy::type_complexity)]
 impl PgStore {
     /// List all sessions across all folders.
@@ -1738,6 +1752,62 @@ impl PgStore {
         .execute(&self.pool)
         .await
         .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Persist one session's facet reading (B1, spec 2026-08-26): upsert the
+    /// scalar facets and rewrite the tag multisets in place, in one
+    /// transaction. Stage columns are NOT touched — `save_session_stage` owns
+    /// them, and a facets write must neither clear a recorded stage nor
+    /// downgrade one. Re-analysis rewrites both rows wholesale (idempotent
+    /// like `save_session_process`). Caller guarantees grounding (D5):
+    /// every field/tag here already survived evidence validation.
+    pub async fn save_session_facets(
+        &self,
+        client_session_id: &str,
+        draft: &SessionFacetDraft,
+    ) -> Result<(), String> {
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+        sqlx_core::query::query(
+            "insert into activity.session_facets
+               (session_id, underlying_goal, goal_outcome, primary_success, friction_detail)
+             values ($1, $2, $3::sensei.goal_outcome, $4, $5)
+             on conflict (session_id) do update set
+               underlying_goal = excluded.underlying_goal
+             , goal_outcome = excluded.goal_outcome
+             , primary_success = excluded.primary_success
+             , friction_detail = excluded.friction_detail
+             , analyzed_at = now()",
+        )
+        .bind(client_session_id)
+        .bind(&draft.underlying_goal)
+        .bind(&draft.goal_outcome)
+        .bind(&draft.primary_success)
+        .bind(&draft.friction_detail)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        sqlx_core::query::query("delete from activity.session_facet_tags where session_id = $1")
+            .bind(client_session_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        for (kind, tags) in [("goal", &draft.goal_tags), ("friction", &draft.friction_tags)] {
+            for (value, weight) in tags {
+                sqlx_core::query::query(
+                    "insert into activity.session_facet_tags (session_id, kind, value, weight) \
+                     values ($1, $2::sensei.facet_tag_kind, $3, $4)",
+                )
+                .bind(client_session_id)
+                .bind(kind)
+                .bind(value)
+                .bind(weight)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().await.map_err(|e| e.to_string())?;
         Ok(())
     }
 

@@ -1544,3 +1544,94 @@ async fn file_state_distinguishes_missing_present_and_unknown() {
             .ok();
     }
 }
+
+#[tokio::test]
+async fn session_facets_roundtrip_replace_tags_and_preserve_stage() {
+    let s = pg_store().await;
+    let client_id = format!("_test-facets-{}", uuid::Uuid::new_v4());
+
+    // Stage first, via the existing inferred-stage writer.
+    s.save_session_stage(&client_id, "build").await.unwrap();
+
+    let draft = SessionFacetDraft {
+        underlying_goal: Some("ship the prune list".to_string()),
+        goal_outcome: Some("mostly_achieved".to_string()),
+        primary_success: "tests stayed green".to_string(),
+        friction_detail: "lost the thread twice".to_string(),
+        goal_tags: vec![("feature_implementation".to_string(), 2)],
+        friction_tags: vec![("lost_context".to_string(), 1)],
+    };
+    s.save_session_facets(&client_id, &draft).await.unwrap();
+
+    let row: (Option<String>, Option<String>, String, String, Option<String>, Option<String>) =
+        sqlx_core::query_as::query_as(
+            "SELECT underlying_goal, goal_outcome::text, primary_success, friction_detail, stage::text, stage_source::text \
+             FROM activity.session_facets WHERE session_id = $1",
+        )
+        .bind(&client_id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(row.0.as_deref(), Some("ship the prune list"));
+    assert_eq!(row.1.as_deref(), Some("mostly_achieved"));
+    assert_eq!(row.2, "tests stayed green");
+    assert_eq!(row.3, "lost the thread twice");
+    assert_eq!(row.4.as_deref(), Some("build"), "stage survives the facets write");
+    assert_eq!(row.5.as_deref(), Some("inferred"));
+
+    let tags: Vec<(String, String, i32)> = sqlx_core::query_as::query_as(
+        "SELECT kind::text, value, weight FROM activity.session_facet_tags \
+         WHERE session_id = $1 ORDER BY kind::text, value",
+    )
+    .bind(&client_id)
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        tags,
+        vec![
+            ("friction".to_string(), "lost_context".to_string(), 1),
+            ("goal".to_string(), "feature_implementation".to_string(), 2),
+        ]
+    );
+
+    // Re-analysis rewrites tags in place: old values gone, scalars updated.
+    let draft2 = SessionFacetDraft {
+        underlying_goal: Some("fix the flaky test".to_string()),
+        goal_outcome: Some("blocked".to_string()),
+        primary_success: String::new(),
+        friction_detail: String::new(),
+        goal_tags: Vec::new(),
+        friction_tags: vec![("retry_storm".to_string(), 3)],
+    };
+    s.save_session_facets(&client_id, &draft2).await.unwrap();
+    let tags2: Vec<(String, String, i32)> = sqlx_core::query_as::query_as(
+        "SELECT kind::text, value, weight FROM activity.session_facet_tags \
+         WHERE session_id = $1 ORDER BY kind::text, value",
+    )
+    .bind(&client_id)
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(tags2, vec![("friction".to_string(), "retry_storm".to_string(), 3)]);
+    let row2: (Option<String>, Option<String>) = sqlx_core::query_as::query_as(
+        "SELECT underlying_goal, goal_outcome::text FROM activity.session_facets WHERE session_id = $1",
+    )
+    .bind(&client_id)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(row2.0.as_deref(), Some("fix the flaky test"));
+    assert_eq!(row2.1.as_deref(), Some("blocked"));
+
+    sqlx_core::query::query("DELETE FROM activity.session_facet_tags WHERE session_id = $1")
+        .bind(&client_id)
+        .execute(s.pool())
+        .await
+        .ok();
+    sqlx_core::query::query("DELETE FROM activity.session_facets WHERE session_id = $1")
+        .bind(&client_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}

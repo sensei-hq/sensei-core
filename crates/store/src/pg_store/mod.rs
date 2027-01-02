@@ -627,6 +627,7 @@ pub mod trackers;
 pub mod transcript;
 mod workspaces;
 pub use schedules::{SchedulePatch, StoredSchedule};
+pub use sessions::SessionFacetDraft;
 
 #[cfg(test)]
 mod auth_transitions_tests;
