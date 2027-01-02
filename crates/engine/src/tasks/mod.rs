@@ -225,6 +225,11 @@ pub enum TaskKind {
     /// Enqueued each tick by `metrics_scheduler`; dispatched to
     /// `handlers::metrics::compute_workspace`.
     ComputeWorkspaceMetrics,
+    /// Materialise the workspace subject's derived skill profile +
+    /// gap-guideline proposals (B4/B5, #46). Payload (`path`) carries
+    /// the workspace id, like ScanDocDrift. Enqueued by
+    /// `metrics_scheduler` beside the workspace metrics wave.
+    MaterializePersonProfile,
 }
 
 impl std::fmt::Display for TaskKind {
@@ -598,6 +603,14 @@ impl TaskKind {
             },
             Self::ComputeWorkspaceMetrics => KindInfo {
                 name: "compute_workspace_metrics",
+                pipeline: Pipeline::Metrics,
+                stage: Stage::Coordinate,
+                budget_secs: 180,
+                retryable: false,
+                max_running: None,
+            },
+            Self::MaterializePersonProfile => KindInfo {
+                name: "materialize_person_profile",
                 pipeline: Pipeline::Metrics,
                 stage: Stage::Coordinate,
                 budget_secs: 180,

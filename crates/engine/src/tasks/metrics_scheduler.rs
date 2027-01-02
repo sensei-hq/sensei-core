@@ -3,7 +3,8 @@
 //! A long-lived tokio task (mirroring [`crate::tasks::analyzer_scheduler`] /
 //! [`crate::tasks::reconcile_scheduler`]) that wakes on an interval and enqueues
 //! ONE [`TaskKind::ComputeWorkspaceMetrics`] per workspace (workspace id in
-//! `task.folder_path`).
+//! `task.folder_path`) plus ONE [`TaskKind::MaterializePersonProfile`] per
+//! workspace (id in `task.path`, #46 B4/B5) on the same wave cadence.
 //!
 //! The per-workspace parent ([`crate::tasks::handlers::metrics::compute_workspace`])
 //! then owns the whole compute graph — it freezes a single `as_of`, enqueues one
@@ -110,6 +111,10 @@ async fn enqueue_workspace_wave(queue: &TaskQueue, workspace_ids: &[uuid::Uuid])
     let mut enqueued = 0u32;
     for pid in workspace_ids {
         queue.enqueue(Task::new(TaskKind::ComputeWorkspaceMetrics, &pid.to_string(), "")).await;
+        enqueued += 1;
+        // B4/B5 (#46): materialise the subject's derived skill profile
+        // (+ gap-guideline proposals) on the same wave cadence.
+        queue.enqueue(Task::new(TaskKind::MaterializePersonProfile, "", &pid.to_string())).await;
         enqueued += 1;
     }
     enqueued
@@ -345,7 +350,8 @@ mod tests {
     async fn metrics_scheduler_enqueues_one_compute_workspace_metrics_per_workspace() {
         // Given 2 workspaces and a non-empty active base registry, one pass enqueues
         // EXACTLY one ComputeWorkspaceMetrics per workspace (workspace id in `folder_path`,
-        // empty `path`) and nothing else — the per-workspace parent owns the rest of
+        // empty `path`) plus one MaterializePersonProfile per workspace (id in `path`,
+        // #46 B4/B5) and nothing else — the per-workspace parent owns the rest of
         // the graph (frozen as_of, per-group children, the health barrier).
         let queue = TaskQueue::with_max_repos(64);
         let p1 = uuid::Uuid::new_v4();
@@ -353,11 +359,17 @@ mod tests {
         let task_names = vec!["session_outcomes".to_string(), "churn".to_string()];
 
         let enqueued = enqueue_metrics_pass(&queue, &[p1, p2], &task_names).await;
-        assert_eq!(enqueued, 2, "exactly one ComputeWorkspaceMetrics per workspace");
+        assert_eq!(
+            enqueued, 4,
+            "one ComputeWorkspaceMetrics + one MaterializePersonProfile per workspace"
+        );
 
-        // All ComputeWorkspaceMetrics are immediately runnable (no cross-workspace blocking).
+        // All wave tasks are immediately runnable (no cross-workspace blocking).
         let status = queue.status().await;
-        assert_eq!(status.pending, 2, "2 ComputeWorkspaceMetrics pending (one per workspace)");
+        assert_eq!(
+            status.pending, 4,
+            "2 metrics + 2 profile tasks pending (one of each per workspace)"
+        );
         assert_eq!(status.blocked, 0, "the scheduler enqueues no barriers itself");
 
         // Per workspace: exactly one ComputeWorkspaceMetrics, and no
@@ -372,12 +384,19 @@ mod tests {
                 })
                 .count();
             assert_eq!(parents, 1, "exactly one ComputeWorkspaceMetrics per workspace");
+            let profiles = snap
+                .iter()
+                .filter(|(k, f, p)| {
+                    *k == TaskKind::MaterializePersonProfile && p == &owner && f.is_empty()
+                })
+                .count();
+            assert_eq!(profiles, 1, "exactly one MaterializePersonProfile per workspace");
         }
         assert!(
             !snap.iter().any(|(k, _, _)| {
                 *k == TaskKind::ComputeGroupMetrics || *k == TaskKind::ComputeHealth
             }),
-            "the scheduler enqueues ONLY ComputeWorkspaceMetrics — group computes + the health barrier are the parent's",
+            "the scheduler enqueues ONLY the wave parents — group computes + the health barrier are the parent's",
         );
     }
 

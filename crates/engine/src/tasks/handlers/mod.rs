@@ -21,6 +21,7 @@ pub mod libraries;
 pub mod metrics;
 mod model_insight;
 mod orm_schema;
+mod person_profile;
 mod process;
 pub mod prompt_classify;
 mod rank;
@@ -59,3 +60,5 @@ pub use verdicts_classify::classify_pending_verdicts;
 pub use learn_playbooks::learn_playbooks;
 pub use session_process::analyze_session_process;
 pub use warm_narration_cache::warm_narration_cache;
+
+pub use person_profile::materialize_person_profile;

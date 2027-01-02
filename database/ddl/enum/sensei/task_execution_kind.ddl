@@ -79,6 +79,7 @@ create type task_execution_kind as enum (
 , 'compute_group_metrics'
 , 'compute_health'
 , 'backfill_coverage'
+, 'materialize_person_profile'
   -- ── inference pipeline ──
 , 'measure_verdicts'
 , 'classify_pending_verdicts'

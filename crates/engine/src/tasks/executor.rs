@@ -194,6 +194,9 @@ async fn execute_task(ctx: &TaskContext, task: &Task) -> Result<u32, String> {
             TaskKind::ComputeWorkspaceMetrics => {
                 handlers::metrics::compute_workspace(ctx, task).await
             }
+            TaskKind::MaterializePersonProfile => {
+                handlers::materialize_person_profile(ctx, task).await
+            }
             TaskKind::ComputeGroupMetrics => handlers::metrics::compute_group(ctx, task).await,
             TaskKind::ComputeHealth => handlers::metrics::compute_health(ctx, task).await,
             TaskKind::ScanGitHistory => handlers::git_history::scan_git_history(ctx, task).await,
