@@ -84,7 +84,7 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When its package is resolved
     Then it belongs to that package
 
-  # gap: sensei-core#83 — was pinned: a_project_reads_only_its_own_schema (no test by that name; #81 sweep)
+  # pinned: a_workspace_reads_only_its_own_schema
   Scenario: a workspace reads only its own schema
     Given two workspaces with schema entities
     When one workspace's schema is read
@@ -150,20 +150,19 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When its tests are read
     Then both are stated
 
-  # gap: sensei-core#83 (was pinned: workspace-corpus ratchet harness, #[ignore]d measurement)
+  # gap: sensei-core#98 (workspace-corpus ratchet harness, #[ignore]d measurement)
   Scenario: every first-party edge names a declaration this scan holds
     Given a scan with first-party edges
     When the scan is accepted
     Then every first-party edge names a declaration the scan holds
 
-  # gap: sensei-core#83 (was pinned: workspace-corpus ratchet harness, #[ignore]d measurement)
+  # gap: sensei-core#98 (workspace-corpus ratchet harness, #[ignore]d measurement)
   Scenario: no two declarations share one identity
     Given a scan with declarations
     When identities are minted
     Then no two declarations share one identity
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: the Code map reads at three levels of detail
     Given a workspace with more than 2,000 symbols
     When the Code map opens
@@ -174,16 +173,14 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     Then L2 shows its symbols with callers and callees one hop out, at most 7 a side
     And the breadcrumb climbs back to the workspace
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: group-by re-bands L0 without losing the selection
     Given the Code map at L0 with a module selected
     When the grouping changes between layers, folders and communities
     Then the bands, the Wheel's arcs and the Matrix's diagonal blocks follow the grouping
     And the selection is kept and nothing reloads
 
-  # gap: file roles (M4)
-  NO TEST
+  # gap: sensei#152 (file roles (M4))
   Scenario: hiding a role removes it from counts, bars and columns
     Given modules with code, test, docs, config and generated files
     When the Code map opens
@@ -191,50 +188,43 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When Tests are hidden
     Then every block's file count shrinks and L1 has no Tests column
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: a hub is counted, not drawn
     Given a module whose inbound edges exceed 5% of all edges
     When L0 is drawn
     Then the module sits in the hub lane with its edge count and none of its edges are drawn
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: referenced libraries are one block, never members
     Given a workspace that references external libraries
     When L0 is drawn
     Then the libraries are one block and never enter module counts
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: the matrix colours cells by direction, not by position
     Given modules with upward, same-layer, skipping and cyclic dependencies
     When the Dependency matrix lens is open
     Then upward cells are red, skip and cycle cells are amber, and same-layer cells are neutral
 
-  # gap: Fix 2 (M4)
-  NO TEST
+  # gap: sensei#152 (Fix 2 (M4))
   Scenario: the Wheel bundles dependencies between groups
     Given a workspace grouped by communities
     When the Wheel lens is open
     Then modules sit on a ring in their group's arc and dependencies between two groups bundle into one strand
 
-  # gap: co-change mining (M4)
-  NO TEST
+  # gap: sensei#152 (co-change mining (M4))
   Scenario: Hidden coupling shows co-change with no static edge
     Given two modules changed in the same commits with no dependency between them
     When the Hidden coupling lens is open
     Then a dashed band joins them
 
-  # gap: per-function complexity is not stored
-  NO TEST
+  # gap: sensei#152 (per-function complexity is not stored)
   Scenario: Complexity tints modules by the share of complex functions
     Given modules with functions over cyclomatic complexity 10
     When the Complexity lens is open
     Then a module over 10% is amber and over 20% is red
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: switching lens keeps the level where the lens allows it
     Given the Code map at L1 with a module selected
     When the lens switches between Structure, Cycles, Hidden coupling and Complexity
@@ -242,8 +232,7 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When the lens switches to Wheel, Zones or the Dependency matrix
     Then the map returns to L0 and keeps the selection
 
-  # gap: G-1
-  NO TEST
+  # gap: sensei#152 (G-1)
   Scenario: under 640px every lens is a list
     Given a viewport narrower than 640px
     When any lens is open
