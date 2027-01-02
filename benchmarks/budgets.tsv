@@ -1,0 +1,14 @@
+# Indexing perf budgets (sensei-core#94) — enforced nightly by
+# .github/workflows/perf-budgets.yml via scripts/check-budgets.py.
+# Columns: bench <TAB> budget_ns <TAB> measured_note
+#
+# Measured 2026-12-31 on the maintainer's dev machine (Apple silicon,
+# --sample-size 10): cold_scan 10.46s over this repo's Rust corpus,
+# incremental_one_file 6.43ms, query_type_homes_1000 124us.
+# Budgets carry ~5x headroom: shared CI runners are slower and noisier,
+# and a budget that flaps teaches nobody anything. A breach means
+# "investigate", never "bump silently" — raising a budget is a commit
+# whose message says why, with the new measurement attached.
+cold_scan	60000000000	measured 10.46s 2026-12-31 (dev machine, sample-size 10); budget ~5.7x
+incremental_one_file	50000000	measured 6.43ms 2026-12-31; budget ~7.8x
+query_type_homes_1000	1000000	measured 124us 2026-12-31; budget ~8.1x

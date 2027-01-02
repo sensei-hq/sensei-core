@@ -1,0 +1,38 @@
+name: Perf budgets
+on:
+  schedule:
+    # Nightly 05:17 UTC — off the top of the hour with the other crons.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+# Least-privilege: this job only reads the repo and runs benches.
+permissions:
+  contents: read
+
+# No untrusted input reaches a run block: the only trigger inputs are
+# the schedule and a manual dispatch with no inputs.
+concurrency:
+  group: perf-budgets
+  cancel-in-progress: true
+
+jobs:
+  budgets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0 # v2
+        with:
+          key: perf-budgets
+      # Budgets carry ~5x headroom over the maintainer-machine
+      # measurement (benchmarks/budgets.tsv) because shared runners are
+      # slower and noisier; a breach here is a real regression signal,
+      # investigated via the bench named in the failure.
+      - name: Run indexing benches
+        run: cargo bench -p sensei-indexer --bench indexing -- --sample-size 10
+      - name: Enforce perf budgets
+        run: python3 scripts/check-budgets.py

@@ -52,5 +52,12 @@ walkdir = "2"
 cc = "1"
 
 [dev-dependencies]
+criterion = "0.5"
+# Benches read through the test-support surface (corpus + quality harness).
+sensei-indexer = { path = ".", features = ["test-support"] }
 sensei-model = { path = "../model", features = ["test-support"] }
 tempfile = { workspace = true }
+
+[[bench]]
+name = "indexing"
+harness = false
