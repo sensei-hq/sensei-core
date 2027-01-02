@@ -1,13 +1,13 @@
 # Checkpoint (current)
 
-**Slice:** sensei-core burn-down nearly closed. #96 children done: #113 (replica), #114 (TG4 core). Remaining open sensei-core: #115 TG5, #116 TG6, #117 TG7, #107 Linear, #111 registry, #84 openspec, #46 remainder.
+**Slice:** sensei-core burn-down: codeable core issues closed. Open: #46 (pilot gates = shadow-run measurement + B5 sensei surfaces), #111 (owner: registry endpoint decision), #84 (owner: openspec promote-vs-retire, recommend retire).
 
-**Done (recent):** TG2/TG3 SQL (b3132cb2); #113 replica+handler (2fd45131, 5716bea3); #108 deployments+readers (a85650b1, e785527f); #114 TG4 DDL (36a46acf) + store/readers/push (07914ac3, mutation probes killed). Pins 908.
+**Done (recent):** #113 replica (2fd45131+5716bea3); #108 deployments (a85650b1+e785527f); #114 TG4 (36a46acf+07914ac3); #115 TG5 core (a9a7347f); #116 TG6 (d242a42d); #107 Linear (88d2955d); #46 F15 outcome linkage (43d9d426). Pins 910. #96 parent + #117 closed as core-complete (surfaces/routes/spawn wiring are sensei-side consumption).
 
-**Remain:** #115 TG5 projection/MCP core + dojo resolve route; #116 TG6 accept-miss; #117 TG7 surfaces (sensei); #107 Linear adapter; #111 registry (owner endpoint decision); #84 openspec (OWNER DECISION — recommend retire); #46 pilot gates/cost/fast-accept/surfaces.
+**Remain:** #46 pilot gates (measurement) + B5 surfaces (sensei); #111 endpoint decision; #84 retire/promote decision. Sensei-side consumption queue: targets_sync spawn, dojo routes (resolve/results/accept/needs-you), daemon /api/tickets+/api/targets + MCP tools, TG7 UI, deployment-reader spawn, #107 TicketReader.
 
-**Next command:** #115 core slice: planner projection + get_targets/get_ticket pure logic + tests (planner.feature gap).
+**Next command:** owner decisions on #111/#84; pilot shadow run for #46 gates when scheduled.
 
-**Open questions:** 1.0.0 scope call; #84 promote-vs-retire; #111 registry endpoint; #46 pilot gates need shadow run.
+**Open questions:** 1.0.0 scope call (which remainders block a major); #46 gate measurement timing.
 
 **Known-broken:** nothing new. fmt drift files uncommitted (indexer, store memory.rs) — pre-existing, unstaged.
