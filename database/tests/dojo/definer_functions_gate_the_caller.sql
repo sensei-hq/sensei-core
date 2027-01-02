@@ -72,7 +72,8 @@ declare
       'repository_activity',
       'revoke_workspace_viewer','set_graph_branch','set_metric_activation','set_pack_adoption',
       'set_repository_election','set_repository_role_override','target_clear','target_may_set',
-      'target_results_file','target_results_for_workspace','target_set','targets_for_workspace',
+      'target_deviation_accept','target_follow_up_record','target_results_file',
+      'target_results_for_workspace','target_set','targets_for_workspace','targets_needing_acceptance',
       'targets_resolve','targets_resolve_batch','team_metric_totals',
       'team_tenant_member','tenant_live_session_count','tenant_pack_rules','tenant_role_at_least',
       'tenant_shared_rules','workspace_activity','workspace_delivery_boards','workspace_delivery_sprints',
@@ -215,6 +216,7 @@ begin
         format('dojo.workspace_delivery_sprints(%s, %s, 100, 0)', w, board),
         format('dojo.target_results_for_workspace(%s, ''2000-01-01'')', w),
         format('dojo.targets_for_workspace(%s)', w),
+        format('dojo.targets_needing_acceptance(%s)', t),
         format('dojo.targets_resolve(%s, null, null, null)', r),
         format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
         format('dojo.workspace_delivery_tickets(%s, %s, null, false, 100, 0)', w, board)] loop
@@ -263,7 +265,9 @@ begin
         format('dojo.set_repository_role_override(%s, %s, ''admin'')', r, bob),
         format('dojo.target_clear(''f3000000-0000-4000-8000-0000000000a1'')'),
         format('dojo.target_set(%s, ''workspace'', %s, null, null, null, %s, null, 0.5, ''block'', false, null)', t, w, metric_key),
-        format('dojo.target_results_file(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1","target_id":"f3000000-0000-4000-8000-0000000000a1","subject_kind":"ticket","subject_key":"AUTH-1","head_sha":"bob-head","verdict":"met","mode":"block","reading":0.9,"threshold":0.85,"effective_threshold":0.85}]'')')] loop
+        format('dojo.target_results_file(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1","target_id":"f3000000-0000-4000-8000-0000000000a1","subject_kind":"ticket","subject_key":"AUTH-1","head_sha":"bob-head","verdict":"met","mode":"block","reading":0.9,"threshold":0.85,"effective_threshold":0.85}]'')'),
+        format('dojo.target_deviation_accept(''ffffffff-ffff-4fff-8fff-ffffffffffff'', ''bob was here'')'),
+        format('dojo.target_follow_up_record(''ffffffff-ffff-4fff-8fff-ffffffffffff'', ''filed'', ''X-1'')')] loop
         begin
             execute 'select * from ' || call;
         exception when others then null; -- refused: its effects are rolled back
@@ -308,6 +312,7 @@ begin
          array['dojo.my_repositories()',
             format('dojo.target_results_for_workspace(%s, ''2000-01-01'')', w),
             format('dojo.targets_for_workspace(%s)', w),
+            format('dojo.targets_needing_acceptance(%s)', t),
             format('dojo.targets_resolve(%s, null, null, null)', r),
             format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
             format('dojo.org_repositories(%s)', t),
