@@ -617,6 +617,7 @@ pub use pruner::PruneReport;
 #[cfg(any(test, feature = "test-support"))]
 pub use schema_store::StoredSchemaRef;
 pub use schema_store::{PendingRefResolution, StoredDep, StoredSchemaEntity, UnplacedRef};
+mod incidents;
 mod patterns;
 pub mod personas;
 /// Named outside this module because THREE callers now share it — the scheduled

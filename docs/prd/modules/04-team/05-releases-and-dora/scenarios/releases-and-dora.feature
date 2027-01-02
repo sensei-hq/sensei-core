@@ -74,7 +74,7 @@ Feature: Releases, DORA & release gates — deployments read from CI, the five k
     Then the gate warns and does not block
     And with the guardrail set to block, the release is blocked
 
-  # gap: sensei#145 (B-1 rendering; gate persistence in sensei-core#109)
+  # gap: sensei#145 (B-1 rendering; persistence landed in sensei-core#109: gate_result_round_trips_with_override_note_kept)
   Scenario: sensei shows the dōjō's release and gate state
     Given a workspace whose latest release was blocked in the dōjō
     When the workspace window opens in sensei

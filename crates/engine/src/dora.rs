@@ -408,4 +408,57 @@ mod tests {
             "opted-in guardrail blocks"
         );
     }
+    #[tokio::test]
+    async fn store_incidents_move_cfr_and_hold_the_gate() {
+        // Assembly: rows the store recorded feed the pure keys/gate.
+        let pg = sensei_store::pg_store::PgStore::test_store().await;
+        let ws = pg
+            .create_workspace(&format!("_test:dora-asm-{}", uuid::Uuid::new_v4()), None, None)
+            .await
+            .unwrap();
+        let dep_id = uuid::Uuid::new_v4();
+        let opened = chrono::DateTime::from_timestamp(T0, 0).unwrap();
+        pg.record_incident(&ws, &dep_id, "checkout 500s", true, opened).await.unwrap();
+
+        let stored = pg.list_incidents(&ws).await.unwrap();
+        let incidents: Vec<Incident> = stored
+            .iter()
+            .map(|(deployment_id, opened_at, restored_at, blocking)| Incident {
+                deployment_id: deployment_id.to_string(),
+                opened_at: *opened_at,
+                restored_at: *restored_at,
+                blocking: *blocking,
+            })
+            .collect();
+        let deps = vec![
+            Deployment {
+                id: dep_id.to_string(),
+                commit_time: T0 - 3600,
+                deployed_at: T0,
+                closes_bug_ticket: false,
+            },
+            dep("ok", 1, 5, false),
+        ];
+        let keys = compute_keys(&deps, &incidents, 30.0, true);
+        assert_eq!(keys.change_failure_rate, Some(0.5), "1 of 2 deployments failed");
+
+        let open = pg.open_blocking_incidents(&ws).await.unwrap();
+        let decision = evaluate_gate(&GateInput {
+            new_hard_rule_violations: vec![],
+            open_blocking_incidents: open,
+            trailing_change_failure_rate: None,
+            cfr_threshold: 0.15,
+            guardrail: GuardrailMode::Warn,
+        });
+        assert!(
+            matches!(decision, GateDecision::Blocked(_)),
+            "open blocking incident holds: {decision:?}"
+        );
+
+        sqlx_core::query::query("DELETE FROM sensei.workspaces WHERE id = $1")
+            .bind(ws)
+            .execute(pg.pool())
+            .await
+            .ok();
+    }
 }
