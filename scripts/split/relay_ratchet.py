@@ -57,6 +57,16 @@ HOST_TABLE = re.compile(r"\b(?:sensei|activity|inference|staging)\.[a-z_]+")
 WORD = re.compile(r"relay", re.IGNORECASE)
 
 
+# A bound module still has to be REGISTERED in its host: the `pub mod` line
+# in the crate root and its architecture-layer row name the bound module.
+# Those two registration lines are the seam, not the host starting to name
+# relay — everything else in those files still counts.
+REGISTRATION_LINES = (
+    re.compile(r"^\s*pub mod relay_drivers;\s*$"),
+    re.compile(r'^\s*\("relay_drivers", Layer::'),
+)
+
+
 def bound(path: str) -> bool:
     return any(fnmatch.fnmatch(path, g) for g in RELAY_BOUND)
 
@@ -111,7 +121,11 @@ def measure() -> tuple[Counter, dict[str, Counter]]:
             text = production(f, (ROOT / f).read_text())
         except UnicodeDecodeError:
             continue
-        n = sum(1 for line in text.split("\n") if WORD.search(line))
+        n = sum(
+            1
+            for line in text.split("\n")
+            if WORD.search(line) and not any(rx.search(line) for rx in REGISTRATION_LINES)
+        )
         if n:
             totals[lang] += n
             per_file[lang][f] = n
