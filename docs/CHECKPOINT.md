@@ -1,13 +1,13 @@
 # Checkpoint (current)
 
-**Slice:** scenario-gap build-out (2026-12-31) — gap report + six scenario sets committed on develop (`e36f32b7`).
+**Slice:** sensei-core issue burn-down (goal active 2026-12-31) — #67, #81, #52 closed.
 
-**Done:** gap report at `docs/analysis/scenario-gaps-report-2026-12-31.md`; 55 new scenarios — `scan-live-updates.feature` (ScanProgress 3-variant × 2-mode matrix), `cli-flows.feature` + module README (07-cli-commands was zero-scenario), `mentor-guidance.feature` (#85/#46), `indexer-pruning.feature` (#52), `guardrails.feature` (#53), `bind-and-round-trip.feature` (#49). Unbuilt behaviour marked `# gap: <issue>`; the one `# pinned:` scan-state test verified to resolve. Pre-commit fast tests green at commit.
+**Done:** #67 closed (pgvector CI already fixed `cf21d491`/`36a0a79b`, verified green run 53090419003). #81 pin gate landed `dc066db6` (627 pins resolve, 138 allowlisted; 133 rotten downgraded to `# gap:` #83). #52 prune landed `0425afb0`: single-owner lists in `scan_logic`, `default_prunes`/watcher/globseed derived, generic bin/obj/out with src/+checkout exemptions; `vendor/` deliberately NOT pruned (linguist-vendored contract — deviation documented in code + issue). Suites: model 577, indexer 1053, engine 2200 green. Follow-ups filed: #87 (scope-change scan-state), #88 (process_file hard-errors on pruned paths).
 
-**Remain (from report §6, in order):** CI gate on `# pinned:` names; app e2e ↔ scenario linkage; openspec canonical-spec decision; 57 vacuous `#[ignore]` pins; 242 unowned `NO TEST` scenarios; WizardState/ScreenShell/toggles component-state sets; Kotlin ingestion scenarios. Tracking issues filed 2026-12-31: core #81 (pin gate), #82 (vacuous pins), #83 (NO TEST ownership), #84 (openspec), #85 (Kotlin), #86 (toggles/health sets); sensei #143 (e2e linkage + ScanProgress pins), #144 (WizardState/ScreenShell sets).
+**Remain (open in sensei-core):** #53 guardrails (doctor footprint → thresholds → pause → memory watchdog), #49 dojo bind (strike stale Atlas scope), #46 B1–B4, #48 M8 core slice, #50 (split recommended; spec-table drift quick-fix), #81-done/#82 vacuous pins (7 allowlisted + 57 data-dependent), #83 NO TEST sweep (242 + 133 downgraded pins), #84 openspec (OWNER DECISION: promote vs retire — recommendation retire), #85 Kotlin scenarios, #86 toggles/health scenario sets, #87, #88.
 
-**Next command:** implement the `# pinned:` CI gate (highest leverage per report §6.1), or user-directed: #86 items 3+6 decisions, then 1.0.0 scope call.
+**Next command:** #53 slice 1 — doctor footprint reporting (find doctor surface, TDD), or #86/#85 scenario authoring. Owner decisions queued: #84 openspec, #50 split.
 
-**Open questions:** 1.0.0 scope (which of #85/#46/#48/#49/#50/#52/#53 block a major); scaffold relocation (#86 item 3); CLI naming (#86 item 6).
+**Open questions:** 1.0.0 scope call; #84 promote-vs-retire; #50 split approval; sensei#86 items 3+6 (scaffold move, CLI naming).
 
-**Known-broken:** nothing new. LICENSE holder rename (Sensei HQ → Sensei HQ LLC) committed in both repos: core `895657ee` (+ split template), sensei `bf7ab80ad` (landed on `main` — the checkout's branch at commit time; flag for owner).
+**Known-broken:** nothing new. LICENSE holder rename committed both repos (core `895657ee`, sensei `bf7ab80ad` on main — flagged earlier).
