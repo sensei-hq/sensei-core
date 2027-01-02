@@ -89,6 +89,9 @@ scopes:
       - sensei.metric_direction
       - sensei.metric_cadence
       - sensei.metric_capture
+      # Target enums (TG2, #96): column types on dojo.targets — same closure gap.
+      - sensei.target_level
+      - sensei.target_mode
       # …and the staging pair, or the catalogue deploys EMPTY: the table exists,
       # every metric_id FK has nothing to point at, and the console shows a
       # catalogue of nothing. dbd skips a staging table its scope excludes with a
