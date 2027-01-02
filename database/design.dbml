@@ -641,6 +641,7 @@ Enum "sensei"."spine_slot" {
 Enum "sensei"."stage_source" {
   "recorded"
   "inferred"
+  "declined"
 }
 
 Enum "sensei"."stance_autonomy" {
@@ -881,6 +882,7 @@ Enum "sensei"."work_stage" {
   "verify"
   "fix"
   "operate"
+  "unclear"
 }
 
 Enum "sensei"."workspace_maturity" {

@@ -1755,10 +1755,11 @@ impl PgStore {
         &self,
         client_session_id: &str,
         stage: &str,
+        source: &str,
     ) -> Result<(), String> {
         sqlx_core::query::query(
             "insert into activity.session_facets (session_id, stage, stage_source)
-                  values ($1, $2::sensei.work_stage, 'inferred')
+                  values ($1, $2::sensei.work_stage, $3::sensei.stage_source)
              on conflict (session_id) do update
                     set stage = excluded.stage
                       , stage_source = excluded.stage_source
@@ -1767,6 +1768,7 @@ impl PgStore {
         )
         .bind(client_session_id)
         .bind(stage)
+        .bind(source)
         .execute(&self.pool)
         .await
         .map_err(|e| e.to_string())?;
@@ -1775,7 +1777,9 @@ impl PgStore {
 
     /// Persist one session's facet reading (B1, spec 2026-08-26): upsert the
     /// scalar facets and rewrite the tag multisets in place, in one
-    /// transaction. Stage columns are NOT touched — `save_session_stage` owns
+    /// transaction. Stage columns are NOT touched — `save_session_stage`
+    /// (stage + source: `inferred` for a committed stage, `declined`
+    /// for the explicit `unclear` bucket) owns
     /// them, and a facets write must neither clear a recorded stage nor
     /// downgrade one. Re-analysis rewrites both rows wholesale (idempotent
     /// like `save_session_process`). Caller guarantees grounding (D5):

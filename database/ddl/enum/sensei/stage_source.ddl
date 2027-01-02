@@ -8,4 +8,7 @@ set search_path to sensei, extensions;
 -- shows a stage rollup has to be able to tell the reader which it is. Keeping
 -- the two in one column would make an inference indistinguishable from a fact.
 create type stage_source
-    as enum ('recorded', 'inferred');
+    as enum ('recorded', 'inferred', 'declined');
+
+comment on type stage_source is
+'''declined'' marks the analyzer''s explicit unclear bucket (stage=''unclear''): the session was scored and no stage was committed — coverage honesty, not an inference.';

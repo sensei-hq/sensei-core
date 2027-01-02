@@ -816,11 +816,13 @@ pub async fn analyze_session_process(ctx: &TaskContext, task: &Task) -> Result<u
             &result.evidence,
         )
         .await?;
-        // Only when the model committed to a stage in the vocabulary. A session
-        // it would not place stays absent from session_facets rather than
-        // carrying a default that a rollup would count.
-        if let Some(stage) = &result.stage {
-            pg.save_session_stage(&client_session_id, stage).await?;
+        // A committed stage is recorded as inferred; a declined one is
+        // written as the explicit `unclear` bucket (B1 coverage gate,
+        // #46) — sourced `declined`, never a guessed real stage, so
+        // rollups bucket it as its own label.
+        match &result.stage {
+            Some(stage) => pg.save_session_stage(&client_session_id, stage, "inferred").await?,
+            None => pg.save_session_stage(&client_session_id, "unclear", "declined").await?,
         }
         // B1 facet record, same gated pass (D1): written only when something
         // in it survived grounding. Independent of the stage write — a

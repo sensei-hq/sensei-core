@@ -1635,7 +1635,7 @@ async fn skill_episodes_reads_scored_sessions_with_facets_stage_and_friction() {
     )
     .await
     .unwrap();
-    s.save_session_stage(&client_id, "build").await.unwrap();
+    s.save_session_stage(&client_id, "build", "inferred").await.unwrap();
     s.save_session_facets(
         &client_id,
         &SessionFacetDraft {
@@ -1676,7 +1676,7 @@ async fn session_facets_roundtrip_replace_tags_and_preserve_stage() {
     let client_id = format!("_test-facets-{}", uuid::Uuid::new_v4());
 
     // Stage first, via the existing inferred-stage writer.
-    s.save_session_stage(&client_id, "build").await.unwrap();
+    s.save_session_stage(&client_id, "build", "inferred").await.unwrap();
 
     let draft = SessionFacetDraft {
         underlying_goal: Some("ship the prune list".to_string()),
@@ -1754,6 +1754,29 @@ async fn session_facets_roundtrip_replace_tags_and_preserve_stage() {
         .execute(s.pool())
         .await
         .ok();
+    sqlx_core::query::query("DELETE FROM activity.session_facets WHERE session_id = $1")
+        .bind(&client_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}
+
+#[tokio::test]
+async fn a_declined_stage_is_explicit_unclear_not_absent() {
+    // B1 coverage (#46): a scored session the analyzer would not place
+    // carries stage='unclear' sourced 'declined' — present in
+    // rollups as its own bucket, never merged into a real stage.
+    let s = pg_store().await;
+    let client_id = format!("_test-unclear-{}", uuid::Uuid::new_v4());
+    s.save_session_stage(&client_id, "unclear", "declined").await.unwrap();
+    let row: Option<(String, String)> = sqlx_core::query_as::query_as(
+        "SELECT stage::text, stage_source::text FROM activity.session_facets WHERE session_id = $1",
+    )
+    .bind(&client_id)
+    .fetch_optional(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(row, Some(("unclear".to_string(), "declined".to_string())));
     sqlx_core::query::query("DELETE FROM activity.session_facets WHERE session_id = $1")
         .bind(&client_id)
         .execute(s.pool())
