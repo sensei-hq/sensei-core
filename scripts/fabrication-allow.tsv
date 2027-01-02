@@ -201,6 +201,8 @@ database/ddl/procedure/staging/import_memories.ddl	S1	, coalesce(stg.violated_co
 database/ddl/procedure/staging/import_metrics.ddl	S1	, coalesce(stg.cadence, 'day')::sensei.metric_cadence	PARSE-DEFAULT	coalesce( — seed column default	audit 2026-11-03 App. C	2026-11-03
 database/ddl/procedure/staging/import_metrics.ddl	S1	, coalesce(stg.capture_source, 'snapshot')::sensei.metric_capture	PARSE-DEFAULT	coalesce( — seed column default	audit 2026-11-03 App. C	2026-11-03
 database/ddl/procedure/staging/import_metrics.ddl	S1	, coalesce(stg.modified_at, now())	PARSE-DEFAULT	coalesce( — import time stamp	audit 2026-11-03 App. C	2026-11-03
+database/ddl/procedure/staging/import_metrics.ddl	S1	, coalesce(nullif(stg.chart, ''), 'series')::sensei.metric_chart	PARSE-DEFAULT	coalesce( — seed column default (M-9 chart; missing seed field reads as the documented series default)	sensei-core#90 slice	2026-12-31
+database/ddl/procedure/staging/import_metrics.ddl	S1	, coalesce(nullif(stg.detail_level, ''), 'summary')::sensei.metric_detail_level	PARSE-DEFAULT	coalesce( — seed column default (M-9 detail level; missing seed field reads as the documented summary default)	sensei-core#90 slice	2026-12-31
 database/ddl/procedure/staging/import_model_prices.ddl	S1	, coalesce(nullif(stg.speed, ''), 'standard')	PARSE-DEFAULT	coalesce( — seed column default	audit 2026-11-03 App. C	2026-11-03
 database/ddl/procedure/staging/import_model_prices.ddl	S1	, coalesce(stg.modified_at, now())	PARSE-DEFAULT	coalesce( — import time stamp	audit 2026-11-03 App. C	2026-11-03
 database/ddl/procedure/staging/import_model_prices.ddl	S1	, coalesce(stg.prompt_over, 0)	PARSE-DEFAULT	coalesce( — seed column default	audit 2026-11-03 App. C	2026-11-03

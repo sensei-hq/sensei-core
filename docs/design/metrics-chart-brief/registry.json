@@ -18,7 +18,9 @@
         "rating_scale": null,
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "interruption_rate",
@@ -30,11 +32,11 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(Stop) / count(UserPromptSubmit) from the event stream",
-        "purpose": "How much the human keeps stepping in — the babysitting signal.",
+        "purpose": "How much the human keeps stepping in \u2014 the babysitting signal.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "autonomy",
-        "description": "Stop events ÷ UserPromptSubmit events.",
+        "description": "Stop events \u00f7 UserPromptSubmit events.",
         "how_to_read": "High means the human keeps stepping in. Read as the babysitting signal for autonomy health.",
         "rating_scale": [
             0.6,
@@ -45,7 +47,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "project_health",
@@ -56,13 +60,13 @@
         "target": null,
         "weight": 1,
         "cadence": "day",
-        "formula": "each active metric's latest daily value normalized to [0,1] by its direction, combined by metrics.weight, ×100",
-        "purpose": "The 'is this project healthy?' glance — a summary of FTR and its companions.",
+        "formula": "each active metric's latest daily value normalized to [0,1] by its direction, combined by metrics.weight, \u00d7100",
+        "purpose": "The 'is this project healthy?' glance \u2014 a summary of FTR and its companions.",
         "retired": true,
         "direction": "higher_better",
         "task_group": "health",
-        "description": "A single 0–100 roll-up of the project's active metrics.",
-        "how_to_read": "Drill into the components to see what's dragging it. Not a substitute for FTR — a summary of it and its companions.",
+        "description": "A single 0\u2013100 roll-up of the project's active metrics.",
+        "how_to_read": "Drill into the components to see what's dragging it. Not a substitute for FTR \u2014 a summary of it and its companions.",
         "rating_scale": null,
         "capture_source": "snapshot",
         "effective_from": "2026-08-09",
@@ -78,16 +82,18 @@
         "weight": 1,
         "cadence": "day",
         "formula": "subscription fee over the trailing 30 days / (merged runs + accepted recommendations) in the same window",
-        "purpose": "What a delivered result actually costs — the only money question a flat subscription can answer.",
+        "purpose": "What a delivered result actually costs \u2014 the only money question a flat subscription can answer.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "cost",
         "description": "Subscription fee for the trailing 30 days divided by what shipped in it (merged runs + accepted recommendations).",
-        "how_to_read": "Read with throughput: this falls when you ship more for the same fee, so a drop is genuine efficiency. It is NOT a token metric — under a subscription the marginal cost of a token is zero, so tokens per day measure context consumed, not money. Blank until you configure your plan.",
+        "how_to_read": "Read with throughput: this falls when you ship more for the same fee, so a drop is genuine efficiency. It is NOT a token metric \u2014 under a subscription the marginal cost of a token is zero, so tokens per day measure context consumed, not money. Blank until you configure your plan.",
         "rating_scale": null,
         "capture_source": "snapshot",
         "effective_from": "2026-08-23",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "memory_promotion",
@@ -99,12 +105,12 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(memories created) / count(eligible patterns+corrections)",
-        "purpose": "Whether the measure→distill→govern loop is closing — is sensei learning?",
+        "purpose": "Whether the measure\u2192distill\u2192govern loop is closing \u2014 is sensei learning?",
         "retired": false,
         "direction": "higher_better",
         "task_group": "knowledge",
-        "description": "Memories created ÷ eligible patterns/corrections (instance_count ≥ 3).",
-        "how_to_read": "≈0 is the signal — it proves the distill loop is silent. Watch for a flatline at 0 as a loop-health alert.",
+        "description": "Memories created \u00f7 eligible patterns/corrections (instance_count \u2265 3).",
+        "how_to_read": "\u22480 is the signal \u2014 it proves the distill loop is silent. Watch for a flatline at 0 as a loop-health alert.",
         "rating_scale": [
             0.1,
             0.25,
@@ -114,7 +120,9 @@
         ],
         "capture_source": "snapshot",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "context_pressure_rate",
@@ -126,12 +134,12 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(sessions with a context-pressure trouble signal) / count(measurable sessions) over the window",
-        "purpose": "How often sessions run into context limits — a signal that work is outgrowing a single session.",
+        "purpose": "How often sessions run into context limits \u2014 a signal that work is outgrowing a single session.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_outcomes",
         "description": "Share of measurable sessions that hit context pressure (compaction / low-context or start-fresh advice).",
-        "how_to_read": "A rising rate means sessions are hitting compaction or low-context warnings before finishing — lean on smaller tasks or checkpoints. Read paired with FTR and time-to-useful-result: pressure that doesn't hurt FTR is tolerable.",
+        "how_to_read": "A rising rate means sessions are hitting compaction or low-context warnings before finishing \u2014 lean on smaller tasks or checkpoints. Read paired with FTR and time-to-useful-result: pressure that doesn't hurt FTR is tolerable.",
         "rating_scale": [
             0.6,
             0.45,
@@ -141,7 +149,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-13",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "ftr",
@@ -153,12 +163,12 @@
         "weight": 3,
         "cadence": "day",
         "formula": "count(sessions where ftr=true) / count(sessions) over the window",
-        "purpose": "The north-star outcome signal — everything is judged by whether it moves FTR.",
+        "purpose": "The north-star outcome signal \u2014 everything is judged by whether it moves FTR.",
         "retired": false,
         "direction": "higher_better",
         "task_group": "session_outcomes",
         "description": "Share of sessions completed without a correction turn.",
-        "how_to_read": "Never read alone — a high FTR with rising rework means work is being deferred, not done. Companion: rework share. Friction concentrates in big multi-surface repos, so always drill to per-module FTR.",
+        "how_to_read": "Never read alone \u2014 a high FTR with rising rework means work is being deferred, not done. Companion: rework share. Friction concentrates in big multi-surface repos, so always drill to per-module FTR.",
         "rating_scale": [
             0.5,
             0.65,
@@ -168,7 +178,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "rework_ratio",
@@ -179,8 +191,8 @@
         "target": null,
         "weight": 1,
         "cadence": "day",
-        "formula": "Σ tool_calls in sessions where outcome='corrected' / Σ tool_calls",
-        "purpose": "FTR's mandatory companion — shows how much effort goes into fixing rather than building.",
+        "formula": "\u03a3 tool_calls in sessions where outcome='corrected' / \u03a3 tool_calls",
+        "purpose": "FTR's mandatory companion \u2014 shows how much effort goes into fixing rather than building.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_outcomes",
@@ -195,7 +207,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "run_completion",
@@ -207,12 +221,12 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(runs status='done') / count(runs)",
-        "purpose": "Autonomy health — how often runs finish on their own.",
+        "purpose": "Autonomy health \u2014 how often runs finish on their own.",
         "retired": false,
         "direction": "higher_better",
         "task_group": "autonomy",
-        "description": "Autonomous runs reaching done ÷ runs started.",
-        "how_to_read": "Low-N today — gate the display until enough runs. Read as autonomy health.",
+        "description": "Autonomous runs reaching done \u00f7 runs started.",
+        "how_to_read": "Low-N today \u2014 gate the display until enough runs. Read as autonomy health.",
         "rating_scale": [
             0.5,
             0.65,
@@ -222,7 +236,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "spec_depth",
@@ -234,7 +250,7 @@
         "weight": 2,
         "cadence": "day",
         "formula": "mean over scored sessions of the 0-5 spec-depth judgment (transcript-internal plan), per repository per day",
-        "purpose": "Did the session plan deeply before building? An LLM judgment over the transcript's own stated plan — the upstream driver of first-try success.",
+        "purpose": "Did the session plan deeply before building? An LLM judgment over the transcript's own stated plan \u2014 the upstream driver of first-try success.",
         "retired": false,
         "direction": "higher_better",
         "task_group": "session_process",
@@ -249,7 +265,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "gauge",
+        "detail_level": "both"
     },
     {
         "key": "spec_deviation_rate",
@@ -276,7 +294,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "churn_concentration",
@@ -287,8 +307,8 @@
         "target": null,
         "weight": 0,
         "cadence": "commit",
-        "formula": "Σ churn(top 20% files) / Σ churn(all files)",
-        "purpose": "Whether a few hotspots absorb most of the rework — the files to refactor first.",
+        "formula": "\u03a3 churn(top 20% files) / \u03a3 churn(all files)",
+        "purpose": "Whether a few hotspots absorb most of the rework \u2014 the files to refactor first.",
         "retired": false,
         "direction": "neutral",
         "task_group": "churn",
@@ -297,7 +317,9 @@
         "rating_scale": null,
         "capture_source": "git",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "churn_rate",
@@ -309,7 +331,7 @@
         "weight": 1,
         "cadence": "commit",
         "formula": "count(process_file task_executions) per file per day",
-        "purpose": "How much code is being rewritten — GitClear's churn definition, measured first-party.",
+        "purpose": "How much code is being rewritten \u2014 GitClear's churn definition, measured first-party.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "churn",
@@ -324,7 +346,9 @@
         ],
         "capture_source": "git",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "coverage",
@@ -335,13 +359,13 @@
         "target": null,
         "weight": 3,
         "cadence": "day",
-        "formula": "Σ lines hit (LH) / Σ lines found (LF) from the ingested lcov report",
-        "purpose": "How much of the code the tests exercise — the safety net behind AI-assisted change.",
+        "formula": "\u03a3 lines hit (LH) / \u03a3 lines found (LF) from the ingested lcov report",
+        "purpose": "How much of the code the tests exercise \u2014 the safety net behind AI-assisted change.",
         "retired": false,
         "direction": "higher_better",
         "task_group": "coverage",
-        "description": "Covered source lines ÷ instrumented source lines, from an lcov report the project's test run produced.",
-        "how_to_read": "Higher is better. Lines hit (LH) ÷ lines found (LF) from an lcov report INGESTED from the current checkout (the daemon never runs your tests). No report → no row until your test run / CI writes one at a known path (or set metrics.coverage_lcov). A present-tense snapshot; historical coverage is the opt-in backfill (checkout past commits + run the coverage command). scope=repo (whole-suite, never per-author).",
+        "description": "Covered source lines \u00f7 instrumented source lines, from an lcov report the project's test run produced.",
+        "how_to_read": "Higher is better. Lines hit (LH) \u00f7 lines found (LF) from an lcov report INGESTED from the current checkout (the daemon never runs your tests). No report \u2192 no row until your test run / CI writes one at a known path (or set metrics.coverage_lcov). A present-tense snapshot; historical coverage is the opt-in backfill (checkout past commits + run the coverage command). scope=repo (whole-suite, never per-author).",
         "rating_scale": [
             0.4,
             0.55,
@@ -351,7 +375,9 @@
         ],
         "capture_source": "snapshot",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "duplication_ratio",
@@ -362,13 +388,13 @@
         "target": null,
         "weight": 3,
         "cadence": "commit",
-        "formula": "Σ duplicated lines (qlty smells) / total source lines (qlty metrics) at the commit as-of the sampled day",
-        "purpose": "DRY erosion over real history — the code-duplication signal, measured by qlty over a git worktree at each sampled commit.",
+        "formula": "\u03a3 duplicated lines (qlty smells) / total source lines (qlty metrics) at the commit as-of the sampled day",
+        "purpose": "DRY erosion over real history \u2014 the code-duplication signal, measured by qlty over a git worktree at each sampled commit.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "quality",
-        "description": "Duplicated source lines ÷ total source lines, from a qlty scan at each sampled commit.",
-        "how_to_read": "Rising duplication means DRY erosion. Duplicated lines (qlty smells) ÷ total source lines (qlty metrics) at a git worktree checked out to each sampled commit-day, so it backfills over real git history (superseding the earlier own-graph symbol snapshot). Sampled ~weekly to bound scan cost; a commit before qlty was configured, a non-git project, or an absent qlty CLI → no row (honest-empty, never a fabricated score). History rows are project-level; per-module (folder) attribution is a deferred follow-up.",
+        "description": "Duplicated source lines \u00f7 total source lines, from a qlty scan at each sampled commit.",
+        "how_to_read": "Rising duplication means DRY erosion. Duplicated lines (qlty smells) \u00f7 total source lines (qlty metrics) at a git worktree checked out to each sampled commit-day, so it backfills over real git history (superseding the earlier own-graph symbol snapshot). Sampled ~weekly to bound scan cost; a commit before qlty was configured, a non-git project, or an absent qlty CLI \u2192 no row (honest-empty, never a fabricated score). History rows are project-level; per-module (folder) attribution is a deferred follow-up.",
         "rating_scale": [
             0.2,
             0.1,
@@ -378,7 +404,9 @@
         ],
         "capture_source": "git",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "incomplete_analysis_llm_rate",
@@ -390,7 +418,7 @@
         "weight": 1,
         "cadence": "day",
         "formula": "sessions with >=1 understanding-retraction / measurable sessions, per repository per day",
-        "purpose": "Building before understanding, detected semantically — the LLM companion to the deterministic edit before read signal.",
+        "purpose": "Building before understanding, detected semantically \u2014 the LLM companion to the deterministic edit before read signal.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_process",
@@ -405,7 +433,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "incomplete_analysis_rate",
@@ -421,8 +451,8 @@
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_outcomes",
-        "description": "Share of code-editing sessions that modified a file before any read or search — a proxy for building before understanding.",
-        "how_to_read": "A heuristic from tool-event ordering, not intent — brand-new files or trivial known tweaks can inflate it. Read the trend, not a single day; high + rising alongside rework suggests diving in before analysis.",
+        "description": "Share of code-editing sessions that modified a file before any read or search \u2014 a proxy for building before understanding.",
+        "how_to_read": "A heuristic from tool-event ordering, not intent \u2014 brand-new files or trivial known tweaks can inflate it. Read the trend, not a single day; high + rising alongside rework suggests diving in before analysis.",
         "rating_scale": [
             0.5,
             0.35,
@@ -432,7 +462,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "module_quality",
@@ -444,12 +476,12 @@
         "weight": 3,
         "cadence": "commit",
         "formula": "count(qlty maintainability smells) / total source lines (qlty metrics) at the commit as-of the sampled day",
-        "purpose": "Code maintainability over real history — the complexity/structure smell burden, measured by qlty over a git worktree at each sampled commit.",
+        "purpose": "Code maintainability over real history \u2014 the complexity/structure smell burden, measured by qlty over a git worktree at each sampled commit.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "quality",
-        "description": "Maintainability-smell burden ÷ total source lines, from a qlty scan at each sampled commit.",
-        "how_to_read": "Higher means more maintainability smells per line (file/function complexity, deep nesting, long parameter lists) — lower is better. qlty's structural smell findings ÷ total source lines at a git worktree checked out to each sampled commit-day; sampled ~weekly to bound scan cost. Coverage is NOT part of this metric — a historical worktree has no coverage artifact, so coverage stays honest-empty (never fabricated). History rows are project-level; per-module (folder) attribution is a deferred follow-up.",
+        "description": "Maintainability-smell burden \u00f7 total source lines, from a qlty scan at each sampled commit.",
+        "how_to_read": "Higher means more maintainability smells per line (file/function complexity, deep nesting, long parameter lists) \u2014 lower is better. qlty's structural smell findings \u00f7 total source lines at a git worktree checked out to each sampled commit-day; sampled ~weekly to bound scan cost. Coverage is NOT part of this metric \u2014 a historical worktree has no coverage artifact, so coverage stays honest-empty (never fabricated). History rows are project-level; per-module (folder) attribution is a deferred follow-up.",
         "rating_scale": [
             0.025,
             0.012,
@@ -459,7 +491,9 @@
         ],
         "capture_source": "git",
         "effective_from": "2026-08-13",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "refuted_finding_rate",
@@ -471,7 +505,7 @@
         "weight": 1,
         "cadence": "day",
         "formula": "sessions with >=1 self-refuted finding / measurable sessions, per repository per day",
-        "purpose": "Self-correction churn: how often the assistant's own conclusions flipped mid-session — a signal of shaky analysis.",
+        "purpose": "Self-correction churn: how often the assistant's own conclusions flipped mid-session \u2014 a signal of shaky analysis.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_process",
@@ -486,7 +520,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "rework_density",
@@ -498,11 +534,11 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(files in detected_patterns rework:) / count(project files)",
-        "purpose": "Where correction-proneness lives — the per-module friction map.",
+        "purpose": "Where correction-proneness lives \u2014 the per-module friction map.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "churn",
-        "description": "Files flagged rework: ÷ project files.",
+        "description": "Files flagged rework: \u00f7 project files.",
         "how_to_read": "Multi-surface repos concentrate it. Read as the per-module friction map to locate where rework clusters.",
         "rating_scale": [
             0.4,
@@ -513,7 +549,9 @@
         ],
         "capture_source": "snapshot",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "unused_tools",
@@ -525,7 +563,7 @@
         "weight": 1,
         "cadence": "day",
         "formula": "count(tools with 0 outcome-positive calls in 14d)",
-        "purpose": "Dead surface area — tooling that is registered but never used.",
+        "purpose": "Dead surface area \u2014 tooling that is registered but never used.",
         "retired": true,
         "direction": "lower_better",
         "task_group": "tool",
@@ -534,7 +572,9 @@
         "rating_scale": null,
         "capture_source": "snapshot",
         "effective_from": "2026-08-09",
-        "effective_until": "2026-08-20"
+        "effective_until": "2026-08-20",
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "cache_reuse",
@@ -551,11 +591,13 @@
         "direction": "higher_better",
         "task_group": "usage",
         "description": "Mean share of a session's input tokens served from cache rather than re-sent fresh.",
-        "how_to_read": "Averaged per SESSION, not per request — per request it is a flat 99.8% because the prefix is cached on nearly every call. The spread comes from session LENGTH: long sessions sit at 96-99%, 2-3 turn sessions fall to ~83%, because a short session never amortises its cold start. A low value means many short sessions re-paying for context they could have reused. Read with session duration.",
+        "how_to_read": "Averaged per SESSION, not per request \u2014 per request it is a flat 99.8% because the prefix is cached on nearly every call. The spread comes from session LENGTH: long sessions sit at 96-99%, 2-3 turn sessions fall to ~83%, because a short session never amortises its cold start. A low value means many short sessions re-paying for context they could have reused. Read with session duration.",
         "rating_scale": null,
         "capture_source": "snapshot",
         "effective_from": "2026-08-23",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "tokens_in_per_day",
@@ -567,7 +609,7 @@
         "weight": 0,
         "cadence": "day",
         "formula": "sum(tokens_in) over sessions with token usage, per repository per day",
-        "purpose": "How much context the models processed — the input side of token volume.",
+        "purpose": "How much context the models processed \u2014 the input side of token volume.",
         "retired": false,
         "direction": "neutral",
         "task_group": "session_outcomes",
@@ -576,7 +618,9 @@
         "rating_scale": null,
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "tokens_out_per_day",
@@ -588,7 +632,7 @@
         "weight": 0,
         "cadence": "day",
         "formula": "sum(tokens_out) over sessions with token usage, per repository per day",
-        "purpose": "The generation side of token volume — closest proxy for how much the models produced.",
+        "purpose": "The generation side of token volume \u2014 closest proxy for how much the models produced.",
         "retired": false,
         "direction": "neutral",
         "task_group": "session_outcomes",
@@ -597,7 +641,9 @@
         "rating_scale": null,
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "tokens_per_day",
@@ -609,7 +655,7 @@
         "weight": 0,
         "cadence": "day",
         "formula": "sum(tokens_in + tokens_out) over sessions with token usage, per repository per day",
-        "purpose": "Overall token volume — how heavy the day's AI usage was.",
+        "purpose": "Overall token volume \u2014 how heavy the day's AI usage was.",
         "retired": false,
         "direction": "neutral",
         "task_group": "session_outcomes",
@@ -618,7 +664,9 @@
         "rating_scale": null,
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "tokens_per_result",
@@ -630,11 +678,11 @@
         "weight": 1,
         "cadence": "day",
         "formula": "sum(tokens_out over completed sessions) / count(completed sessions), per repository per day",
-        "purpose": "Efficiency / cost-per-result — is delivered work getting leaner or heavier in tokens.",
+        "purpose": "Efficiency / cost-per-result \u2014 is delivered work getting leaner or heavier in tokens.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_outcomes",
-        "description": "Output tokens generated per completed session — the token cost of a delivered result.",
+        "description": "Output tokens generated per completed session \u2014 the token cost of a delivered result.",
         "how_to_read": "Read paired with throughput + FTR: cheap-but-wrong is not value, and a big feature legitimately costs more tokens. A rising median means results are getting more token-expensive. Output-based, so not inflated by input cache re-reads.",
         "rating_scale": [
             60000,
@@ -645,7 +693,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "session_duration",
@@ -657,7 +707,7 @@
         "weight": 0,
         "cadence": "day",
         "formula": "avg(active duration seconds) over sessions with a recorded duration, per repository per day",
-        "purpose": "How long sessions ran — the effort/time dimension alongside token volume.",
+        "purpose": "How long sessions ran \u2014 the effort/time dimension alongside token volume.",
         "retired": false,
         "direction": "neutral",
         "task_group": "session_outcomes",
@@ -666,7 +716,9 @@
         "rating_scale": null,
         "capture_source": "session",
         "effective_from": "2026-08-20",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
     },
     {
         "key": "throughput",
@@ -683,7 +735,7 @@
         "direction": "higher_better",
         "task_group": "session_outcomes",
         "description": "Completed sessions per day (and, later, features/day).",
-        "how_to_read": "Only meaningful paired with FTR — throughput of corrected work is negative value. Never report LOC or edit-count as velocity.",
+        "how_to_read": "Only meaningful paired with FTR \u2014 throughput of corrected work is negative value. Never report LOC or edit-count as velocity.",
         "rating_scale": [
             1,
             3,
@@ -693,7 +745,9 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-09",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     },
     {
         "key": "time_to_useful_result",
@@ -705,11 +759,11 @@
         "weight": 1,
         "cadence": "day",
         "formula": "median over sessions of ((first turn where is_correction=false).ended_at - session.started_at), per day",
-        "purpose": "Latency / speed-to-value — the one signal FTR (a rate) and throughput (a count) don't capture.",
+        "purpose": "Latency / speed-to-value \u2014 the one signal FTR (a rate) and throughput (a count) don't capture.",
         "retired": false,
         "direction": "lower_better",
         "task_group": "session_outcomes",
-        "description": "Median seconds from session start to the first non-correction turn — how fast a session produced its first usable output.",
+        "description": "Median seconds from session start to the first non-correction turn \u2014 how fast a session produced its first usable output.",
         "how_to_read": "Read paired with FTR: fast-but-wrong is not value. A rising median means the first usable output is taking longer. Idle time between turns can inflate it.",
         "rating_scale": [
             60,
@@ -720,6 +774,309 @@
         ],
         "capture_source": "session",
         "effective_from": "2026-08-10",
-        "effective_until": null
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "workspace_health",
+        "name": "Workspace health",
+        "type": "score",
+        "unit": null,
+        "family": "composite",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "each active metric's latest daily value normalized to [0,1] by its direction, combined by metrics.weight, \u00d7100",
+        "purpose": "The 'is this workspace healthy?' glance \u2014 a summary of FTR and its companions.",
+        "retired": true,
+        "direction": "higher_better",
+        "task_group": "health",
+        "description": "A single 0\u2013100 roll-up of the workspace's active metrics.",
+        "how_to_read": "Drill into the components to see what's dragging it. Not a substitute for FTR \u2014 a summary of it and its companions.",
+        "rating_scale": null,
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": "2026-08-12",
+        "chart": "gauge",
+        "detail_level": "summary"
+    },
+    {
+        "key": "tokens_fresh_per_day",
+        "name": "Fresh tokens per day",
+        "type": "count",
+        "unit": "tokens",
+        "family": "usage",
+        "target": null,
+        "weight": 0,
+        "cadence": "day",
+        "formula": "sum(tokens_fresh) over sessions with token usage, per repository per day",
+        "purpose": "The input volume that tracks spend; tokens_in_per_day is dominated by cache reads.",
+        "retired": false,
+        "direction": "neutral",
+        "task_group": "session_outcomes",
+        "description": "Fresh (uncached) input tokens per day: the input that is not a cache read or a cache write.",
+        "how_to_read": "The cost-bearing share of input. A rising trend means more new context per session (larger diffs, fresh files, cache misses), not longer sessions. Compare against tokens_in_per_day for the cache share.",
+        "rating_scale": null,
+        "capture_source": "session",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
+    },
+    {
+        "key": "cache_read_per_day",
+        "name": "Cache reads per day",
+        "type": "count",
+        "unit": "tokens",
+        "family": "usage",
+        "target": null,
+        "weight": 0,
+        "cadence": "day",
+        "formula": "sum(cache_read) over sessions with the cache split, per repository per day; no row for a day with a session lacking it",
+        "purpose": "How much context the models re-read from cache \u2014 the reuse that makes long sessions affordable.",
+        "retired": false,
+        "direction": "neutral",
+        "task_group": "session_outcomes",
+        "description": "Input tokens served from the prompt cache per day \u2014 counted on their own, never as tokens.",
+        "how_to_read": "Volume, not cost: a cache read is billed at a fraction of fresh input, which is why it is not part of tokens_per_day. Grows with session length; read beside cache_reuse for the share.",
+        "rating_scale": null,
+        "capture_source": "session",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "summary"
+    },
+    {
+        "key": "graph_confidence",
+        "name": "Graph confidence",
+        "type": "pct",
+        "unit": "%",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count(edges where target_id is not null) / count(edges)",
+        "purpose": "A MEASUREMENT-quality signal, not a code-quality one. Every other architecture metric is computed over placed edges, so this one says how much of the graph those metrics could see. It gates and annotates the rest.",
+        "retired": false,
+        "direction": "higher_better",
+        "task_group": "architecture",
+        "description": "Share of code-graph edges whose target was actually placed.",
+        "how_to_read": "Read it BEFORE any coupling or cycle number, never after. At 40% a coupling metric is describing two fifths of the codebase and silently omitting the rest. A fall here invalidates the others for that repository rather than indicating a design regression.",
+        "rating_scale": [
+            0.35,
+            0.5,
+            0.65,
+            0.8,
+            0.9
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "public_surface_ratio",
+        "name": "Public surface",
+        "type": "pct",
+        "unit": "%",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count(nodes where is_exported) / count(nodes), over declarations only",
+        "purpose": "How much of the codebase is reachable from outside the file that declares it. A large public surface is a large change-blast radius: every exported symbol is something another module may already depend on.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Share of declared symbols that are exported from their file.",
+        "how_to_read": "Direction is a default, not a law \u2014 a library legitimately exports more than an application. Compare a repository against ITS OWN history rather than against another repository. Denominators are not yet per-language, so `pub` in Rust, `export` in TypeScript and Python's naming convention are pooled; treat cross-language comparison as unsound until they are split.",
+        "rating_scale": [
+            0.6,
+            0.5,
+            0.4,
+            0.3,
+            0.2
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "symbol_size_p95",
+        "name": "Symbol size (p95)",
+        "type": "count",
+        "unit": "lines",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "percentile_cont(0.95) over (line_end - line_start + 1) for callables with a span",
+        "purpose": "The tail, not the average. Mean symbol length is dominated by the many small ones and hides exactly the handful nobody wants to edit.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Line span of the 95th-percentile callable.",
+        "how_to_read": "p95 with the over-100-line count beside it in props. A rising p95 with a flat count is one function growing; both rising is a pattern. Only functions and methods with a recorded span participate \u2014 a symbol whose span was never captured is excluded rather than counted as zero.",
+        "rating_scale": [
+            120,
+            80,
+            55,
+            35,
+            20
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "dependency_cycles",
+        "name": "Dependency cycles",
+        "type": "count",
+        "unit": "cycles",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count of strongly-connected components of size > 1 in layering::analyse over the repository's module dependencies (calls, imports)",
+        "purpose": "A cycle ties its modules together: none can change, be tested or be released without the others. Each one is design debt the layering cannot rank.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Module dependency cycles in the repository, as the Cycles lens draws them.",
+        "how_to_read": "Per repository, on its own modules (links to other repositories are not followed; props.cross_repository_deps says how many). Props list each cycle's members and the largest. To fix one, cut the weakest link the Cycles lens names \u2014 invert it behind an interface, or move the code to the module that uses it.",
+        "rating_scale": [
+            8,
+            4,
+            2,
+            1,
+            0
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "layer_up_edges",
+        "name": "Upward dependencies",
+        "type": "count",
+        "unit": "edges",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count of dependencies layering::analyse classifies Up over the repository's module dependencies",
+        "purpose": "A lower layer calling up closes a loop; each one is a layering violation the next change can trip over.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Module dependencies that run up the layering, as the Structure lens marks them.",
+        "how_to_read": "The count is what a target judges (its change between base and change); props.up_edges names them, for the screen \u2014 which edge is 'up' in a loop can shift under unrelated edits. Fix one by putting an interface below and depending on it, or by moving the code down to the layer that uses it.",
+        "rating_scale": [
+            20,
+            10,
+            5,
+            2,
+            0
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "zone_of_pain_modules",
+        "name": "Zone of pain",
+        "type": "count",
+        "unit": "modules",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count of the repository's modules component_zones places in the zone of pain",
+        "purpose": "Concrete and depended on: hard to change, because a change reaches everything that leans on it.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Modules that are concrete and heavily depended on, as the Zones lens places them.",
+        "how_to_read": "Props list the modules. For each, add an abstraction in front of it that dependents use instead, or reduce what depends on it.",
+        "rating_scale": [
+            10,
+            5,
+            3,
+            1,
+            0
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "hidden_coupling_pairs",
+        "name": "Hidden coupling",
+        "type": "count",
+        "unit": "pairs",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count of hidden_coupling pairs with both modules in the repository",
+        "purpose": "Two modules that keep changing together without a visible link share an assumption no code states; a change to one silently needs the other.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Module pairs that change together with no dependency between them.",
+        "how_to_read": "Every pair at the code map's threshold (5+ commits together, commits touching 20 modules or fewer), not only the 40 the lens draws; a pair across two repositories counts in neither. Make the dependency explicit, or split the change so the two stop moving together.",
+        "rating_scale": [
+            30,
+            15,
+            8,
+            3,
+            0
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
+    },
+    {
+        "key": "complexity_outlier_modules",
+        "name": "Complexity outliers",
+        "type": "count",
+        "unit": "modules",
+        "family": "architecture",
+        "target": null,
+        "weight": 1,
+        "cadence": "day",
+        "formula": "count of the repository's modules whose Complexity::tier is Danger",
+        "purpose": "The modules where complexity concentrates \u2014 the ones the Complexity lens draws red.",
+        "retired": false,
+        "direction": "lower_better",
+        "task_group": "architecture",
+        "description": "Modules with over a fifth of their functions above cyclomatic 10.",
+        "how_to_read": "The same rule the lens colours by (danger: over 20% of functions above cyclomatic 10). Split the most complex functions the Complexity lens lists, starting with the highest cyclomatic.",
+        "rating_scale": [
+            10,
+            5,
+            3,
+            1,
+            0
+        ],
+        "capture_source": "snapshot",
+        "effective_from": null,
+        "effective_until": null,
+        "chart": "series",
+        "detail_level": "both"
     }
 ]

@@ -18,6 +18,8 @@ create table if not exists metrics (
 , target            numeric
 , rating_scale      jsonb            -- 5 thresholds (improvement order) → a 0-5 rating; null = not rated (neutral/uncomputed). See docs/spec/2026-08-20-metric-rating-scales-health.md
 , derives_from      text[]
+, chart             metric_chart        not null default 'series'   -- M-9 primary visualisation (see metric_chart); seeded per the assignment rule
+, detail_level      metric_detail_level not null default 'summary'  -- M-9 master-detail placement (see metric_detail_level); seeded per the assignment rule
 , effective_from    date             not null default current_date
 , effective_until   date
 , retire_reason     text
@@ -103,3 +105,8 @@ comment on column metrics.derives_from
 alter table metrics enable row level security;
 drop policy if exists metrics_read on metrics;
 create policy metrics_read on metrics for select to authenticated using (true);
+
+comment on column metrics.chart
+     is 'M-9: the primary visualisation for this metric (series | gauge | breakdown). The one home the presentation layer reads; the design brief registry is generated from this catalogue, not maintained beside it.';
+comment on column metrics.detail_level
+     is 'M-9: master-detail placement (summary | both | detail). Rated metrics (non-null rating_scale) seed as both; unrated as summary. The registry test pins the rule against the seed.';

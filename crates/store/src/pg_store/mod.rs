@@ -422,6 +422,10 @@ pub struct Metric {
     pub target: Option<f64>,
     pub effective_from: chrono::NaiveDate,
     pub effective_until: Option<chrono::NaiveDate>,
+    /// M-9 primary visualisation (`metric_chart` as text).
+    pub chart: String,
+    /// M-9 master-detail placement (`metric_detail_level` as text).
+    pub detail_level: String,
 }
 
 /// Latest stored value for one metric of a workspace, with the catalog facets it is

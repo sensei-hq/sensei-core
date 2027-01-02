@@ -199,3 +199,34 @@ async fn re_writing_one_key_updates_the_row_rather_than_adding_another() {
     crate::pg_store::test_support::cleanup_metrics_fixture(&pg, &pid, Some(&fid), &[]).await;
     drop_metric(&pg, &metric_id).await;
 }
+
+/// M-9: the catalogue read surfaces each active metric's chart and
+/// detail level; an invalid chart value is refused by the enum.
+#[tokio::test]
+async fn active_metrics_surface_chart_and_detail_level() {
+    let pg = PgStore::test_store().await;
+    let all = pg.active_metrics().await.unwrap();
+    let ftr = all.iter().find(|m| m.key == "ftr").expect("seeded ftr is active");
+    assert!(
+        !ftr.chart.is_empty() && !ftr.detail_level.is_empty(),
+        "ftr carries its M-9 record: chart={:?} detail={:?}",
+        ftr.chart,
+        ftr.detail_level
+    );
+    assert!(
+        all.iter().all(|m| !m.chart.is_empty() && !m.detail_level.is_empty()),
+        "every active metric carries its M-9 record"
+    );
+    let bad = sqlx_core::query::query(
+        "INSERT INTO sensei.metrics
+             (key, name, description, family, type, direction, purpose,
+              how_to_read, formula, task_name, chart)
+         VALUES ($1, 'x', 'x', 'quality'::sensei.metric_family,
+                 'ratio'::sensei.metric_type, 'higher_better'::sensei.metric_direction,
+                 'x', 'x', 'x', '_test', 'bogus'::sensei.metric_chart)",
+    )
+    .bind(format!("_test_bad_chart_{}", uuid::Uuid::new_v4()))
+    .execute(pg.pool())
+    .await;
+    assert!(bad.is_err(), "invalid chart kind refused by the enum");
+}

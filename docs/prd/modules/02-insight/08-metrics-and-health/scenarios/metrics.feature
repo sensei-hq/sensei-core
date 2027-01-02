@@ -135,7 +135,7 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When the scheduler ticks
     Then nothing is enqueued
 
-  # gap: M-7
+  # pinned: gating_reads_eligible_metrics_with_their_comparator
   Scenario: every metric carries a master-detail record with gating eligibility
     Given the master-detail metric model
     When a metric's detail is inspected
@@ -148,7 +148,8 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When it is presented
     Then it is faded, never drawn like a strong number
 
-  # gap: M-9
+  # pinned: every_seeded_metric_carries_a_chart_and_detail_level_by_rule
+  # pinned: active_metrics_surface_chart_and_detail_level
   Scenario: every metric pairs with its chart and level of detail
     Given the per-metric design record
     When the design coverage is read

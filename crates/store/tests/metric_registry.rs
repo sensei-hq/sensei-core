@@ -139,3 +139,29 @@ fn the_architecture_shape_metrics_are_catalogued() {
         "appended after symbol_size_p95, in this order"
     );
 }
+
+/// M-9 (sensei-core#90): every seeded metric carries its chart kind and
+/// intended level of detail in the catalogue record — the assignment
+/// follows the documented rule (score-typed read as a gauge, everything
+/// else as a series; rated metrics appear at both levels, unrated at
+/// summary only), so a silent edit to the seed cannot drift unnoticed.
+#[test]
+fn every_seeded_metric_carries_a_chart_and_detail_level_by_rule() {
+    for m in registry() {
+        let key = text(&m, "key");
+        let chart = text(&m, "chart");
+        let detail = text(&m, "detail_level");
+        assert!(
+            ["series", "gauge", "breakdown"].contains(&chart.as_str()),
+            "{key}: chart {chart:?} is not a catalogue chart kind"
+        );
+        assert!(
+            ["summary", "both", "detail"].contains(&detail.as_str()),
+            "{key}: detail_level {detail:?} is not a catalogue level"
+        );
+        let expect_chart = if text(&m, "type") == "score" { "gauge" } else { "series" };
+        assert_eq!(chart, expect_chart, "{key}: chart follows the assignment rule");
+        let expect_detail = if m["rating_scale"].is_array() { "both" } else { "summary" };
+        assert_eq!(detail, expect_detail, "{key}: detail_level follows the assignment rule");
+    }
+}

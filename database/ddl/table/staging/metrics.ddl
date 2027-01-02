@@ -32,6 +32,8 @@ create table metrics (
 , derives_from    text[]      -- keys related to this one by construction; suppressed in correlation
 , effective_until date        -- null = active; a past/today date = retired
 , retire_reason   text        -- why (set alongside a past effective_until)
+, chart           text        -- cast to sensei.metric_chart on import (M-9)
+, detail_level    text        -- cast to sensei.metric_detail_level on import (M-9)
 , modified_at     timestamptz not null default now()
 );
 

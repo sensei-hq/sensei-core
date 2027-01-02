@@ -25,7 +25,8 @@ begin
   insert into sensei.metrics (
       key, name, description, family, type, unit, direction,
       purpose, how_to_read, formula, task_name, cadence, capture_source,
-      weight, target, rating_scale, derives_from, effective_until, retire_reason, modified_at
+      weight, target, rating_scale, derives_from, effective_until, retire_reason, modified_at,
+      chart, detail_level
   )
   select
       stg.key
@@ -48,6 +49,8 @@ begin
     , stg.effective_until
     , nullif(stg.retire_reason, '')
     , coalesce(stg.modified_at, now())
+    , coalesce(nullif(stg.chart, ''), 'series')::sensei.metric_chart
+    , coalesce(nullif(stg.detail_level, ''), 'summary')::sensei.metric_detail_level
   from staging.metrics stg
   where stg.key is not null
   on conflict (key)
@@ -71,6 +74,8 @@ begin
     , effective_until = excluded.effective_until
     , retire_reason   = excluded.retire_reason
     , modified_at     = excluded.modified_at
+    , chart           = excluded.chart
+    , detail_level    = excluded.detail_level
   where excluded.modified_at >= sensei.metrics.modified_at;
 end;
 $$;
