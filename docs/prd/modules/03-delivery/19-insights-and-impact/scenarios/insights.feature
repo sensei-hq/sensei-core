@@ -10,7 +10,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the delta is within ±0.05
     Then the verdict is neutral
 
-  # pinned: compose_headline
+  # gap: sensei-core#83 — was pinned: compose_headline (no test by that name; #81 sweep)
   Scenario: the headline composes for each verdict
     Given a positive verdict with a delta and a top model
     When the headline is composed
@@ -22,7 +22,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the headline is composed
     Then it stays quiet
 
-  # pinned: compose_body
+  # gap: sensei-core#83 — was pinned: compose_body (no test by that name; #81 sweep)
   Scenario: the body composes for each verdict
     Given a positive verdict with baseline, current and a source memory
     When the body is composed
@@ -34,7 +34,7 @@ Feature: Insights & Impact — the verdict engine, narration and model insight
     When the body is composed
     Then it omits the revision
 
-  # pinned: suggested_revision
+  # gap: sensei-core#83 — was pinned: suggested_revision (no test by that name; #81 sweep)
   Scenario: a negative verdict gets a concrete revision
     Given a negative verdict with model effectiveness data
     When the revision is suggested

@@ -1,18 +1,18 @@
 Feature: Workspace Window — the section panes, membership, patterns, libraries and merge
 
-  # pinned: project_create_and_get
+  # gap: sensei-core#83 — was pinned: project_create_and_get (no test by that name; #81 sweep)
   Scenario: a workspace is created and read back
     Given a workspace is created
     When it is read back
     Then its fields round-trip
 
-  # pinned: get_project_metrics_endpoint
+  # gap: sensei-core#83 — was pinned: get_project_metrics_endpoint (no test by that name; #81 sweep)
   Scenario: the workspace metrics endpoint serves the metrics
     Given a workspace with metrics
     When the metrics endpoint is called
     Then the metrics are returned
 
-  # pinned: list_project_dependencies_joins_target_name_and_folder
+  # gap: sensei-core#83 — was pinned: list_project_dependencies_joins_target_name_and_folder (no test by that name; #81 sweep)
   Scenario: workspace dependencies join their target name and folder
     Given a workspace with dependencies
     When the dependencies are listed
@@ -48,7 +48,7 @@ Feature: Workspace Window — the section panes, membership, patterns, libraries
     When it is saved
     Then the slot is validated
 
-  # pinned: merge_projects_moves_folders_sessions_memories_and_deletes_source
+  # gap: sensei-core#83 — was pinned: merge_projects_moves_folders_sessions_memories_and_deletes_source (no test by that name; #81 sweep)
   Scenario: merging workspaces moves its data and deletes the source
     Given two workspaces to merge
     When the merge runs

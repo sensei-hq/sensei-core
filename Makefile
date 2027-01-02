@@ -13,7 +13,8 @@
         test-db test-db-if-reachable test-db-apply db-backup-essential \
         ci ci-placement-floor release-core setup-hooks update clean clean-cache \
         check-relay-ratchet check-sql-in-layer check-no-fabrication check-doc-links \
-        check-ddl-grants check-ddl-comments check-tracker-docs check-jira-fields-script check-leak-guard
+        check-ddl-grants check-ddl-comments check-tracker-docs check-jira-fields-script check-leak-guard \
+        check-pins
 
 SENSEI ?= ../sensei
 DOJO ?= ../sensei-dojo
@@ -29,9 +30,9 @@ build:
 # test-fast — no database; the pre-commit hook runs it.
 # test      — everything; DB tests clone the lane's template (`make test-template`).
 
-test-fast: check-relay-ratchet check-sql-in-layer check-no-fabrication check-doc-links check-ddl-grants check-ddl-comments check-leak-guard check-tracker-docs check-jira-fields-script test-crates-fast test-db-apply
+test-fast: check-relay-ratchet check-sql-in-layer check-no-fabrication check-doc-links check-pins check-ddl-grants check-ddl-comments check-leak-guard check-tracker-docs check-jira-fields-script test-crates-fast test-db-apply
 
-test: check-sql-in-layer check-no-fabrication check-doc-links check-ddl-grants check-ddl-comments check-leak-guard check-tracker-docs check-jira-fields-script test-crates test-db-if-reachable
+test: check-sql-in-layer check-no-fabrication check-doc-links check-pins check-ddl-grants check-ddl-comments check-leak-guard check-tracker-docs check-jira-fields-script test-crates test-db-if-reachable
 
 test-crates-fast:
 	cargo test -p sensei-foundation -p sensei-model -p sensei-transcript
@@ -60,6 +61,11 @@ check-no-fabrication:
 check-doc-links:
 	@python3 scripts/check-doc-links.py --test >/dev/null
 	@python3 scripts/check-doc-links.py
+
+# Every '# pinned:' scenario reference resolves to a test that executes (#81).
+check-pins:
+	@python3 scripts/check-pins.py --test >/dev/null
+	@python3 scripts/check-pins.py
 
 # Every role the DDL grants to is a role the DDL creates (a missing one aborts a deploy).
 check-ddl-grants:

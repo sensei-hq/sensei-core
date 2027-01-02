@@ -1,6 +1,6 @@
 Feature: Analyzer — the incremental scheduler tick and enrichment contract
 
-  # pinned: projects_due_picks_new_then_only_advanced
+  # gap: sensei-core#83 — was pinned: projects_due_picks_new_then_only_advanced (no test by that name; #81 sweep)
   Scenario: the scheduler picks only workspaces with genuinely new sessions
     Given a warm daemon with several indexed workspaces
     And some workspaces have sessions newer than the persisted watermark
@@ -9,7 +9,7 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     Then only the workspaces with new sessions are due
     And the unchanged workspaces are not re-analyzed
 
-  # pinned: due_project_enqueues_analyze_and_doc_drift
+  # gap: sensei-core#83 — was pinned: due_project_enqueues_analyze_and_doc_drift (no test by that name; #81 sweep)
   Scenario: a due workspace enqueues its analysis work
     Given a workspace that is due
     When the tick resolves it
@@ -40,7 +40,7 @@ Feature: Analyzer — the incremental scheduler tick and enrichment contract
     When the global passes are ordered
     Then classification completes before aggregate tool insights
 
-  # pinned: analyze_project_enriches_sessions_and_writes_turns
+  # gap: sensei-core#83 — was pinned: analyze_project_enriches_sessions_and_writes_turns (no test by that name; #81 sweep)
   Scenario: enrichment writes turns and stamps the session atomically
     Given a session that has not been analyzed
     When analyze_project enriches it

@@ -24,7 +24,7 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When it is read back
     Then metric, repository, scope, identity, grain and value land in their own columns
 
-  # pinned: upsert_project_metric_is_idempotent
+  # gap: sensei-core#83 — was pinned: upsert_project_metric_is_idempotent (no test by that name; #81 sweep)
   Scenario: re-running a metric day never doubles history
     Given a metric day that was already written
     When the compute task runs again
@@ -67,50 +67,50 @@ Feature: Metrics & Health — registry, values, roll-ups, health and gating
     When the active set is computed
     Then neither is included
 
-  # pinned: get_project_metrics_excludes_a_retired_metric
+  # gap: sensei-core#83 — was pinned: get_project_metrics_excludes_a_retired_metric (no test by that name; #81 sweep)
   Scenario: a retired metric never renders
     Given a retired metric
     When workspace metrics are read
     Then it is absent from the results
 
-  # pinned: project_health_normalizes_by_direction_and_weight
+  # gap: sensei-core#83 — was pinned: project_health_normalizes_by_direction_and_weight (no test by that name; #81 sweep)
   Scenario: the health score normalizes by direction and weight
     Given rated metrics with weights and directions
     When the health view is derived
     Then each metric contributes by direction and weight on 0–100
 
-  # pinned: project_health_absent_when_no_components
+  # gap: sensei-core#83 — was pinned: project_health_absent_when_no_components (no test by that name; #81 sweep)
   Scenario: a repository with nothing rated has no health row
     Given a repository with no rated metrics
     When the health view is derived
     Then no row exists — honest-empty, never a zero
 
-  # pinned: project_health_count_normalization_and_target_null_excluded
+  # gap: sensei-core#83 — was pinned: project_health_count_normalization_and_target_null_excluded (no test by that name; #81 sweep)
   Scenario: counts normalize against target, and a null target excludes
     Given count and duration metrics
     When the health view is derived
     Then those without a target are excluded
 
-  # pinned: project_health_neutral_direction_excluded
+  # gap: sensei-core#83 — was pinned: project_health_neutral_direction_excluded (no test by that name; #81 sweep)
   Scenario: neutral descriptive metrics never score
     Given a neutral-direction metric
     When the health view is derived
     Then it is excluded from the score
 
-  # pinned: project_health_retired_compute_writes_no_row
+  # gap: sensei-core#83 — was pinned: project_health_retired_compute_writes_no_row (no test by that name; #81 sweep)
   Scenario: the retired health composite writes nothing
     Given the retired project_health composite in the registry
     When the health compute runs
     Then no stored health row is written
     And the score is still available as a derived view
 
-  # pinned: metric_ratings_and_project_health_score_views
+  # gap: sensei-core#83 — was pinned: metric_ratings_and_project_health_score_views (no test by that name; #81 sweep)
   Scenario: ratings and the health score are views over the store
     Given stored metric values
     When the ratings and health views are read
     Then both derive from the same value store
 
-  # pinned: get_project_ftr_absent_is_null_not_zero
+  # gap: sensei-core#83 — was pinned: get_project_ftr_absent_is_null_not_zero (no test by that name; #81 sweep)
   Scenario: an absent metric reads as null, not zero
     Given a workspace with no ftr values
     When its ftr is fetched

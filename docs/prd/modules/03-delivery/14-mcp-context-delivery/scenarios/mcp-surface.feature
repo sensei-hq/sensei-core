@@ -54,7 +54,7 @@ Feature: MCP & Context Delivery — the tool catalog, the defaults contract, and
     When it is dispatched
     Then it is proxied rather than refused
 
-  # pinned: resolve_project_matches_by_name_not_empty
+  # gap: sensei-core#83 — was pinned: resolve_project_matches_by_name_not_empty (no test by that name; #81 sweep)
   Scenario: workspace resolution matches by name, never an empty id
     Given a call carrying a workspace name
     When the workspace is resolved

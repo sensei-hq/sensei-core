@@ -98,7 +98,7 @@ Feature: Harness & CI — the built pre-commit suite and unit tests
     When it is inspected
     Then it matches the expected names
 
-  # pinned: db_url_is_well_formed
+  # gap: sensei-core#83 — was pinned: db_url_is_well_formed (no test by that name; #81 sweep)
   Scenario: the database URL is well-formed
     Given a database URL from config
     When it is validated
@@ -458,7 +458,7 @@ Feature: Harness & CI — the built pre-commit suite and unit tests
     When it is parsed and formatted
     Then it round-trips
 
-  # pinned: db_url_contains_db_name
+  # gap: sensei-core#83 — was pinned: db_url_contains_db_name (no test by that name; #81 sweep)
   Scenario: db URL contains the db name
     Given a db URL
     When it is inspected

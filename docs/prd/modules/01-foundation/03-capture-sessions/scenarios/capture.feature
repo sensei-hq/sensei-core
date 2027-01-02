@@ -18,7 +18,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     When it is added as a scan root
     Then the daemon returns an explicit error
 
-  # pinned: a_scanned_repository_records_its_project_in_the_junction
+  # gap: sensei-core#83 — was pinned: a_scanned_repository_records_its_project_in_the_junction (no test by that name; #81 sweep)
   Scenario: a scanned repository is bound to its workspace through the junction
     Given a repository under a watched root
     When it finishes scanning
@@ -54,7 +54,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     When they are enriched
     Then derived attributes come from the event payload itself
 
-  # pinned: analyze_project_enriches_sessions_and_writes_turns
+  # gap: sensei-core#83 — was pinned: analyze_project_enriches_sessions_and_writes_turns (no test by that name; #81 sweep)
   Scenario: the analyzer materialises sessions and writes turns
     Given pending assistant events
     When the analyzer tick materialises sessions
@@ -73,7 +73,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     And added files are enqueued as new scan work
     And the historical main rows stay tagged main
 
-  # pinned: session.measure posts the engine figures as a SessionMeasure event (hooks/usage.test.ts)
+  # gap: sensei-core#83 — was pinned: session.measure posts the engine figures as a SessionMeasure event (hooks/usage.test.ts) (no test by that name; #81 sweep)
   Scenario: Claude Code's usage is captured at the source by the plugin's usage mod
     Given a Claude Code session with the sensei plugin's usage mod loaded
     When a turn ends
@@ -94,7 +94,7 @@ Feature: Capture & Sessions — the four ingest paths that turn folders and assi
     And activity.sessions.metered_cost is not written
 
   # pinned: a_drained_session_measure_raises_the_session_list_cost
-  # pinned: an unreachable daemon dead-letters the event to the capture spool (hooks/usage.test.ts)
+  # gap: sensei-core#83 — was pinned: an unreachable daemon dead-letters the event to the capture spool (hooks/usage.test.ts) (no test by that name; #81 sweep)
   Scenario: a usage event that missed the daemon lands the same once drained
     Given the daemon was unreachable when a SessionMeasure was posted
     When the capture spool is drained

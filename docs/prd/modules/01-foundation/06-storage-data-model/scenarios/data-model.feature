@@ -12,7 +12,7 @@ Feature: Storage & Data Model — the schema as the single source of truth
     When the design is walked
     Then the detail lands on the walked nodes
 
-  # pinned: a_project_reads_only_its_own_schema
+  # gap: sensei-core#83 — was pinned: a_project_reads_only_its_own_schema (no test by that name; #81 sweep)
   Scenario: a schema-scoped read stays in its own workspace
     Given a workspace-scoped schema
     When a read is issued from that workspace

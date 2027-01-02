@@ -69,7 +69,7 @@ Feature: Governance & Rules — resolution, personal file, promotion, enforcemen
     Then the three default packs are adopted at the global-dojo namespace
     And the stack templates are not adopted
 
-  # pinned: mcp_proxy_knowledge_context_and_rules_resolve_by_project_name
+  # gap: sensei-core#83 — was pinned: mcp_proxy_knowledge_context_and_rules_resolve_by_project_name (no test by that name; #81 sweep)
   Scenario: rules resolve per repository through the MCP surface
     Given a repository name and its rules
     When get_rules is called through the proxy
@@ -101,7 +101,7 @@ Feature: Governance & Rules — resolution, personal file, promotion, enforcemen
     When autonomy is evaluated
     Then every autonomous action is refused unless permitted
 
-  # pinned: composes_effective_rules_in_daemon_scope_vocabulary_strongest_first
+  # gap: sensei-core#83 — was pinned: composes_effective_rules_in_daemon_scope_vocabulary_strongest_first (no test by that name; #81 sweep)
   Scenario: the constitution relays rules strongest-first in daemon vocabulary
     Given a dōjō constitution
     When it is relayed to the daemon

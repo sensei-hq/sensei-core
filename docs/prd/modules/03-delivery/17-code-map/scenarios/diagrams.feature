@@ -27,7 +27,7 @@ Feature: Code map — the diagram endpoints behind the lenses (structure, layeri
     When the zones endpoint runs
     Then it refuses rather than inventing one
 
-  # pinned: the_world_endpoint_nests_every_project_and_refuses_an_unknown_grouping
+  # gap: sensei-core#83 — was pinned: the_world_endpoint_nests_every_project_and_refuses_an_unknown_grouping (no test by that name; #81 sweep)
   Scenario: world nests every workspace and refuses an unknown grouping
     Given several workspaces
     When the world diagram is built
@@ -45,7 +45,7 @@ Feature: Code map — the diagram endpoints behind the lenses (structure, layeri
     When it is requested
     Then it is refused rather than faked
 
-  # pinned: the_callers_hop_stays_in_the_project_and_weighs_call_sites
+  # gap: sensei-core#83 — was pinned: the_callers_hop_stays_in_the_project_and_weighs_call_sites (no test by that name; #81 sweep)
   Scenario: the callers hop stays in the workspace and weighs call sites
     Given a symbol called from inside and outside the workspace
     When the callers hop runs

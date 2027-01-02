@@ -48,7 +48,7 @@ Feature: Dōjō Consoles — the built personal screens
     When its retryability is checked
     Then it is classified correctly
 
-  # pinned: relay_url_encodes_tenant_as_path_segments
+  # gap: sensei-core#83 — was pinned: relay_url_encodes_tenant_as_path_segments (no test by that name; #81 sweep)
   Scenario: the relay URL encodes the tenant as path segments
     Given a tenant key and a relay suffix
     When the relay URL is built

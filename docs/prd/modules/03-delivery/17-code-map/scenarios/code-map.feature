@@ -84,7 +84,7 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When its package is resolved
     Then it belongs to that package
 
-  # pinned: a_project_reads_only_its_own_schema
+  # gap: sensei-core#83 — was pinned: a_project_reads_only_its_own_schema (no test by that name; #81 sweep)
   Scenario: a workspace reads only its own schema
     Given two workspaces with schema entities
     When one workspace's schema is read

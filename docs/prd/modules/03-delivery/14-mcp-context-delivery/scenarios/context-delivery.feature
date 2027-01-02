@@ -18,7 +18,7 @@ Feature: MCP & Context Delivery — pack assembly, scopes and the token budget
     When GET /api/context is called
     Then the hint leads the bundle
 
-  # pinned: mcp_proxy_knowledge_context_and_rules_resolve_by_project_name
+  # gap: sensei-core#83 — was pinned: mcp_proxy_knowledge_context_and_rules_resolve_by_project_name (no test by that name; #81 sweep)
   Scenario: context and rules resolve by workspace name
     Given a workspace name rather than an id
     When context and rules are requested

@@ -12,7 +12,7 @@ Feature: Patterns & Conventions — five sources, the MCP surface, anti-patterns
     When the pattern is upserted again
     Then the existing row is updated
 
-  # pinned: pattern_upsert_merges_across_folders_in_same_project
+  # gap: sensei-core#83 — was pinned: pattern_upsert_merges_across_folders_in_same_project (no test by that name; #81 sweep)
   Scenario: instances merge across folders within a workspace
     Given the same pattern detected in different folders of one workspace
     When it is upserted

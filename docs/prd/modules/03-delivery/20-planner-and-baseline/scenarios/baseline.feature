@@ -18,7 +18,7 @@ Feature: Planner & Baseline — the runs API and the unbuilt baseline/ratchet
     When it is submitted
     Then the response is 400
 
-  # pinned: create_run_unresolvable_project_is_400
+  # gap: sensei-core#83 — was pinned: create_run_unresolvable_project_is_400 (no test by that name; #81 sweep)
   Scenario: creating a run for an unresolvable workspace is 400
     Given a workspace id that cannot be resolved
     When the run is created

@@ -12,13 +12,13 @@ Feature: Workspace Window — the Overview assembler, membership and the warn ru
     When the header is composed
     Then the default kanji is used
 
-  # pinned: dormant_project_never_warns
+  # gap: sensei-core#83 — was pinned: dormant_project_never_warns (no test by that name; #81 sweep)
   Scenario: a dormant workspace never warns
     Given a workspace with no recent sessions
     When its status is decided
     Then it never warns
 
-  # pinned: active_project_warns_on_drift_or_low_ftr
+  # gap: sensei-core#83 — was pinned: active_project_warns_on_drift_or_low_ftr (no test by that name; #81 sweep)
   Scenario: an active workspace warns on drift or low FTR
     Given a workspace with recent sessions and open drift
     When its status is decided
@@ -27,19 +27,19 @@ Feature: Workspace Window — the Overview assembler, membership and the warn ru
     When its status is decided
     Then it warns
 
-  # pinned: set_project_icon_round_trips
+  # gap: sensei-core#83 — was pinned: set_project_icon_round_trips (no test by that name; #81 sweep)
   Scenario: the workspace icon round-trips
     Given a workspace icon is set
     When the workspace is read back
     Then the icon round-trips
 
-  # pinned: project_ftr_and_quality_decode_numeric_metrics
+  # gap: sensei-core#83 — was pinned: project_ftr_and_quality_decode_numeric_metrics (no test by that name; #81 sweep)
   Scenario: the workspace FTR and quality decode from numeric metrics
     Given numeric metric columns
     When the workspace FTR and quality are read
     Then they decode from the numerics
 
-  # pinned: ftr_getters_read_project_metrics
+  # gap: sensei-core#83 — was pinned: ftr_getters_read_project_metrics (no test by that name; #81 sweep)
   Scenario: FTR getters read the workspace metrics view
     Given a workspace with an FTR reading
     When the FTR getters read it

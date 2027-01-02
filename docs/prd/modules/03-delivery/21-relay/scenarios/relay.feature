@@ -1,108 +1,108 @@
 Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
 
-  # pinned: running_run_heartbeats_and_logs
+  # gap: sensei-core#83 — was pinned: running_run_heartbeats_and_logs (no test by that name; #81 sweep)
   Scenario: a running run heartbeats and logs progress
     Given a running run with a registered plan
     When the drive loop ticks
     Then it heartbeats and logs progress
 
-  # pinned: paused_run_is_noop
+  # gap: sensei-core#83 — was pinned: paused_run_is_noop (no test by that name; #81 sweep)
   Scenario: a paused run is a no-op in the drive loop
     Given a paused run
     When the drive loop ticks
     Then it is a no-op
 
-  # pinned: terminal_run_is_noop
+  # gap: sensei-core#83 — was pinned: terminal_run_is_noop (no test by that name; #81 sweep)
   Scenario: a terminal run is a no-op in the drive loop
     Given a done or failed run
     When the drive loop ticks
     Then it is a no-op
 
-  # pinned: stalled_run_is_noop_watchdog_owns_it
+  # gap: sensei-core#83 — was pinned: stalled_run_is_noop_watchdog_owns_it (no test by that name; #81 sweep)
   Scenario: a stalled run is a no-op — the watchdog owns it
     Given a stalled run
     When the drive loop ticks
     Then it is a no-op and the watchdog handles it
 
-  # pinned: drive_config_is_truthy_for_common_true_values
+  # gap: sensei-core#83 — was pinned: drive_config_is_truthy_for_common_true_values (no test by that name; #81 sweep)
   Scenario: the drive config reads truthy for common true values
     Given SENSEI_RUN_DRIVE set to "1", "true", "yes", "on"
     When the config is read
     Then it is truthy
 
-  # pinned: short_label_is_first_line_bounded
+  # gap: sensei-core#83 — was pinned: short_label_is_first_line_bounded (no test by that name; #81 sweep)
   Scenario: the short label is the first line, bounded
     Given a multi-line goal
     When the short label is taken
     Then it is the first line, bounded
 
-  # pinned: outcome_the_exact_five_day_run_string_is_a_limit_pause
+  # gap: sensei-core#83 — was pinned: outcome_the_exact_five_day_run_string_is_a_limit_pause (no test by that name; #81 sweep)
   Scenario: the exact "5-day run" string is a limit pause
     Given agent output containing the exact five-day run message
     When the outcome is mapped
     Then it is a limit pause
 
-  # pinned: outcome_limit_supersedes_a_nonzero_exit
+  # gap: sensei-core#83 — was pinned: outcome_limit_supersedes_a_nonzero_exit (no test by that name; #81 sweep)
   Scenario: a limit supersedes a non-zero exit
     Given an agent output with a limit and a non-zero exit
     When the outcome is mapped
     Then the limit supersedes
 
-  # pinned: outcome_limit_without_parseable_time_uses_default_backoff
+  # gap: sensei-core#83 — was pinned: outcome_limit_without_parseable_time_uses_default_backoff (no test by that name; #81 sweep)
   Scenario: a limit without parseable time uses default backoff
     Given a limit message with no parseable reset time
     When the outcome is mapped
     Then the default backoff is used
 
-  # pinned: outcome_clean_exit_no_limit_is_done
+  # gap: sensei-core#83 — was pinned: outcome_clean_exit_no_limit_is_done (no test by that name; #81 sweep)
   Scenario: a clean exit with no limit is done
     Given an agent output with exit 0 and no limit
     When the outcome is mapped
     Then it is done
 
-  # pinned: outcome_timeout_is_stalled
+  # gap: sensei-core#83 — was pinned: outcome_timeout_is_stalled (no test by that name; #81 sweep)
   Scenario: a timeout is stalled
     Given an agent output that timed out
     When the outcome is mapped
     Then it is stalled
 
-  # pinned: outcome_nonzero_exit_no_limit_is_flagged
+  # gap: sensei-core#83 — was pinned: outcome_nonzero_exit_no_limit_is_flagged (no test by that name; #81 sweep)
   Scenario: a non-zero exit with no limit is flagged
     Given an agent output with non-zero exit and no limit
     When the outcome is mapped
     Then it is flagged
 
-  # pinned: enabled_drive_with_stub_emits_feature_started_then_done
+  # gap: sensei-core#83 — was pinned: enabled_drive_with_stub_emits_feature_started_then_done (no test by that name; #81 sweep)
   Scenario: enabled drive with a stub emits feature started then done
     Given SENSEI_RUN_DRIVE=1 and a stub agent
     When the drive runs
     Then it emits feature started then done
 
-  # pinned: enabled_drive_blocked_by_ask_always_author_stance
+  # gap: sensei-core#83 — was pinned: enabled_drive_blocked_by_ask_always_author_stance (no test by that name; #81 sweep)
   Scenario: enabled drive blocked by ask — always author stance
     Given the author stance is enforced
     When the drive asks
     Then it blocks
 
-  # pinned: enabled_drive_without_project_flags_and_does_not_spawn
+  # gap: sensei-core#83 — was pinned: enabled_drive_without_project_flags_and_does_not_spawn (no test by that name; #81 sweep)
   Scenario: enabled drive without a workspace flags and does not spawn
     Given a run with no workspace
     When the drive runs
     Then it flags and does not spawn
 
-  # pinned: enabled_drive_with_empty_goal_flags
+  # gap: sensei-core#83 — was pinned: enabled_drive_with_empty_goal_flags (no test by that name; #81 sweep)
   Scenario: enabled drive with an empty goal flags
     Given a run with an empty goal
     When the drive runs
     Then it flags
 
-  # pinned: enabled_drive_nonzero_exit_flags_and_stays_running
+  # gap: sensei-core#83 — was pinned: enabled_drive_nonzero_exit_flags_and_stays_running (no test by that name; #81 sweep)
   Scenario: enabled drive with non-zero exit flags and stays running
     Given a stub agent that exits non-zero
     When the drive runs
     Then it flags and the run stays running
 
-  # pinned: limit_stub_script
+  # gap: sensei-core#83 — was pinned: limit_stub_script (no test by that name; #81 sweep)
   Scenario: the limit stub script emits limit strings
     Given the limit stub script
     When it is run
@@ -126,19 +126,19 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When the watchdog checks
     Then it is fresh
 
-  # pinned: stalled_with_fresh_heartbeat_stays_stalled
+  # gap: sensei-core#83 — was pinned: stalled_with_fresh_heartbeat_stays_stalled (no test by that name; #81 sweep)
   Scenario: a stalled run with a fresh heartbeat stays stalled
     Given a stalled run with a fresh heartbeat
     When the watchdog checks
     Then it stays stalled
 
-  # pinned: stalled_and_heartbeat_stale_recovers_while_under_the_cap
+  # gap: sensei-core#83 — was pinned: stalled_and_heartbeat_stale_recovers_while_under_the_cap (no test by that name; #81 sweep)
   Scenario: a stalled run with a stale heartbeat recovers while under the cap
     Given a stalled run with stale heartbeat and recoveries < 3
     When the watchdog checks
     Then it recovers
 
-  # pinned: stalled_and_heartbeat_stale_crashes_at_and_over_the_cap
+  # gap: sensei-core#83 — was pinned: stalled_and_heartbeat_stale_crashes_at_and_over_the_cap (no test by that name; #81 sweep)
   Scenario: a stalled run with a stale heartbeat crashes at/over the cap
     Given a stalled run with stale heartbeat and recoveries >= 3
     When the watchdog checks
@@ -402,37 +402,37 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When they are inspected
     Then they are structured
 
-  # pinned: relay_run_status_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: relay_run_status_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: relay run status DB strings match the DDL enum
     Given the RelayRunStatus enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # pinned: segment_state_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: segment_state_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: segment state DB strings match the DDL enum
     Given the SegmentState enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # pinned: gate_severity_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: gate_severity_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: gate severity DB strings match the DDL enum
     Given the GateSeverity enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # pinned: relay_inbox_kind_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: relay_inbox_kind_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: relay inbox kind DB strings match the DDL enum
     Given the RelayInboxKind enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # pinned: relay_message_direction_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: relay_message_direction_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: relay message direction DB strings match the DDL enum
     Given the RelayMessageDirection enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # pinned: relay_inbox_status_db_strings_match_ddl
+  # gap: sensei-core#83 — was pinned: relay_inbox_status_db_strings_match_ddl (no test by that name; #81 sweep)
   Scenario: relay inbox status DB strings match the DDL enum
     Given the RelayInboxStatus enum
     When the DB strings are compared to the DDL
@@ -444,55 +444,55 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When they are tested
     Then they work
 
-  # pinned: session_update_round_trips_and_omits_none
+  # gap: sensei-core#83 — was pinned: session_update_round_trips_and_omits_none (no test by that name; #81 sweep)
   Scenario: session update round-trips and omits None
     Given a session update with some None fields
     When it round-trips
     Then the None fields are omitted
 
-  # pinned: segment_round_trips_phase_and_gate
+  # gap: sensei-core#83 — was pinned: segment_round_trips_phase_and_gate (no test by that name; #81 sweep)
   Scenario: a segment round-trips with phase and gate
     Given a segment with phase and gate
     When it round-trips
     Then they are preserved
 
-  # pinned: segment_carries_plan_metadata_and_omits_none
+  # gap: sensei-core#83 — was pinned: segment_carries_plan_metadata_and_omits_none (no test by that name; #81 sweep)
   Scenario: a segment carries plan metadata and omits None
     Given a segment with plan metadata and None fields
     When it round-trips
     Then the metadata is preserved and None fields omitted
 
-  # pinned: inbox_item_round_trips_and_defaults_pending
+  # gap: sensei-core#83 — was pinned: inbox_item_round_trips_and_defaults_pending (no test by that name; #81 sweep)
   Scenario: an inbox item round-trips and defaults to pending
     Given an inbox item
     When it round-trips
     Then it defaults to pending
 
-  # pinned: inbox_pull_round_trips_with_cursor
+  # gap: sensei-core#83 — was pinned: inbox_pull_round_trips_with_cursor (no test by that name; #81 sweep)
   Scenario: an inbox pull round-trips with a cursor
     Given an inbox pull with a cursor
     When it round-trips
     Then the cursor is preserved
 
-  # pinned: reply_round_trips
+  # gap: sensei-core#83 — was pinned: reply_round_trips (no test by that name; #81 sweep)
   Scenario: a reply round-trips
     Given a reply
     When it round-trips
     Then it is preserved
 
-  # pinned: inbox_ack_round_trips
+  # gap: sensei-core#83 — was pinned: inbox_ack_round_trips (no test by that name; #81 sweep)
   Scenario: an inbox ack round-trips
     Given an inbox ack
     When it round-trips
     Then it is preserved
 
-  # pinned: session_ack_round_trips
+  # gap: sensei-core#83 — was pinned: session_ack_round_trips (no test by that name; #81 sweep)
   Scenario: a session ack round-trips
     Given a session ack
     When it round-trips
     Then it is preserved
 
-  # pinned: segments_publish_round_trips
+  # gap: sensei-core#83 — was pinned: segments_publish_round_trips (no test by that name; #81 sweep)
   Scenario: segments publish round-trips
     Given segments to publish
     When they round-trip

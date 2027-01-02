@@ -51,7 +51,7 @@ Feature: Traceability & Doc Drift — scanning, confidence tiers, apply-fix, lin
     Then the drift flags
     And when the symbol returns the flag resolves
 
-  # pinned: rejects_bad_project_id_payload
+  # gap: sensei-core#83 — was pinned: rejects_bad_project_id_payload (no test by that name; #81 sweep)
   Scenario: a bad scan payload is rejected, not silently accepted
     Given a malformed workspace id in the scan request
     When the scan task runs
@@ -87,7 +87,7 @@ Feature: Traceability & Doc Drift — scanning, confidence tiers, apply-fix, lin
     When the index audit runs
     Then all classes are repaired in one convergence pass
 
-  # pinned: active_project_warns_on_drift_or_low_ftr
+  # gap: sensei-core#83 — was pinned: active_project_warns_on_drift_or_low_ftr (no test by that name; #81 sweep)
   Scenario: the workspace overview surfaces a drift stat
     Given a workspace with open drift items
     When the overview is composed

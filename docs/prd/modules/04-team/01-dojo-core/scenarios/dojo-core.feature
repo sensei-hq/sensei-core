@@ -12,7 +12,7 @@ Feature: Dōjō Core — membership, routing, federation and governance resoluti
     When the Dōjō URL is derived
     Then it joins them without a double slash
 
-  # pinned: dojo_run_url_builds_the_auth_gated_run_detail_link
+  # gap: sensei-core#83 — was pinned: dojo_run_url_builds_the_auth_gated_run_detail_link (no test by that name; #81 sweep)
   Scenario: the Dōjō run URL builds the auth-gated run detail link
     Given a run ID and a tenant
     When the run URL is built
@@ -96,7 +96,7 @@ Feature: Dōjō Core — membership, routing, federation and governance resoluti
     When the binding is inferred
     Then it fails closed (routes nowhere)
 
-  # pinned: employer_bound_project_ignores_a_client_membership_elsewhere
+  # gap: sensei-core#83 — was pinned: employer_bound_project_ignores_a_client_membership_elsewhere (no test by that name; #81 sweep)
   Scenario: an employer-bound workspace ignores a client membership elsewhere
     Given a workspace bound to an employer Dōjō, and the user has a client membership for another repo
     When the binding is inferred for the employer-bound workspace
@@ -150,7 +150,7 @@ Feature: Dōjō Core — membership, routing, federation and governance resoluti
     When the anonymizer runs
     Then they are all stripped
 
-  # pinned: client_and_person_and_project_are_stripped
+  # gap: sensei-core#83 — was pinned: client_and_person_and_project_are_stripped (no test by that name; #81 sweep)
   Scenario: client, person, and workspace identifiers are stripped
     Given text with client names, person names, workspace names
     When the anonymizer runs
@@ -168,19 +168,19 @@ Feature: Dōjō Core — membership, routing, federation and governance resoluti
     When the anonymizer runs
     Then it is flagged as residual risk
 
-  # pinned: composes_effective_rules_in_daemon_scope_vocabulary_strongest_first
+  # gap: sensei-core#83 — was pinned: composes_effective_rules_in_daemon_scope_vocabulary_strongest_first (no test by that name; #81 sweep)
   Scenario: the effective rules compose in daemon scope vocabulary, strongest first
     Given rules at multiple scopes with different enforcement
     When they are resolved
     Then the daemon-scope vocabulary orders them strongest first
 
-  # pinned: dedup_records_the_discarded_weaker_duplicate_as_a_conflict
+  # gap: sensei-core#83 — was pinned: dedup_records_the_discarded_weaker_duplicate_as_a_conflict (no test by that name; #81 sweep)
   Scenario: dedup records the discarded weaker duplicate as a conflict
     Given two rules with the same content but different enforcement
     When they are deduped
     Then the weaker is discarded and recorded as a conflict
 
-  # pinned: skips_empty_content
+  # gap: sensei-core#83 — was pinned: skips_empty_content (no test by that name; #81 sweep)
   Scenario: rules with empty content are skipped
     Given a rule with empty content
     When resolution runs
@@ -213,19 +213,19 @@ Feature: Dōjō Core — membership, routing, federation and governance resoluti
     When should_gate is checked
     Then it returns false
 
-  # pinned: decision_deny_only_on_explicit_deny
+  # gap: sensei-core#83 — was pinned: decision_deny_only_on_explicit_deny (no test by that name; #81 sweep)
   Scenario: the gate decision denies only on explicit deny
     Given a gate decision that is not explicit deny
     When the decision is evaluated
     Then it does not deny
 
-  # pinned: decision_allow_on_approve_or_anything_else
+  # gap: sensei-core#83 — was pinned: decision_allow_on_approve_or_anything_else (no test by that name; #81 sweep)
   Scenario: the gate decision allows on approve or anything else
     Given a gate decision of approve or any non-deny value
     When the decision is evaluated
     Then it allows
 
-  # pinned: decision_allow_on_none_timeout
+  # gap: sensei-core#83 — was pinned: decision_allow_on_none_timeout (no test by that name; #81 sweep)
   Scenario: the gate decision allows on none/timeout
     Given a gate decision of none or a timeout
     When the decision is evaluated
