@@ -172,6 +172,18 @@ mod tests {
         assert_eq!(back.modules["relay-crews"].state, "on");
     }
 
+    /// Fail-closed reads (#86): an unknown module, or a state that is not
+    /// exactly "on", reads as off — never as a default-on.
+    #[test]
+    fn unknown_module_and_unknown_state_read_as_off() {
+        let mut m = sample();
+        assert!(module_on(&m, "relay-crews"));
+        assert!(!module_on(&m, "trackers"));
+        assert!(!module_on(&m, "no-such-module"));
+        m.modules.get_mut("relay-crews").unwrap().state = "yes".to_string();
+        assert!(!module_on(&m, "relay-crews"), "a non-\"on\" state is off");
+    }
+
     #[test]
     fn tampered_manifest_fails_verification() {
         let (sk, vk) = test_keypair();
