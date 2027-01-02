@@ -116,11 +116,11 @@ pub(crate) fn parse_lcov_by_file(report: &str) -> Vec<(String, i64, i64)> {
     let mut path = String::new();
     let (mut lh, mut lf, mut da_total, mut da_hit) = (0i64, 0i64, 0i64, 0i64);
     let flush = |path: &mut String,
-                     lh: &mut i64,
-                     lf: &mut i64,
-                     da_total: &mut i64,
-                     da_hit: &mut i64,
-                     out: &mut Vec<(String, i64, i64)>| {
+                 lh: &mut i64,
+                 lf: &mut i64,
+                 da_total: &mut i64,
+                 da_hit: &mut i64,
+                 out: &mut Vec<(String, i64, i64)>| {
         if !path.is_empty() || *lf > 0 || *da_total > 0 {
             let (hit, found) = if *lf > 0 { (*lh, *lf) } else { (*da_hit, *da_total) };
             out.push((std::mem::take(path), hit, found));
