@@ -150,13 +150,13 @@ Feature: Code map — the graph reads, levels, grouping and lenses
     When its tests are read
     Then both are stated
 
-  # gap: sensei-core#98 (workspace-corpus ratchet harness, #[ignore]d measurement)
+  # pinned: fixture_first_party_edges_name_held_declarations
   Scenario: every first-party edge names a declaration this scan holds
     Given a scan with first-party edges
     When the scan is accepted
     Then every first-party edge names a declaration the scan holds
 
-  # gap: sensei-core#98 (workspace-corpus ratchet harness, #[ignore]d measurement)
+  # pinned: fixture_declarations_mint_distinct_identities
   Scenario: no two declarations share one identity
     Given a scan with declarations
     When identities are minted

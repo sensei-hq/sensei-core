@@ -1463,3 +1463,116 @@ fn every_source_node_is_reached_by_a_test_and_then_by_other_source() {
     let per = reachability::two_barriers(&units);
     assert!(per.values().map(|t| t.nodes).sum::<usize>() > 0, "no source nodes at all");
 }
+
+// ── Bounded fixture invariants (sensei-core#98) ─────────────────────────
+// The two whole-corpus ratchet harnesses above are #[ignore]d measurements
+// (whole-workspace scans, too costly for every CI run). Their INVARIANTS
+// also hold over the vendored bar fixtures — a bounded corpus that runs
+// in CI on every push, so a walk change that starts minting colliding
+// identities or dangling first-party edges fails immediately instead of
+// at the next nightly measurement. The ignored harnesses remain the
+// whole-corpus ratchet; these are their CI teeth.
+
+/// Read every vendored bar fixture package the way `the_common_bar_holds`
+/// does: one batch per top-level fixture directory, package named by the
+/// directory, paths relative to the fixtures root.
+fn fixture_batches() -> Vec<(String, Vec<crate::quality::corpus::Read>)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bar");
+    let mut batches = Vec::new();
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .expect("bar fixtures exist")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let package = dir.file_name().expect("fixture dir named").to_string_lossy().into_owned();
+        let mut files: Vec<(String, String)> = Vec::new();
+        let mut stack = vec![dir.clone()];
+        while let Some(d) = stack.pop() {
+            for entry in std::fs::read_dir(&d).expect("fixture dir reads") {
+                let entry = entry.expect("fixture entry reads");
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(text) = std::fs::read_to_string(&path) {
+                    let rel = path
+                        .strip_prefix(&root)
+                        .expect("fixture under root")
+                        .to_string_lossy()
+                        .into_owned();
+                    files.push((rel, text));
+                }
+            }
+        }
+        files.sort();
+        assert!(!files.is_empty(), "fixture package {package} holds no files");
+        batches.push((package.clone(), crate::quality::bar::read_files(&package, &files)));
+    }
+    batches
+}
+
+#[test]
+fn fixture_declarations_mint_distinct_identities() {
+    let mut declarations = 0usize;
+    for (package, reads) in fixture_batches() {
+        let mut minted: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for read in &reads {
+            for symbol in &read.facts.symbols {
+                declarations += 1;
+                minted
+                    .entry(symbol.fqn.as_str())
+                    .or_default()
+                    .push(format!("{}:{}", read.path, symbol.span.start_line));
+            }
+        }
+        let colliding: Vec<(&&str, &Vec<String>)> =
+            minted.iter().filter(|(_, sites)| sites.len() > 1).collect();
+        assert!(
+            colliding.is_empty(),
+            "{package}: {} identities minted twice: {:?}",
+            colliding.len(),
+            colliding.iter().take(5).collect::<Vec<_>>()
+        );
+    }
+    assert!(declarations > 0, "the fixtures minted nothing — vacuous");
+}
+
+#[test]
+fn fixture_first_party_edges_name_held_declarations() {
+    let mut checked = 0usize;
+    for (package, reads) in fixture_batches() {
+        let declared: BTreeSet<&str> =
+            reads.iter().flat_map(|r| r.facts.symbols.iter().map(|s| s.fqn.as_str())).collect();
+        let mut dangling: Vec<String> = Vec::new();
+        for read in &reads {
+            let targets = read
+                .facts
+                .references
+                .iter()
+                .map(|r| &r.target)
+                .chain(read.facts.relations.iter().map(|r| &r.parent));
+            for target in targets {
+                let Resolution::Resolved { fqn, .. } = target else { continue };
+                // Externals name a package the scan never opens — no
+                // declaration of ours could confirm one (R5).
+                if let Ok(parsed) = sensei_model::model::code_graph::fqn::parse(fqn.as_str())
+                    && parsed.origin == sensei_model::model::code_graph::fqn::Origin::Lib
+                {
+                    continue;
+                }
+                checked += 1;
+                if !declared.contains(fqn.as_str()) {
+                    dangling.push(fqn.as_str().to_string());
+                }
+            }
+        }
+        assert!(
+            dangling.is_empty(),
+            "{package}: {} resolved first-party edges name declarations this scan does not hold (first: {:?})",
+            dangling.len(),
+            dangling.first()
+        );
+    }
+    assert!(checked > 0, "no resolved first-party edges checked — vacuous");
+}
