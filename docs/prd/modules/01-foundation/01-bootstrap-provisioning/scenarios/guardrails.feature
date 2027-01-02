@@ -53,6 +53,23 @@ Feature: Resource guardrails — the daemon refuses work it cannot finish safely
     And a keep setting of zero still protects the newest backup
     And keeping more than exist candidates nothing
 
+  # pinned: prune_backups_deletes_only_candidates_and_reports
+  # pinned: prune_backups_names_failures_instead_of_masking
+  Scenario: prune execution deletes only candidates and reports every outcome
+    Given five backups on disk and a keep-newest of three
+    When pruning runs
+    Then the two oldest are removed and their bytes reported freed
+    And the three kept backups remain on disk
+    And a removal that fails is named in the report, never swallowed
+    And a missing backups directory reports empty, not error
+
+  # pinned: only_critical_defers_indexing
+  Scenario: only a Critical guardrail defers indexing
+    Given an assessed free-space level
+    When the deferral decision is taken
+    Then indexing defers at Critical and only at Critical
+    And capture paths never consult this decision (capture never defers)
+
   # gap: sensei-core#53
   Scenario: the user is told, in the surface they are looking at, why work paused
     Given a scan paused by a guardrail while the user watches the setup page
