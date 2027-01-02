@@ -323,7 +323,7 @@ async fn run_pass(
 ///
 /// Separate from the cycle so the cycle is reachable in a test: token resolution
 /// needs the real Keychain, and everything after it does not.
-async fn persona_token(persona: &str) -> Result<String, AuthError> {
+pub(crate) async fn persona_token(persona: &str) -> Result<String, AuthError> {
     live_access_token(persona).await
 }
 

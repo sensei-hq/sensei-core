@@ -16,3 +16,4 @@
 {"name":"tracker_sync","enabled":true,"interval_secs":1800,"modified_at":"2026-10-16"}
 {"name":"builds_reclaim","enabled":true,"interval_secs":86400,"modified_at":"2026-12-14"}
 {"name":"builds_link","enabled":true,"interval_secs":86400,"modified_at":"2026-12-14"}
+{"name":"targets_sync","enabled":true,"interval_secs":3600,"modified_at":"2026-12-31"}

@@ -37,6 +37,7 @@ pub const SCHEDULABLE: &[&str] = &[
     "log_prune",
     "metrics",
     "reconcile",
+    "targets_sync",
     "tracker_sync",
     "watchdog",
 ];

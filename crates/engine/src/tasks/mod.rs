@@ -49,6 +49,7 @@ pub mod retention;
 pub mod retry;
 pub mod schema_deploy;
 pub mod session_signals;
+pub mod targets_sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod ticker;

@@ -226,6 +226,52 @@ pub struct RepoWorkspaceInput<'a> {
 }
 
 /// `GET /v1/t/{tenant_key}/toggles/overrides` on a dōjō.
+/// One resolution context for the target resolver (TG3/TG5, #113/#115):
+/// a dōjō repository plus optional sprint / task-type / task keys.
+#[derive(Debug, Clone, Serialize)]
+pub struct TargetContextInput {
+    pub repository_id: uuid::Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprint_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
+}
+
+/// One resolved target row from `dojo.targets_resolve_batch`, tagged with
+/// the 0-based index of its context in the request.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct ResolvedTarget {
+    pub context_index: usize,
+    pub target_id: uuid::Uuid,
+    pub level: String,
+    pub metric_key: String,
+    pub paths: Option<Vec<String>>,
+    pub threshold: f64,
+    pub comparator: String,
+    pub mode: String,
+    pub ratchet: bool,
+    pub delta_scoped: bool,
+    pub min_coverage: Option<f64>,
+    pub unit: Option<String>,
+    pub source_label: Option<String>,
+    pub set_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub note: Option<String>,
+    pub entitled: bool,
+    pub reason_code: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TargetsResolveResponse {
+    targets: Vec<ResolvedTarget>,
+}
+
+/// `POST /v1/t/{tenant_key}/targets/resolve`
+pub fn targets_resolve_url(dojo_url: &str, tenant_key: &str) -> String {
+    format!("{}/v1/t/{tenant_key}/targets/resolve", dojo_url.trim_end_matches('/'))
+}
+
 pub fn toggle_overrides_url(dojo_url: &str, tenant_key: &str) -> String {
     format!("{}/v1/t/{tenant_key}/toggles/overrides", dojo_url.trim_end_matches('/'))
 }
@@ -423,6 +469,19 @@ pub trait UserPlane: Send + Sync {
         source: uuid::Uuid,
     ) -> Result<(), DeliveryError>;
 
+    /// Resolve effective targets for many contexts in ONE call (TG3
+    /// batch, #113): `POST /v1/t/{tenant_key}/targets/resolve`. The
+    /// default refuses — a plane that has not implemented the route must
+    /// fail loudly (the sync records the error), never answer empty.
+    async fn targets_resolve_batch(
+        &self,
+        _token: &str,
+        _tenant_key: &str,
+        _contexts: &[TargetContextInput],
+    ) -> Result<Vec<ResolvedTarget>, String> {
+        Err("this dōjō plane cannot resolve targets yet".to_string())
+    }
+
     /// The dōjō this plane talks to — for log lines that must name it
     /// (sync-hardening F8: the legacy-complement warn; the cycle-complete
     /// line). Sync, because it is configuration, not a call.
@@ -588,6 +647,20 @@ impl UserPlane for HttpUserPlane {
     async fn toggle_overrides(&self, token: &str, tenant_key: &str) -> Result<String, String> {
         let req = crate::http::http_client().get(toggle_overrides_url(&self.dojo_url, tenant_key));
         send(req, token, "toggle overrides").await
+    }
+    async fn targets_resolve_batch(
+        &self,
+        token: &str,
+        tenant_key: &str,
+        contexts: &[TargetContextInput],
+    ) -> Result<Vec<ResolvedTarget>, String> {
+        let body = serde_json::json!({ "contexts": contexts });
+        let req = crate::http::http_client()
+            .post(targets_resolve_url(&self.dojo_url, tenant_key))
+            .json(&body);
+        let text = send(req, token, "targets resolve").await?;
+        let decoded: TargetsResolveResponse = decode("targets resolve", &text)?;
+        Ok(decoded.targets)
     }
     async fn preferences(&self, token: &str) -> Result<super::glyph_sync::GlyphPref, String> {
         let req = crate::http::http_client().get(endpoint(&self.dojo_url, "preferences"));
