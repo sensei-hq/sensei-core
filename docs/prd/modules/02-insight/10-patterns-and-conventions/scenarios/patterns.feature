@@ -86,7 +86,8 @@ Feature: Patterns & Conventions — five sources, the MCP surface, anti-patterns
     When the codebase recognisers run
     Then design patterns present in the code are detected
 
-  # gap: sensei-core#110 (M10)
+  # pinned: extract_pattern_entries_finds_pattern_sections_and_dedupes
+  # pinned: library_pattern_entries_round_trip
   Scenario: library patterns are ingested when a library is added
     Given a library with a patterns section
     When add_library ingests it

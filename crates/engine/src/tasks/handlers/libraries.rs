@@ -364,6 +364,44 @@ pub async fn index_library(ctx: &TaskContext, task: &Task) -> Result<u32, String
         }
     }
 
+    // Pattern entries (M10, #110): patterns-section docs ALSO land as
+    // separately retrievable pages (component='patterns') so
+    // match_pattern can surface library patterns beside workspace
+    // detections. Failures warn per entry — pages already stored stay.
+    let pattern_entries = sensei_indexer::lib_indexer::extract_pattern_entries(&pages);
+    let mut patterns_stored = 0u32;
+    for entry in &pattern_entries {
+        let (url, local_path) = if entry.source_type == "local" {
+            (None, Some(entry.location.as_str()))
+        } else {
+            (Some(entry.location.as_str()), None)
+        };
+        match ctx
+            .pg()
+            .upsert_library_page(&LibraryPageRow {
+                library_id: &lib_id,
+                title: &entry.name,
+                url,
+                local_path,
+                description: Some(&entry.summary),
+                content: Some(&entry.content),
+                source_type: entry.source_type,
+                component: Some("patterns"),
+                package_name: None,
+                version: None,
+            })
+            .await
+        {
+            Ok(_) => patterns_stored += 1,
+            Err(e) => {
+                tracing::warn!(error = %e, pattern = %entry.name, "index_library: store pattern entry failed")
+            }
+        }
+    }
+    if patterns_stored > 0 {
+        tracing::info!(library = %lib_name, patterns_stored, "index_library: pattern entries indexed");
+    }
+
     if let Err(e) = ctx.pg().update_library_page_count(&lib_id).await {
         tracing::warn!(error = %e, lib = %lib_name, "index_library: update_library_page_count failed");
     }

@@ -1361,6 +1361,29 @@ impl PgStore {
         Ok(())
     }
 
+    /// Pattern entries extracted from a library's docs at ingest
+    /// (M10, sensei-core#110): pages stored with
+    /// `component = 'patterns'`, newest library version only.
+    /// Returns `(name, description, body snippet)`.
+    pub async fn list_library_pattern_entries(
+        &self,
+        library_id: &uuid::Uuid,
+    ) -> Result<Vec<(String, Option<String>, String)>, String> {
+        sqlx_core::query_as::query_as(
+            "SELECT c.name, c.description, left(c.body, 400)
+               FROM sensei.library_content c
+               JOIN sensei.library_versions lv ON lv.id = c.library_version_id AND lv.is_latest
+              WHERE lv.library_id = $1
+                AND c.kind = 'page'::sensei.library_content_kind
+                AND c.component = 'patterns'
+              ORDER BY c.name",
+        )
+        .bind(library_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
     pub async fn upsert_library_page(
         &self,
         row: &LibraryPageRow<'_>,

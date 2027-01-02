@@ -1057,6 +1057,77 @@ pub struct ResolvedPage {
     pub source_type: &'static str,
 }
 
+/// One pattern entry extracted from a library's documentation
+/// (M10, sensei-core#110): a patterns-section doc, ready to store as
+/// a separately retrievable page (`component = 'patterns'`) so
+/// `match_pattern` can surface library patterns beside workspace
+/// detections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PatternEntry {
+    pub name: String,
+    pub summary: String,
+    pub content: String,
+    pub location: String,
+    pub source_type: &'static str,
+}
+
+/// Extract pattern entries from resolved pages. A page qualifies when
+/// its title or component names patterns (case-insensitive contains
+/// "pattern"); the entry name is the component when present, else the
+/// title, with a leading `Patterns:`/`Pattern:` label stripped.
+/// Deduped by name (first wins). Pure — the caller stores entries.
+pub fn extract_pattern_entries(pages: &[ResolvedPage]) -> Vec<PatternEntry> {
+    fn clean_name(raw: &str) -> String {
+        let s = raw.trim();
+        let lower = s.to_ascii_lowercase();
+        for prefix in ["patterns:", "pattern:", "patterns -", "pattern -"] {
+            if let Some(rest) = lower.strip_prefix(prefix) {
+                let _ = rest;
+                return s[prefix.len()..].trim().to_string();
+            }
+        }
+        // Bare leading word ("Patterns Foo" / "Pattern Foo"): strip only
+        // when a separator follows, never inside a longer word.
+        for word in ["patterns", "pattern"] {
+            if let Some(rest) = lower.strip_prefix(word)
+                && (rest.is_empty() || rest.starts_with([' ', '-', ':']))
+            {
+                return s[word.len()..].trim_start_matches([' ', '-', ':']).trim().to_string();
+            }
+        }
+        s.to_string()
+    }
+
+    let mut out: Vec<PatternEntry> = Vec::new();
+    for page in pages {
+        let marked = page.doc.title.to_ascii_lowercase().contains("pattern")
+            || page
+                .doc
+                .component
+                .as_deref()
+                .is_some_and(|c| c.to_ascii_lowercase().contains("pattern"));
+        if !marked {
+            continue;
+        }
+        let raw = page.doc.component.as_deref().unwrap_or(&page.doc.title);
+        let mut name = clean_name(raw);
+        if name.is_empty() {
+            name = page.doc.title.trim().to_string();
+        }
+        if out.iter().any(|e: &PatternEntry| e.name == name) {
+            continue;
+        }
+        out.push(PatternEntry {
+            name,
+            summary: page.doc.summary.clone(),
+            content: page.doc.content.clone(),
+            location: page.location.clone(),
+            source_type: page.source_type,
+        });
+    }
+    out
+}
+
 /// Resolve a [`LibSource`] to a set of storable pages (fetch + parse). Async
 /// because website/GitHub sources hit the network; local is filesystem-only.
 pub async fn resolve_library_pages(
@@ -1701,5 +1772,35 @@ See [cli.txt](/llms/cli.txt) — CLI reference
             "cli top-level component"
         );
         assert!(docs.iter().any(|d| d.component.is_none()), "index overview");
+    }
+
+    fn resolved(title: &str, component: Option<&str>) -> ResolvedPage {
+        ResolvedPage {
+            doc: ParsedDoc {
+                title: title.into(),
+                summary: "sum".into(),
+                content: "body".into(),
+                component: component.map(str::to_string),
+            },
+            location: "https://example.test/docs".into(),
+            source_type: "llms.txt",
+        }
+    }
+
+    #[test]
+    fn extract_pattern_entries_finds_pattern_sections_and_dedupes() {
+        let pages = vec![
+            resolved("Getting Started", Some("intro")),
+            resolved("Patterns", Some("Patterns: Repository")),
+            resolved("Patterns: Repository", None),
+            resolved("The Patternsmith Guide", None),
+        ];
+        let entries = extract_pattern_entries(&pages);
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Repository", "The Patternsmith Guide"],
+            "label stripped; duplicate Repository deduped; Patternsmith (pattern inside a word) kept whole"
+        );
     }
 }

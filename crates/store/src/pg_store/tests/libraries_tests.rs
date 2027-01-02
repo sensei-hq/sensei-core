@@ -719,3 +719,48 @@ async fn every_manifest_ecosystem_is_a_library_ecosystem() {
         .collect();
     assert!(missing.is_empty(), "not library ecosystems: {missing:?}");
 }
+
+#[tokio::test]
+async fn library_pattern_entries_round_trip() {
+    // M10/#110: pattern entries stored as component='patterns' pages
+    // list back for match_pattern; ordinary pages do not appear.
+    let s = pg_store().await;
+    let id = s
+        .upsert_library(&crate::pg_store::LibraryRow {
+            name: &format!("_test:patlib-{}", uuid::Uuid::new_v4()),
+            ecosystem: "cargo",
+            version: Some("1.0"),
+            description: None,
+            source_type: None,
+            base_url: None,
+        })
+        .await
+        .unwrap();
+    let page = |title: &'static str, component: Option<&'static str>| {
+        let s = &s;
+        async move {
+            s.upsert_library_page(&crate::pg_store::LibraryPageRow {
+                library_id: &id,
+                title,
+                url: Some("https://example.test"),
+                local_path: None,
+                description: Some("sum"),
+                content: Some("body"),
+                source_type: "llms.txt",
+                component,
+                package_name: None,
+                version: None,
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let _normal = page("Getting Started", None).await;
+    let _entry = page("Repository", Some("patterns")).await;
+
+    let entries = s.list_library_pattern_entries(&id).await.unwrap();
+    assert_eq!(entries.len(), 1, "only the patterns page lists: {entries:?}");
+    assert_eq!(entries[0].0, "Repository");
+
+    s.delete_library(&id).await.unwrap();
+}
