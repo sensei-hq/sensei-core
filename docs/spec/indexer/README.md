@@ -264,8 +264,10 @@ because the two mint different identities.
 | c | yes | **yes** (`.c`/`.h` only) | **deleted** — detection entry only |
 | kotlin | yes | **yes** (measured residue: 39 colliding identities ratchet, two shapes open) | **deleted** — detection entry only |
 | sql | yes — **T-SQL + PostgreSQL** | **yes** | **deleted** — detection entry only |
+| markdown | yes | **yes** (md/mdx) | **narrowed** — rst/adoc/txt stay on the v1 doc processor |
 | swift | **no** | no | live |
-| **c++** (`.cpp`/`.hpp`/`.cc`) | **no** | no | **no entry at all** |
+| **c++** (`.cpp`/`.hpp`/`.cc`) | **no** | no | **no entry at all** — restore-or-scope-out: sensei-core#91 |
+| go | **no** | no | detection only — **no parser exists** (additive cutover: sensei-core#92) |
 
 **Additive vs cutover.** C# and PHP are the two entries that were never a
 cutover: `crate::languages` has never held a parser for either, so nothing was
