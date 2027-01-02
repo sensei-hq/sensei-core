@@ -79,32 +79,34 @@ Feature: Patterns & Conventions — five sources, the MCP surface, anti-patterns
     When the MCP tools are invoked
     Then the query and name arguments are passed through
 
-  # gap: sensei-core#103 (M10)
+  # pinned: detects_repository_factory_singleton_observer_and_strategy
+  # pinned: design_patterns_detected_from_a_large_graph
   Scenario: codebase design patterns are detected from the graph
     Given a workspace whose code graph has > 1000 nodes
     When the codebase recognisers run
     Then design patterns present in the code are detected
 
-  # gap: sensei-core#103 (M10)
+  # gap: sensei-core#110 (M10)
   Scenario: library patterns are ingested when a library is added
     Given a library with a patterns section
     When add_library ingests it
     Then its patterns are indexed for match_pattern
 
-  # gap: sensei-core#103 (M10)
+  # gap: sensei-core#111 (M10)
   Scenario: an industry registry is reachable and queryable
     Given a registered registry source
     When match_pattern queries it
     Then patterns.dev-style entries resolve
 
-  # gap: sensei-core#103 (M10)
+  # pinned: derived_patterns_auto_promote_after_consistent_usage
+  # pinned: derived_patterns_auto_promote_after_consistent_usage_store
   Scenario: derived patterns auto-promote after consistent usage
     Given a practice used consistently N times
     When the derived pass evaluates it
     Then it surfaces as a derived pattern
     And can be auto-promoted with a user override
 
-  # gap: sensei-core#103 (M10)
+  # gap: sensei-core#112 (M10)
   Scenario: an architectural option is stored and read back, never re-asked
     Given a chosen architectural option
     When the next session starts

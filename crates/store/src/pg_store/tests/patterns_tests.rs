@@ -282,3 +282,61 @@ async fn the_narration_cache_reads_many_keys_in_one_statement_and_bumps_the_hits
     );
     assert_eq!(fresh, vec![("h1".to_string(), true), ("h2".to_string(), true)]);
 }
+
+#[tokio::test]
+async fn derived_patterns_auto_promote_after_consistent_usage_store() {
+    // M10/#103: suggested patterns at/over the instance threshold
+    // auto-promote to rule; below-threshold and user-overridden (gap)
+    // rows are untouched.
+    let s = pg_store().await;
+    let suffix = format!("pat_auto_{}", uuid::Uuid::new_v4());
+    let (proj_id, fid) = create_test_workspace_and_folder(&s, &suffix).await;
+    let seed = |name: &'static str, n: usize| {
+        let s = &s;
+        let instances: Vec<serde_json::Value> =
+            (0..n).map(|i| serde_json::json!({"i": i})).collect();
+        let instances = serde_json::Value::Array(instances);
+        async move {
+            s.upsert_pattern(&crate::pg_store::PatternRow {
+                workspace_id: &proj_id,
+                folder_id: Some(&fid),
+                name,
+                is_anti: false,
+                confidence: None,
+                instances: &instances,
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let hot = seed("_test:derived-hot", 6).await;
+    let thin = seed("_test:derived-thin", 2).await;
+    let overridden = seed("_test:derived-gap", 9).await;
+    s.promote_pattern(&overridden, "gap").await.unwrap();
+
+    let promoted = s.auto_promote_derived_patterns(&proj_id, 5).await.unwrap();
+    assert_eq!(promoted, 1, "only the hot suggested row promotes");
+    let patterns = s.list_patterns_by_folder(&fid).await.unwrap();
+    let lc = |id: uuid::Uuid| {
+        patterns
+            .iter()
+            .find(|p| p["id"] == id.to_string())
+            .map(|p| p["lifecycle"].as_str().unwrap_or_default().to_string())
+    };
+    assert_eq!(lc(hot).as_deref(), Some("rule"));
+    assert_eq!(lc(thin).as_deref(), Some("suggested"), "below threshold stays");
+    assert_eq!(lc(overridden).as_deref(), Some("gap"), "user override wins over threshold");
+
+    for id in [hot, thin, overridden] {
+        sqlx_core::query::query("DELETE FROM inference.detected_patterns WHERE id = $1")
+            .bind(id)
+            .execute(s.pool())
+            .await
+            .ok();
+    }
+    sqlx_core::query::query("DELETE FROM sensei.workspaces WHERE id = $1")
+        .bind(proj_id)
+        .execute(s.pool())
+        .await
+        .ok();
+}

@@ -1066,6 +1066,24 @@ pub async fn derive_signals(
         }
     }
 
+    // 3. Derived auto-promotion (M10, #103): consistently-used suggested
+    //    patterns become rules; user-overridden (`gap`) rows never do.
+    match ctx
+        .pg()
+        .auto_promote_derived_patterns(
+            workspace_id,
+            crate::pattern_recognise::DERIVED_AUTO_PROMOTE_MIN_INSTANCES,
+        )
+        .await
+    {
+        Ok(promoted) if promoted > 0 => {
+            tracing::info!(workspace = %workspace_id, promoted, "derive_signals: auto-promoted derived patterns");
+            count += promoted;
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, "derive_signals: auto-promotion failed"),
+    }
+
     if count > 0 {
         tracing::info!("derive_signals: {} — {} pattern rows", workspace_id, count);
     }

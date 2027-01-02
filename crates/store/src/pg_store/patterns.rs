@@ -928,6 +928,30 @@ impl PgStore {
         Ok(done.rows_affected())
     }
 
+    /// Auto-promote consistently-used derived patterns: `suggested`
+    /// rows at or over `min_instances` become `rule` (M10, #103). Rows a
+    /// user overrode to `gap` are never touched — the fundraiser's
+    /// override wins over the threshold. Returns the promoted count.
+    pub async fn auto_promote_derived_patterns(
+        &self,
+        workspace_id: &uuid::Uuid,
+        min_instances: i32,
+    ) -> Result<u32, String> {
+        let updated = sqlx_core::query::query(
+            "UPDATE inference.detected_patterns
+                SET lifecycle = 'rule'::sensei.pattern_lifecycle, modified_at = now()
+              WHERE workspace_id = $1
+                AND lifecycle = 'suggested'::sensei.pattern_lifecycle
+                AND instance_count >= $2",
+        )
+        .bind(workspace_id)
+        .bind(min_instances)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(updated.rows_affected() as u32)
+    }
+
     pub async fn promote_pattern(&self, id: &uuid::Uuid, lifecycle: &str) -> Result<(), String> {
         sqlx_core::query::query(
             "UPDATE inference.detected_patterns SET lifecycle = $2::sensei.pattern_lifecycle, modified_at = now() WHERE id = $1"

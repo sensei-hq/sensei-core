@@ -35,6 +35,7 @@ pub mod model_provision;
 pub mod net;
 pub mod notifications;
 pub mod observatory_home;
+pub mod pattern_recognise;
 pub mod plan_graph;
 pub mod planner;
 pub mod ranking;
