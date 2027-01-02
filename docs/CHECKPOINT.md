@@ -1,13 +1,13 @@
 # Checkpoint (current)
 
-**Slice:** sensei-core burn-down nearly closed. #96 split: S1 target_eval + TG2 + TG3 SQL landed; #113 replica (DDL/store/handler) closed. Remaining #96 children: #114 TG4, #115 TG5, #116 TG6, #117 TG7. Plus #108, #107, #111, #84, #46-remainder.
+**Slice:** sensei-core burn-down nearly closed. #96 children done: #113 (replica), #114 (TG4 core). Remaining open sensei-core: #115 TG5, #116 TG6, #117 TG7, #107 Linear, #111 registry, #84 openspec, #46 remainder.
 
-**Done (recent):** TG2 definer fns + TG3 SQL resolve (b3132cb2); #113 replica store (2fd45131) + targets_sync handler (5716bea3, UserPlane batch + tick/resolve_now + schedule). Pins 908.
+**Done (recent):** TG2/TG3 SQL (b3132cb2); #113 replica+handler (2fd45131, 5716bea3); #108 deployments+readers (a85650b1, e785527f); #114 TG4 DDL (36a46acf) + store/readers/push (07914ac3, mutation probes killed). Pins 908.
 
-**Remain:** #108 deployment readers (DDL+store+tag fallback next; forge readers after); #114 TG4 (needs #108 deployments); #115 TG5 MCP/route; #116 TG6; #107 Linear; #111 registry (owner decision); #84 openspec (OWNER DECISION — recommend retire); #46 pilot/cost/fast-accept/surfaces.
+**Remain:** #115 TG5 projection/MCP core + dojo resolve route; #116 TG6 accept-miss; #117 TG7 surfaces (sensei); #107 Linear adapter; #111 registry (owner endpoint decision); #84 openspec (OWNER DECISION — recommend retire); #46 pilot gates/cost/fast-accept/surfaces.
 
-**Next command:** #108 slice 1: sensei.deployments DDL + store upsert/list + tag-fallback reader (tests first).
+**Next command:** #115 core slice: planner projection + get_targets/get_ticket pure logic + tests (planner.feature gap).
 
 **Open questions:** 1.0.0 scope call; #84 promote-vs-retire; #111 registry endpoint; #46 pilot gates need shadow run.
 
-**Known-broken:** nothing new. fmt drift files uncommitted (indexer scan_logic/search/benches, store memory.rs) — pre-existing, left unstaged.
+**Known-broken:** nothing new. fmt drift files uncommitted (indexer, store memory.rs) — pre-existing, unstaged.
