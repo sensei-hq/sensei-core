@@ -379,6 +379,34 @@ pub fn compile_step(live: bool, awaits_compile: bool, ready: bool) -> CompileSte
 pub async fn process_file(ctx: &TaskContext, task: &Task) -> Result<u32, String> {
     let abs_path = &task.path;
 
+    // Pruned-at-walk paths (#88, #52): the scan never created a `files` row
+    // for them, so parsing would fail deep in upsert on the missing-row
+    // invariant. The watcher's `should_watch_path` already filters these
+    // events; this guard covers stale/direct tasks. Segments are judged
+    // repo-relative (a `src` ABOVE the folder root is not source layout),
+    // against the scan's single owner list. Like the unscannable skip
+    // below, this returns Ok — an Err would block the folder barrier.
+    {
+        let fpath = std::path::Path::new(abs_path);
+        let rel = fpath.strip_prefix(&task.folder_path).unwrap_or(fpath);
+        let mut under_src = false;
+        let mut pruned = false;
+        for seg in rel.components() {
+            let name = seg.as_os_str().to_string_lossy();
+            if sensei_indexer::scan_logic::is_prune_dir(&name, under_src) {
+                pruned = true;
+                break;
+            }
+            if name == "src" {
+                under_src = true;
+            }
+        }
+        if pruned {
+            tracing::debug!(file = %abs_path, "process_file: path under a pruned directory — not indexed");
+            return Ok(0);
+        }
+    }
+
     // Skip files we can't parse as source text. Returning Ok (not Err) is
     // critical: a failed ProcessFile task would block its folder's
     // post-processing barrier, leaving the folder stuck at 'discovered'. The
@@ -3025,6 +3053,49 @@ mod tests {
             Some("indexing"),
             "a successful file does not spuriously mark the folder failed"
         );
+
+        ctx.pg().remove_watch_root(&rid).await.ok();
+    }
+
+    #[tokio::test]
+    async fn process_file_skips_a_pruned_path_that_has_no_files_row() {
+        // #88: the scan prunes `bin/` at walk time (#52) and never creates a
+        // files row for it. A stale/direct ProcessFile task for such a path
+        // must skip (Ok), not fail deep in upsert on the missing-row invariant.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("repo/bin")).unwrap();
+        std::fs::create_dir_all(root.join("repo/src/bin")).unwrap();
+        std::fs::write(root.join("repo/bin/gen.rs"), "pub fn generated() {}").unwrap();
+        std::fs::write(root.join("repo/src/bin/main.rs"), "fn main() {}").unwrap();
+
+        let ctx = make_ctx().await;
+        let (rid, fid, repo_path) = seed_indexing_repo(&ctx, root, "d6c_pruned").await;
+
+        // The fixture barrier seeded a row for bin/gen.rs (its walk has no
+        // prune); remove it — that absence is the state the real scan
+        // leaves behind for a pruned path.
+        sqlx_core::query::query(
+            "DELETE FROM sensei.files WHERE folder_id = $1 AND file_path = 'bin/gen.rs'",
+        )
+        .bind(fid)
+        .execute(ctx.pg().pool())
+        .await
+        .unwrap();
+
+        let abs = root.join("repo/bin/gen.rs").to_string_lossy().to_string();
+        let task = Task::for_file(TaskKind::ProcessFile, &repo_path, &abs);
+        assert_eq!(process_file(&ctx, &task).await.unwrap(), 0);
+        assert_eq!(
+            ctx.pg().get_folder_status(&fid).await.unwrap().as_deref(),
+            Some("indexing"),
+            "a skipped pruned path does not fail the folder"
+        );
+
+        // Control: src/bin is source layout — its row exists and it indexes.
+        let abs2 = root.join("repo/src/bin/main.rs").to_string_lossy().to_string();
+        let task2 = Task::for_file(TaskKind::ProcessFile, &repo_path, &abs2);
+        process_file(&ctx, &task2).await.unwrap();
 
         ctx.pg().remove_watch_root(&rid).await.ok();
     }

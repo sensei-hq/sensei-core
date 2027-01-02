@@ -28,6 +28,14 @@ Feature: Indexer pruning — what the scan refuses to walk, and what it removes
     And user watch-root exclusions stack on top of the built-in list
     And inside one repository, its own .gitignore IS honoured by the scan
 
+  # pinned: process_file_skips_a_pruned_path_that_has_no_files_row
+  Scenario: a direct process task on a pruned path skips, never hard-errors
+    Given a pruned path (bin/gen.rs) with no files row, as the scan leaves it
+    When a ProcessFile task for it runs anyway (stale watcher event, direct task)
+    Then it returns Ok(0) — skipped, debug-logged
+    And the folder is not marked failed
+    And src/bin entry points (row present, src-exempt) still index
+
   # gap: sensei-core#87
   Scenario: narrowing scope prunes scan state without orphaning edges
     Given a workspace fully indexed, including directory D
