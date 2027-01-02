@@ -1210,3 +1210,111 @@ async fn a_namespace_belongs_to_the_repository_so_two_checkouts_resolve_alike() 
         );
     }
 }
+
+#[tokio::test]
+async fn continuity_memories_decay_after_seven_days() {
+    // G-MEM (#100): a continuity (session-handoff) memory older than
+    // seven days decays out of assembled context; fresh continuity and
+    // aged non-continuity memories are unaffected.
+    let pg = PgStore::connect_test().await.unwrap();
+    let pid = pg.ensure_test_workspace("continuity-decay").await.unwrap();
+    let tag = format!("continuity-fixture-{}", uuid::Uuid::new_v4());
+    let seed = |pg: PgStore, mtype: &'static str, title: &'static str, tag: String| async move {
+        pg.insert_memory(&InsertMemory {
+            workspace_id: Some(pid),
+            scope: "workspace".into(),
+            scope_filter: None,
+            mtype: mtype.into(),
+            title: title.into(),
+            content: "c".into(),
+            impact: None,
+            tags: vec![tag],
+            triage_signal: None,
+            status: "active".into(),
+            namespace_id: None,
+            enforcement: None,
+            origin: None,
+            source_id: None,
+            spine_slot: None,
+            feature: None,
+        })
+        .await
+        .unwrap()
+    };
+    let aged_continuity = seed(pg.clone(), "continuity", "aged handoff", tag.clone()).await;
+    let fresh_continuity = seed(pg.clone(), "continuity", "fresh handoff", tag.clone()).await;
+    let aged_decision = seed(pg.clone(), "decision", "old decision", tag.clone()).await;
+    for id in [aged_continuity, aged_decision] {
+        sqlx_core::query::query(
+            "UPDATE sensei.memories SET modified_at = now() - interval '8 days' WHERE id = $1",
+        )
+        .bind(id)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+    }
+    let ctx = pg
+        .assemble_context(&crate::pg_store::ContextQuery {
+            workspace_id: pid,
+            stack_ids: &[],
+            tags: Some(std::slice::from_ref(&tag)),
+            limit: 50,
+            slot: None,
+        })
+        .await
+        .unwrap();
+    let ids: Vec<String> = ctx["memories"]
+        .as_array()
+        .expect("memories array")
+        .iter()
+        .filter_map(|m| m["id"].as_str().map(str::to_string))
+        .collect();
+    assert!(
+        !ids.contains(&aged_continuity.to_string()),
+        "8-day continuity decayed out of context: {ids:?}"
+    );
+    assert!(ids.contains(&fresh_continuity.to_string()), "fresh continuity still loads");
+    assert!(ids.contains(&aged_decision.to_string()), "aged decision unaffected");
+    for id in [aged_continuity, fresh_continuity, aged_decision] {
+        sqlx_core::query::query("DELETE FROM sensei.memories WHERE id = $1")
+            .bind(id)
+            .execute(pg.pool())
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn promote_memory_refuses_continuity() {
+    // Continuity memories are session handoffs — never promoted outward,
+    // whatever their strength (G-MEM, #100).
+    let pg = PgStore::connect_test().await.unwrap();
+    let pid = pg.ensure_test_workspace("continuity-promote").await.unwrap();
+    let id = pg
+        .insert_memory(&InsertMemory {
+            workspace_id: Some(pid),
+            scope: "workspace".into(),
+            scope_filter: None,
+            mtype: "continuity".into(),
+            title: "handoff".into(),
+            content: "c".into(),
+            impact: None,
+            tags: vec![],
+            triage_signal: None,
+            status: "battle_tested".into(),
+            namespace_id: None,
+            enforcement: None,
+            origin: None,
+            source_id: None,
+            spine_slot: None,
+            feature: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(pg.promote_memory(id, None, None).await.unwrap(), None);
+    sqlx_core::query::query("DELETE FROM sensei.memories WHERE id = $1")
+        .bind(id)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+}

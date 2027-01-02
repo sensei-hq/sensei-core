@@ -13,6 +13,11 @@ pub const WORKSPACE_NAMESPACE_JOIN: &str =
 /// bump (`reinforce_memory` caps the running total at 5.0). Shared by the
 /// reinforce route and the verdict-driven reinforce (#569 D65).
 pub const REINFORCE_AMOUNT: f64 = 1.0;
+
+/// Minimum distinct contributors before a dōjō-step memory may be shared
+/// to global shared (D26 `K_ANONYMITY_MIN_CONTRIBUTORS = 3`, G-MEM #100):
+/// below the floor, a global copy could identify a contributor.
+pub const MIN_CONTRIBUTORS_FOR_GLOBAL_SHARE: usize = 3;
 use dojo_protocol::runs::RunStatus;
 use sensei_foundation::{
     DB_POOL_ACQUIRE_TIMEOUT_SECS, DB_POOL_IDLE_TIMEOUT_SECS, DB_POOL_MAX_CONNECTIONS,

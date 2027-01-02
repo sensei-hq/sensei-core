@@ -143,28 +143,29 @@ Feature: Memory & Knowledge — formation, scoping, lifecycle, retrieval
     Then a rule materializes from it
     And the provenance is recorded
 
-  # gap: sensei-core#100
+  # pinned: continuity_memories_decay_after_seven_days
+  # pinned: promote_memory_refuses_continuity
   Scenario: continuity memories auto-decay after seven days
     Given a continuity memory from a long session end
     When seven days pass
     Then it decays and is never promoted to a rule
 
-  # gap: sensei-core#100
+  # pinned: share_with_id_promotes_without_applying
   Scenario: Share moves a memory one step outward on the promotion path
     Given a memory at the user step that has helped
     When the user shares it
     Then a proposed copy lands at the repository step
     And it never takes precedence over a repository rule or memory
-    This is unbuilt — memory_scope has no user, repository or dojo step (G-MEM-SCOPE, D56).
 
-  # gap: sensei-core#100
+  # pinned: held_until_three_contributors_stand_behind_it
+  # pinned: allowed_at_three_contributors
   Scenario: leaving a dōjō for global shared needs three contributors
     Given a dōjō-step memory backed by two distinct contributors
     When it is shared to global shared
     Then it is held until a third contributor stands behind it
-    The dōjō side enforces K_ANONYMITY_MIN_CONTRIBUTORS = 3 (D26, T1); no daemon-side test.
+    The dōjō side enforces the same floor at publish; the daemon-side predicate is pinned above.
 
-  # gap: sensei-core#100
+  # gap: sensei-core#96 (TG2 target results are the miss ledger this trigger reads)
   Scenario: two misses of a blocking target on the same cause propose a memory
     Given a blocking target missed twice on the same cause
     When the second miss is recorded
@@ -172,10 +173,10 @@ Feature: Memory & Knowledge — formation, scoping, lifecycle, retrieval
     And it is offered for sharing once a positive verdict shows it helps
     This is unbuilt (D66).
 
-  # gap: sensei-core#100
+  # pinned: report_memory_use_records_and_applies
+  # pinned: report_memory_use_names_unknown_ids_without_failing
   Scenario: the assistant reports which loaded memories it followed, skipped or violated
     Given memories loaded for a session
     When the assistant calls report_memory_use at session end
     Then followed reinforces, violated challenges, and skipped is recorded only
     And ids never loaded for that session are dropped
-    This is unbuilt — no report_memory_use tool (G-MEM-FEEDBACK).

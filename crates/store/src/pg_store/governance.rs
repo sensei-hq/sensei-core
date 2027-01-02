@@ -607,6 +607,11 @@ impl PgStore {
                                  WHERE riw.workspace_id = $2 AND n.scope_key = 'repository'))
                     )
                     AND ($4::text[] IS NULL OR tags && $4)
+                    -- G-MEM (#100): continuity (session-handoff) memories
+                    -- decay after seven days — older ones stop loading.
+                    -- Other types are unaffected by age here.
+                    AND NOT (type::text = 'continuity'
+                             AND modified_at < now() - interval '7 days')
                   ORDER BY strength DESC, last_relevant_at DESC NULLS LAST, modified_at DESC
                   LIMIT $5",
         )

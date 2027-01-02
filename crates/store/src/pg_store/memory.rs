@@ -563,6 +563,15 @@ impl PgStore {
         Ok(skipped.is_empty())
     }
 
+    /// D26/T1 anonymity floor (G-MEM, sensei-core#100): a dōjō-step memory
+    /// may leave for global shared only once at least this many DISTINCT
+    /// contributors stand behind it. The dōjō publisher enforces the same
+    /// floor at publish time; this predicate is the daemon-side mirror the
+    /// share path consults before proposing a global copy.
+    pub fn global_share_allowed(distinct_contributors: usize) -> bool {
+        distinct_contributors >= MIN_CONTRIBUTORS_FOR_GLOBAL_SHARE
+    }
+
     /// Promote a proven memory to a higher (broader) scope: copy it as a
     /// `proposed` memory on `target_namespace_id` with `origin='promoted'` and
     /// `source_id` pointing back at the original. The copy lands in the triage
@@ -587,6 +596,8 @@ impl PgStore {
                     'promoted', $1
                FROM sensei.memories
               WHERE id = $1
+                -- G-MEM (#100): continuity handoffs are never promoted.
+                AND type::text <> 'continuity'
                 AND status IN ('active'::sensei.memory_status,
                                'reinforced'::sensei.memory_status,
                                'battle_tested'::sensei.memory_status)
@@ -983,5 +994,22 @@ impl PgStore {
                 .await
                 .map_err(|e| e.to_string())?;
         Ok(row.and_then(|(n,)| n))
+    }
+}
+
+#[cfg(test)]
+mod share_guard_tests {
+    use super::PgStore;
+
+    #[test]
+    fn held_until_three_contributors_stand_behind_it() {
+        assert!(!PgStore::global_share_allowed(0));
+        assert!(!PgStore::global_share_allowed(2), "two contributors: held");
+    }
+
+    #[test]
+    fn allowed_at_three_contributors() {
+        assert!(PgStore::global_share_allowed(3));
+        assert!(PgStore::global_share_allowed(4));
     }
 }
