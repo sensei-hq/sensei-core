@@ -135,6 +135,50 @@ mod tests {
     }
 
     #[test]
+    fn gate_severity_db_strings_match_ddl() {
+        let expected = ["blocking", "advisory"];
+        let got: Vec<&str> = GateSeverity::ALL.iter().map(|v| v.as_db_str()).collect();
+        assert_eq!(got, expected);
+        for v in GateSeverity::ALL {
+            assert_eq!(GateSeverity::from_db_str(v.as_db_str()), Some(v));
+        }
+        assert_eq!(GateSeverity::from_db_str("nope"), None);
+    }
+
+    #[test]
+    fn relay_inbox_kind_db_strings_match_ddl() {
+        let expected = ["approval", "decision", "chat", "nudge", "stall"];
+        let got: Vec<&str> = RelayInboxKind::ALL.iter().map(|v| v.as_db_str()).collect();
+        assert_eq!(got, expected);
+        for v in RelayInboxKind::ALL {
+            assert_eq!(RelayInboxKind::from_db_str(v.as_db_str()), Some(v));
+        }
+        assert_eq!(RelayInboxKind::from_db_str("nope"), None);
+    }
+
+    #[test]
+    fn relay_message_direction_db_strings_match_ddl() {
+        let expected = ["agent_to_human", "human_to_agent"];
+        let got: Vec<&str> = RelayMessageDirection::ALL.iter().map(|v| v.as_db_str()).collect();
+        assert_eq!(got, expected);
+        for v in RelayMessageDirection::ALL {
+            assert_eq!(RelayMessageDirection::from_db_str(v.as_db_str()), Some(v));
+        }
+        assert_eq!(RelayMessageDirection::from_db_str("nope"), None);
+    }
+
+    #[test]
+    fn relay_inbox_status_db_strings_match_ddl() {
+        let expected = ["pending", "answered", "expired", "superseded"];
+        let got: Vec<&str> = RelayInboxStatus::ALL.iter().map(|v| v.as_db_str()).collect();
+        assert_eq!(got, expected);
+        for v in RelayInboxStatus::ALL {
+            assert_eq!(RelayInboxStatus::from_db_str(v.as_db_str()), Some(v));
+        }
+        assert_eq!(RelayInboxStatus::from_db_str("nope"), None);
+    }
+
+    #[test]
     fn step_state_db_strings_match_ddl() {
         let expected =
             ["pending", "active", "done", "skipped", "failed", "blocked", "needs_review"];
@@ -143,5 +187,132 @@ mod tests {
         for v in StepState::ALL {
             assert_eq!(StepState::from_db_str(v.as_db_str()), Some(v));
         }
+    }
+}
+
+/// How a gate interrupts a run (`dojo.gate_severity`, `gate_severity.ddl`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateSeverity {
+    /// A hard block — halts the unit until answered.
+    Blocking,
+    /// A logged reasoned assumption, reviewed async (never halts).
+    Advisory,
+}
+
+impl GateSeverity {
+    pub const ALL: [GateSeverity; 2] = [GateSeverity::Blocking, GateSeverity::Advisory];
+
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            GateSeverity::Blocking => "blocking",
+            GateSeverity::Advisory => "advisory",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Option<Self> {
+        GateSeverity::ALL.iter().copied().find(|v| v.as_db_str() == s)
+    }
+}
+
+/// What a Relay inbox row asks for (`dojo.relay_inbox_kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayInboxKind {
+    /// A blocking OK/deny gate.
+    Approval,
+    /// A 3–4-option (+ free-text) choice.
+    Decision,
+    /// A free-form message in the live session.
+    Chat,
+    /// An unsolicited human→agent steer/unstick.
+    Nudge,
+    /// The engine surfacing a detected stall for the human.
+    Stall,
+}
+
+impl RelayInboxKind {
+    pub const ALL: [RelayInboxKind; 5] = [
+        RelayInboxKind::Approval,
+        RelayInboxKind::Decision,
+        RelayInboxKind::Chat,
+        RelayInboxKind::Nudge,
+        RelayInboxKind::Stall,
+    ];
+
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            RelayInboxKind::Approval => "approval",
+            RelayInboxKind::Decision => "decision",
+            RelayInboxKind::Chat => "chat",
+            RelayInboxKind::Nudge => "nudge",
+            RelayInboxKind::Stall => "stall",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Option<Self> {
+        RelayInboxKind::ALL.iter().copied().find(|v| v.as_db_str() == s)
+    }
+}
+
+/// Which way a Relay inbox row flows (`dojo.relay_message_direction`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayMessageDirection {
+    /// The daemon asking (gate, decision, stall).
+    AgentToHuman,
+    /// The person answering or steering (reply, nudge, chat).
+    HumanToAgent,
+}
+
+impl RelayMessageDirection {
+    pub const ALL: [RelayMessageDirection; 2] =
+        [RelayMessageDirection::AgentToHuman, RelayMessageDirection::HumanToAgent];
+
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            RelayMessageDirection::AgentToHuman => "agent_to_human",
+            RelayMessageDirection::HumanToAgent => "human_to_agent",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Option<Self> {
+        RelayMessageDirection::ALL.iter().copied().find(|v| v.as_db_str() == s)
+    }
+}
+
+/// Lifecycle of a Relay inbox row (`dojo.relay_inbox_status`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayInboxStatus {
+    /// Awaiting the human.
+    Pending,
+    /// A reply was recorded (the daemon consumes it to continue).
+    Answered,
+    /// Timed out unanswered (advisory items may lapse).
+    Expired,
+    /// Replaced by a newer row for the same point.
+    Superseded,
+}
+
+impl RelayInboxStatus {
+    pub const ALL: [RelayInboxStatus; 4] = [
+        RelayInboxStatus::Pending,
+        RelayInboxStatus::Answered,
+        RelayInboxStatus::Expired,
+        RelayInboxStatus::Superseded,
+    ];
+
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            RelayInboxStatus::Pending => "pending",
+            RelayInboxStatus::Answered => "answered",
+            RelayInboxStatus::Expired => "expired",
+            RelayInboxStatus::Superseded => "superseded",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Option<Self> {
+        RelayInboxStatus::ALL.iter().copied().find(|v| v.as_db_str() == s)
     }
 }

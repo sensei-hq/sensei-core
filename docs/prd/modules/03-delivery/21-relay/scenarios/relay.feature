@@ -1,72 +1,72 @@
 Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
 
-  # gap: sensei-core#95 — was pinned: running_run_heartbeats_and_logs (no test by that name; #81 sweep)
+  # pinned: running_run_heartbeats_and_logs
   Scenario: a running run heartbeats and logs progress
     Given a running run with a registered plan
     When the drive loop ticks
     Then it heartbeats and logs progress
 
-  # gap: sensei-core#95 — was pinned: paused_run_is_noop (no test by that name; #81 sweep)
+  # pinned: paused_run_is_noop
   Scenario: a paused run is a no-op in the drive loop
     Given a paused run
     When the drive loop ticks
     Then it is a no-op
 
-  # gap: sensei-core#95 — was pinned: terminal_run_is_noop (no test by that name; #81 sweep)
+  # pinned: terminal_run_is_noop
   Scenario: a terminal run is a no-op in the drive loop
     Given a done or failed run
     When the drive loop ticks
     Then it is a no-op
 
-  # gap: sensei-core#95 — was pinned: stalled_run_is_noop_watchdog_owns_it (no test by that name; #81 sweep)
+  # pinned: stalled_run_is_noop_watchdog_owns_it
   Scenario: a stalled run is a no-op — the watchdog owns it
     Given a stalled run
     When the drive loop ticks
     Then it is a no-op and the watchdog handles it
 
-  # gap: sensei-core#95 — was pinned: drive_config_is_truthy_for_common_true_values (no test by that name; #81 sweep)
+  # pinned: drive_config_is_truthy_for_common_true_values
   Scenario: the drive config reads truthy for common true values
     Given SENSEI_RUN_DRIVE set to "1", "true", "yes", "on"
     When the config is read
     Then it is truthy
 
-  # gap: sensei-core#95 — was pinned: short_label_is_first_line_bounded (no test by that name; #81 sweep)
+  # pinned: short_label_is_first_line_bounded
   Scenario: the short label is the first line, bounded
     Given a multi-line goal
     When the short label is taken
     Then it is the first line, bounded
 
-  # gap: sensei-core#95 — was pinned: outcome_the_exact_five_day_run_string_is_a_limit_pause (no test by that name; #81 sweep)
+  # pinned: outcome_the_exact_five_day_run_string_is_a_limit_pause
   Scenario: the exact "5-day run" string is a limit pause
     Given agent output containing the exact five-day run message
     When the outcome is mapped
     Then it is a limit pause
 
-  # gap: sensei-core#95 — was pinned: outcome_limit_supersedes_a_nonzero_exit (no test by that name; #81 sweep)
+  # pinned: outcome_limit_supersedes_a_nonzero_exit
   Scenario: a limit supersedes a non-zero exit
     Given an agent output with a limit and a non-zero exit
     When the outcome is mapped
     Then the limit supersedes
 
-  # gap: sensei-core#95 — was pinned: outcome_limit_without_parseable_time_uses_default_backoff (no test by that name; #81 sweep)
+  # pinned: outcome_limit_without_parseable_time_uses_default_backoff
   Scenario: a limit without parseable time uses default backoff
     Given a limit message with no parseable reset time
     When the outcome is mapped
     Then the default backoff is used
 
-  # gap: sensei-core#95 — was pinned: outcome_clean_exit_no_limit_is_done (no test by that name; #81 sweep)
+  # pinned: outcome_clean_exit_no_limit_is_done
   Scenario: a clean exit with no limit is done
     Given an agent output with exit 0 and no limit
     When the outcome is mapped
     Then it is done
 
-  # gap: sensei-core#95 — was pinned: outcome_timeout_is_stalled (no test by that name; #81 sweep)
+  # pinned: outcome_timeout_is_stalled
   Scenario: a timeout is stalled
     Given an agent output that timed out
     When the outcome is mapped
     Then it is stalled
 
-  # gap: sensei-core#95 — was pinned: outcome_nonzero_exit_no_limit_is_flagged (no test by that name; #81 sweep)
+  # pinned: outcome_nonzero_exit_no_limit_is_flagged
   Scenario: a non-zero exit with no limit is flagged
     Given an agent output with non-zero exit and no limit
     When the outcome is mapped
@@ -126,19 +126,19 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When the watchdog checks
     Then it is fresh
 
-  # gap: sensei-core#95 — was pinned: stalled_with_fresh_heartbeat_stays_stalled (no test by that name; #81 sweep)
+  # pinned: stalled_with_fresh_heartbeat_stays_stalled
   Scenario: a stalled run with a fresh heartbeat stays stalled
     Given a stalled run with a fresh heartbeat
     When the watchdog checks
     Then it stays stalled
 
-  # gap: sensei-core#95 — was pinned: stalled_and_heartbeat_stale_recovers_while_under_the_cap (no test by that name; #81 sweep)
+  # pinned: stalled_and_heartbeat_stale_recovers_while_under_the_cap
   Scenario: a stalled run with a stale heartbeat recovers while under the cap
     Given a stalled run with stale heartbeat and recoveries < 3
     When the watchdog checks
     Then it recovers
 
-  # gap: sensei-core#95 — was pinned: stalled_and_heartbeat_stale_crashes_at_and_over_the_cap (no test by that name; #81 sweep)
+  # pinned: stalled_and_heartbeat_stale_crashes_at_and_over_the_cap
   Scenario: a stalled run with a stale heartbeat crashes at/over the cap
     Given a stalled run with stale heartbeat and recoveries >= 3
     When the watchdog checks
@@ -402,37 +402,37 @@ Feature: Relay — the drive loop, watchdog, limits, gate and Dōjō protocol
     When they are inspected
     Then they are structured
 
-  # gap: sensei-core#95 — was pinned: relay_run_status_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: run_status_db_strings_match_ddl
   Scenario: relay run status DB strings match the DDL enum
     Given the RelayRunStatus enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # gap: sensei-core#95 — was pinned: segment_state_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: step_state_db_strings_match_ddl
   Scenario: segment state DB strings match the DDL enum
     Given the SegmentState enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # gap: sensei-core#95 — was pinned: gate_severity_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: gate_severity_db_strings_match_ddl
   Scenario: gate severity DB strings match the DDL enum
     Given the GateSeverity enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # gap: sensei-core#95 — was pinned: relay_inbox_kind_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: relay_inbox_kind_db_strings_match_ddl
   Scenario: relay inbox kind DB strings match the DDL enum
     Given the RelayInboxKind enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # gap: sensei-core#95 — was pinned: relay_message_direction_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: relay_message_direction_db_strings_match_ddl
   Scenario: relay message direction DB strings match the DDL enum
     Given the RelayMessageDirection enum
     When the DB strings are compared to the DDL
     Then they match
 
-  # gap: sensei-core#95 — was pinned: relay_inbox_status_db_strings_match_ddl (no test by that name; #81 sweep)
+  # pinned: relay_inbox_status_db_strings_match_ddl
   Scenario: relay inbox status DB strings match the DDL enum
     Given the RelayInboxStatus enum
     When the DB strings are compared to the DDL

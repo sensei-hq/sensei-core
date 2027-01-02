@@ -80,6 +80,55 @@ pub fn assess_run(
     }
 }
 
+/// Tuning for stalled-run recovery.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StalledConfig {
+    /// How long a stalled run's heartbeat may go untouched before the
+    /// stall is declared dead (not merely stuck).
+    pub heartbeat_stale_after: std::time::Duration,
+    /// How many recoveries a run gets before a stale heartbeat crashes
+    /// it instead of recovering it again.
+    pub max_recoveries: u32,
+}
+
+impl Default for StalledConfig {
+    /// Heartbeat stale after 5 min (the progress window); three
+    /// recoveries, then crash — a run that stalls four times is not
+    /// unlucky, it is broken.
+    fn default() -> Self {
+        Self { heartbeat_stale_after: std::time::Duration::from_secs(300), max_recoveries: 3 }
+    }
+}
+
+/// What the watchdog should do with a STALLED run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StalledAction {
+    /// The heartbeat is fresh — the run is being driven; leave it.
+    StayStalled,
+    /// Heartbeat stale, recoveries remaining: resume the run.
+    Recover,
+    /// Heartbeat stale and the recovery cap is spent: crash it.
+    Crash,
+}
+
+/// Decide a stalled run's fate from its heartbeat age and recovery
+/// count — pure, like [`assess_run`].
+///
+/// - heartbeat fresh → `StayStalled` (someone is driving it);
+/// - heartbeat stale and `recoveries < max_recoveries` → `Recover`;
+/// - heartbeat stale at/over the cap → `Crash`.
+pub fn assess_stalled(
+    last_heartbeat: DateTime<Utc>,
+    now: DateTime<Utc>,
+    recoveries: u32,
+    cfg: &StalledConfig,
+) -> StalledAction {
+    if !is_stale(now, last_heartbeat, cfg.heartbeat_stale_after) {
+        return StalledAction::StayStalled;
+    }
+    if recoveries < cfg.max_recoveries { StalledAction::Recover } else { StalledAction::Crash }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +151,34 @@ mod tests {
 
     fn cfg() -> WatchdogConfig {
         WatchdogConfig::default()
+    }
+
+    #[test]
+    fn stalled_with_fresh_heartbeat_stays_stalled() {
+        let action = assess_stalled(fresh(), fixed_now(), 0, &StalledConfig::default());
+        assert_eq!(action, StalledAction::StayStalled);
+    }
+
+    #[test]
+    fn stalled_and_heartbeat_stale_recovers_while_under_the_cap() {
+        let stale = ago(3600);
+        for recoveries in [0, 1, 2] {
+            let action = assess_stalled(stale, fixed_now(), recoveries, &StalledConfig::default());
+            assert_eq!(
+                action,
+                StalledAction::Recover,
+                "recoveries={recoveries} is under the cap of 3"
+            );
+        }
+    }
+
+    #[test]
+    fn stalled_and_heartbeat_stale_crashes_at_and_over_the_cap() {
+        let stale = ago(3600);
+        for recoveries in [3, 4, 100] {
+            let action = assess_stalled(stale, fixed_now(), recoveries, &StalledConfig::default());
+            assert_eq!(action, StalledAction::Crash, "recoveries={recoveries} is at/over the cap");
+        }
     }
 
     #[test]

@@ -57,6 +57,7 @@ pub const LAYERS: &[(&str, Layer)] = &[
     ("ranking", Layer::Model),
     ("resolution", Layer::Model),
     ("review", Layer::Model),
+    ("run_drive", Layer::Model),
     ("run_limits", Layer::Model),
     ("run_watchdog", Layer::Model),
     ("shutdown", Layer::Model),
