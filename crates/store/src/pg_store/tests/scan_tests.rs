@@ -483,6 +483,180 @@ async fn delete_scan_state_file_succeeds_when_a_node_references_the_file() {
     assert_eq!(files_left, 0, "the vanished file row is gone");
 }
 
+/// #87: pruning scan state under one subtree of a folder removes that
+/// subtree's files/nodes (nodes first — the #64 RESTRICT reference),
+/// leaves siblings (incl. the `generated2` prefix-boundary neighbour) and
+/// their community assignments untouched, drops edges that referenced the
+/// pruned nodes, reports the files removed, and is idempotent.
+#[tokio::test]
+async fn delete_scan_state_under_prunes_subtree_keeps_siblings_and_community() {
+    let s = pg_store().await;
+    let fid = create_test_folder(&s, &format!("scanf87_{}", uuid::Uuid::new_v4())).await;
+    let mut node_ids = std::collections::HashMap::new();
+    for (path, fqn) in [
+        ("src/main.rs", "m::f"),
+        ("generated/x.rs", "g::x"),
+        ("generated/sub/y.rs", "g::y"),
+        ("generated2/z.rs", "g2::z"),
+    ] {
+        s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+            folder_id: &fid,
+            file_path: path,
+            mtime: 1000,
+            content_hash: "h",
+        })
+        .await
+        .unwrap();
+        let (file_id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+            "SELECT id FROM sensei.files WHERE folder_id = $1 AND file_path = $2",
+        )
+        .bind(fid)
+        .bind(path)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+        let (node_id,): (uuid::Uuid,) = sqlx_core::query_as::query_as(
+            "INSERT INTO sensei.nodes (folder_id, fqn, kind, name, language, file_id)
+             VALUES ($1, $2, 'function'::sensei.node_kind, 'n', 'rust', $3) RETURNING id",
+        )
+        .bind(fid)
+        .bind(fqn)
+        .bind(file_id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+        node_ids.insert(path, node_id);
+    }
+    // A surviving node's community assignment must not move.
+    sqlx_core::query::query("UPDATE sensei.nodes SET community_id = 7 WHERE id = $1")
+        .bind(node_ids["src/main.rs"])
+        .execute(s.pool())
+        .await
+        .unwrap();
+    // An edge out of a soon-pruned node: gone with it, no orphan left.
+    sqlx_core::query::query(
+        "INSERT INTO sensei.edges(folder_id, source_id, target_name, kind)
+         VALUES ($1, $2, 'nowhere', 'calls'::sensei.edge_kind)",
+    )
+    .bind(fid)
+    .bind(node_ids["generated/x.rs"])
+    .execute(s.pool())
+    .await
+    .unwrap();
+
+    let removed = s.delete_scan_state_under(&fid, "generated").await.unwrap();
+    assert_eq!(removed, 2, "generated/x.rs + generated/sub/y.rs file rows removed");
+
+    let (left,): (Vec<String>,) = sqlx_core::query_as::query_as(
+        "SELECT coalesce(array_agg(file_path ORDER BY file_path), '{}')
+           FROM sensei.files WHERE folder_id = $1",
+    )
+    .bind(fid)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(left, vec!["generated2/z.rs", "src/main.rs"], "siblings survive, boundary intact");
+
+    let (community,): (Option<i32>,) =
+        sqlx_core::query_as::query_as("SELECT community_id FROM sensei.nodes WHERE id = $1")
+            .bind(node_ids["src/main.rs"])
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(community, Some(7), "survivor community unchanged");
+
+    let (edges_left,): (i64,) =
+        sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.edges WHERE folder_id = $1")
+            .bind(fid)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(edges_left, 0, "no orphaned edge references a pruned node");
+
+    // Idempotent, and the report says so (0 removed on the second pass).
+    assert_eq!(s.delete_scan_state_under(&fid, "generated").await.unwrap(), 0);
+}
+
+/// #87 by absolute path: the daemon resolves an added exclusion to an abs
+/// prefix; every folder strictly containing it prunes that subtree. A
+/// prefix equal to the folder itself is the whole-folder case owned by
+/// prune_repository_root — this helper removes nothing for it.
+#[tokio::test]
+async fn prune_excluded_subtree_prunes_inside_the_containing_folder_only() {
+    let s = pg_store().await;
+    let suffix = format!("scanf87b_{}", uuid::Uuid::new_v4());
+    let fid = create_test_folder(&s, &suffix).await;
+    for path in ["src/main.rs", "generated/x.rs"] {
+        s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+            folder_id: &fid,
+            file_path: path,
+            mtime: 1000,
+            content_hash: "h",
+        })
+        .await
+        .unwrap();
+    }
+
+    let removed = s.prune_excluded_subtree(&format!("/_test/{suffix}/generated")).await.unwrap();
+    assert_eq!(removed, 1, "the intra-folder subtree's file row is gone");
+    let (left,): (i64,) =
+        sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
+            .bind(fid)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(left, 1, "the surviving tree keeps its scan state (widening stays incremental)");
+
+    // Whole-folder prefix: not this helper's job.
+    assert_eq!(s.prune_excluded_subtree(&format!("/_test/{suffix}")).await.unwrap(), 0);
+}
+
+/// #87 on Windows-shaped stored paths (#39): backslash folder paths and
+/// backslash relative file paths must still prune under a `/`-form prefix
+/// — containment goes through canonical_path, never a hand-written `/`.
+#[tokio::test]
+async fn delete_scan_state_under_prunes_windows_shaped_paths() {
+    let s = pg_store().await;
+    let fid = create_test_folder(&s, &format!("scanf87w_{}", uuid::Uuid::new_v4())).await;
+    sqlx_core::query::query("UPDATE sensei.folders SET abs_path = $1 WHERE id = $2")
+        .bind("D:\\t87\\repo")
+        .bind(fid)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    for path in ["src\\main.rs", "generated\\x.rs"] {
+        s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+            folder_id: &fid,
+            file_path: path,
+            mtime: 1000,
+            content_hash: "h",
+        })
+        .await
+        .unwrap();
+    }
+    let removed = s.delete_scan_state_under(&fid, "generated").await.unwrap();
+    assert_eq!(removed, 1, "backslash-stored generated\\x.rs is pruned");
+    let (left,): (i64,) =
+        sqlx_core::query_as::query_as("SELECT count(*) FROM sensei.files WHERE folder_id = $1")
+            .bind(fid)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(left, 1, "src\\main.rs survives");
+
+    // And by absolute windows prefix (mixed separators).
+    s.upsert_scan_state(&crate::pg_store::FileFingerprint {
+        folder_id: &fid,
+        file_path: "generated\\y.rs",
+        mtime: 1000,
+        content_hash: "h",
+    })
+    .await
+    .unwrap();
+    let removed = s.prune_excluded_subtree("D:/t87/repo/generated").await.unwrap();
+    assert_eq!(removed, 1, "abs-prefix prune sees through separator form");
+}
+
 // ── Bug 3: re-absorb a standalone root mis-scoped inside a git repo ────
 
 /// #328: a heal that reaches a nested standalone before its workspace is

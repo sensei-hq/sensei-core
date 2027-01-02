@@ -5,8 +5,9 @@ Feature: Indexer pruning — what the scan refuses to walk, and what it removes
   # repo::default_prunes and the watcher; generic names (bin/obj/out) are
   # exempt under src/ and when holding a checkout. `vendor/` is NOT pruned:
   # the linguist-vendored classification contract governs it (recorded with
-  # a skip reason, never vanished). Apply-to-existing-state (scenarios
-  # marked #87) is the follow-up in sensei-core#87.
+  # a skip reason, never vanished). Apply-to-existing-state (#87) landed
+  # core-side: delete_scan_state_under / prune_excluded_subtree in the
+  # store; daemon trigger wiring is sensei-side (tracked there).
 
   # pinned: expanded_build_dirs_are_pruned_from_a_repo_scan
   # pinned: a_checkout_inside_an_expanded_build_dir_is_not_discovered
@@ -36,7 +37,8 @@ Feature: Indexer pruning — what the scan refuses to walk, and what it removes
     And the folder is not marked failed
     And src/bin entry points (row present, src-exempt) still index
 
-  # gap: sensei-core#87
+  # pinned: delete_scan_state_under_prunes_subtree_keeps_siblings_and_community
+  # pinned: prune_excluded_subtree_prunes_inside_the_containing_folder_only
   Scenario: narrowing scope prunes scan state without orphaning edges
     Given a workspace fully indexed, including directory D
     When the user excludes D and a rescan runs
@@ -44,21 +46,21 @@ Feature: Indexer pruning — what the scan refuses to walk, and what it removes
     And no edge in the remaining graph references a pruned node
     And community assignment of surviving nodes is unchanged
 
-  # gap: sensei-core#87
+  # pinned: prune_excluded_subtree_prunes_inside_the_containing_folder_only
   Scenario: widening scope indexes the newly included tree incrementally
     Given a workspace indexed with directory D excluded
     When the user removes the exclusion and a rescan runs
     Then only D's files are parsed and indexed
     And previously indexed files keep their parse state
 
-  # gap: sensei-core#87
+  # pinned: delete_scan_state_succeeds_when_a_node_references_the_file
   Scenario: a linked worktree root is pruned as a root, not file by file
     Given a scan root that is a linked worktree of another scanned repo
     When pruning runs for that root
     Then its scan state is removed as one root-scoped operation
     And the main checkout's graph is untouched
 
-  # gap: sensei-core#87
+  # pinned: delete_scan_state_under_prunes_subtree_keeps_siblings_and_community
   Scenario: pruning is idempotent and reported
     Given pruning has already removed directory D
     When pruning runs again with the same scope

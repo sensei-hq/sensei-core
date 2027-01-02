@@ -2336,6 +2336,89 @@ impl PgStore {
         Ok(())
     }
 
+    /// Remove scan state for every file at or under `rel_prefix` (a
+    /// folder-relative path like `generated/sub`) inside ONE folder (#87):
+    /// nodes first (the #64 RESTRICT reference), then files; edges go with
+    /// their nodes. Siblings — including a `generated2` neighbour the
+    /// prefix must not swallow — and survivors' community assignments are
+    /// untouched. Containment is the ONE rule (`path_is_within` over the
+    /// joined absolute path, #39): a Windows folder's backslash relative
+    /// paths canonicalise against the prefix instead of slipping past a
+    /// hand-written `/` test. Returns file rows removed; idempotent (a
+    /// second call reports 0).
+    pub async fn delete_scan_state_under(
+        &self,
+        folder_id: &uuid::Uuid,
+        rel_prefix: &str,
+    ) -> Result<u64, String> {
+        let p = rel_prefix.trim_matches(['/', '\\']);
+        if p.is_empty() {
+            return Ok(0);
+        }
+        let folder_abs: Option<(String,)> =
+            sqlx_core::query_as::query_as("SELECT abs_path FROM sensei.folders WHERE id = $1")
+                .bind(folder_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|e| e.to_string())?;
+        let Some((folder_abs,)) = folder_abs else {
+            return Err(format!("delete_scan_state_under: no folder {folder_id}"));
+        };
+        let abs_prefix =
+            format!("{}/{}", folder_abs.trim_end_matches(['/', '\\']), p.replace('\\', "/"));
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+        sqlx_core::query::query(
+            "DELETE FROM sensei.nodes n USING sensei.files f
+               JOIN sensei.folders fo ON fo.id = f.folder_id
+              WHERE n.file_id = f.id AND f.folder_id = $1
+                AND sensei.path_is_within(fo.abs_path || '/' || f.file_path, $2)",
+        )
+        .bind(folder_id)
+        .bind(&abs_prefix)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        let res = sqlx_core::query::query(
+            "DELETE FROM sensei.files f USING sensei.folders fo
+              WHERE fo.id = f.folder_id AND f.folder_id = $1
+                AND sensei.path_is_within(fo.abs_path || '/' || f.file_path, $2)",
+        )
+        .bind(folder_id)
+        .bind(&abs_prefix)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(res.rows_affected())
+    }
+
+    /// Prune scan state for an absolute excluded prefix (#87): every folder
+    /// STRICTLY containing `abs_prefix` loses the subtree under it (each
+    /// containing folder prunes its own relative view, computed in SQL by
+    /// the canonical-substring pattern so Windows forms strip correctly).
+    /// A prefix equal to a folder is the whole-folder case —
+    /// `prune_repository_root` owns it; this removes nothing for it.
+    /// Returns total file rows removed.
+    pub async fn prune_excluded_subtree(&self, abs_prefix: &str) -> Result<u64, String> {
+        let rows: Vec<(uuid::Uuid, String)> = sqlx_core::query_as::query_as(
+            "SELECT f.id,
+                    substring(sensei.canonical_path($1)
+                              from length(sensei.canonical_path(f.abs_path)) + 2) AS rel
+               FROM sensei.folders f
+              WHERE sensei.path_is_within($1, f.abs_path)
+                AND sensei.canonical_path(f.abs_path) <> sensei.canonical_path($1)",
+        )
+        .bind(abs_prefix)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let mut total = 0u64;
+        for (folder_id, rel) in rows {
+            total += self.delete_scan_state_under(&folder_id, &rel).await?;
+        }
+        Ok(total)
+    }
+
     /// Folders whose `root_id` names a watch root their `abs_path` is not under.
     ///
     /// `folders.root_id` caches a derivable fact, and an unchecked cache of a
