@@ -266,10 +266,28 @@ because the two mint different identities.
 | sql | yes — **T-SQL + PostgreSQL** | **yes** | **deleted** — detection entry only |
 | markdown | yes | **yes** (md/mdx) | **narrowed** — rst/adoc/txt stay on the v1 doc processor |
 | swift | **no** | no | live |
-| **c++** (`.cpp`/`.hpp`/`.cc`) | **no** | no | **no entry at all** — restore-or-scope-out: sensei-core#91 |
-| go | **no** | no | detection only — **no parser exists** (additive cutover: sensei-core#92) |
+| **c++** (`.cpp`/`.hpp`/`.cc`) | **no** | no | **no entry at all** — scoped out of 1.0 (sensei-core#91, rationale below) |
+| go | yes | **yes** (additive) | never existed; detection entry only |
 
-**Additive vs cutover.** C# and PHP are the two entries that were never a
+**C++ IS SCOPED OUT OF 1.0** (sensei-core#91, decided 2026-12-31). The
+identity model is the hardest in the set and the measured demand is the
+smallest: out-of-line qualified definitions (`void Repo::Find()` — the
+container comes from the qualifier, not a body), overload sets that need
+signature-split identities, templates and explicit specializations that
+mint one name for several types, and `.h` headers shared with C (already
+refused at C read time, `c::walk::is_cpp`). Spec 28's bar requires that
+identity story measured collision-free-or-ratcheted on a corpus; no C++
+corpus is vendored, and the watched roots hold 9 C++ files against 165
+`.c`/`.h`. Eleven languages ship in 1.0 without it. The exclusion is
+REVERSIBLE additively — exactly as Go and PHP entered — because the
+absence is total (no entry anywhere): nothing has ever minted a C++
+identity, so a post-1.0 adapter owes no migration. Detection behaviour
+until then: `.cpp`/`.hpp`/`.cc` file as unknown-type file nodes with no
+symbols (never a panic — `no_adapter_claims_a_cpp_extension` pins the
+total absence), and C++ inside a `.h` is refused by the C walk and
+files the same way.
+
+**Additive vs cutover.** C#, PHP and Go are the entries that were never a
 cutover: `crate::languages` has never held a parser for either, so nothing was
 deleted when they flipped and there was no second producer to race. Every other
 row in the "yes" column traded one producer for another in a single commit.
