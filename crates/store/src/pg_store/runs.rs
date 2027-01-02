@@ -45,6 +45,43 @@ impl PgStore {
         Ok(row.and_then(|(g,)| g))
     }
 
+    /// Read a run's plan-start baseline FTR (sensei-core#105), captured
+    /// at registration. Outer `None` = run does not exist; inner `None` =
+    /// FTR was unmeasurable at registration (NULL column, never a
+    /// fabricated 0). Kept off `RUN_SELECT` like `run_plan_graph`.
+    pub async fn run_baseline_ftr(
+        &self,
+        run_id: &uuid::Uuid,
+    ) -> Result<Option<Option<f64>>, String> {
+        let row: Option<(Option<f64>,)> = sqlx_core::query_as::query_as(
+            "SELECT baseline_ftr::float8 FROM activity.runs WHERE id = $1",
+        )
+        .bind(run_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row.map(|(v,)| v))
+    }
+
+    /// Stamp a run's plan-start baseline FTR at registration. `None`
+    /// leaves the column NULL (unmeasurable) — callers pass the measured
+    /// value only.
+    pub async fn set_run_baseline_ftr(
+        &self,
+        run_id: &uuid::Uuid,
+        baseline_ftr: Option<f64>,
+    ) -> Result<(), String> {
+        sqlx_core::query::query(
+            "UPDATE activity.runs SET baseline_ftr = $2, updated_at = now() WHERE id = $1",
+        )
+        .bind(run_id)
+        .bind(baseline_ftr)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// Overwrite a run's authored plan graph (jsonb). Used by `update_task_status`
     /// to persist a task's new state (read-modify-write of the graph). A no-op-safe
     /// full replace — the caller owns merging.

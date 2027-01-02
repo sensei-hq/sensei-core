@@ -30,12 +30,12 @@ Feature: Planner & Baseline — the runs API and the unbuilt baseline/ratchet
     When it is persisted
     Then it is stored with its phases, features, tasks and dependencies
 
-  # gap: sensei-core#105
+  # pinned: baseline_ftr_captured_at_registration_and_null_when_unmeasured
   Scenario: the baseline FTR is recorded at plan start
     Given a run with a registered plan
     When the plan is registered
     Then the current FTR is recorded as baselineFtr
-    This is unbuilt — no baseline_ftr column, no plan_baselines table.
+    (Capture-at-registration wiring is sensei-side; the column + store contract are pinned here.)
 
   # pinned: the_baseline_advances_on_a_sustained_3_sprint_median
   # pinned: a_single_spike_does_not_advance_it

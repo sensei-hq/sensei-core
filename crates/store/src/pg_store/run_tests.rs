@@ -75,6 +75,21 @@ async fn create_with_fields() {
 }
 
 #[tokio::test]
+async fn baseline_ftr_captured_at_registration_and_null_when_unmeasured() {
+    // #105: a fresh run reads NULL (unmeasured); stamping records the
+    // measured value; an unknown run reads outer-None.
+    let pg = PgStore::test_store().await;
+    let id = pg.create_run(&NewRun::default()).await.unwrap();
+    assert_eq!(pg.run_baseline_ftr(&id).await.unwrap(), Some(None));
+
+    pg.set_run_baseline_ftr(&id, Some(0.812)).await.unwrap();
+    assert_eq!(pg.run_baseline_ftr(&id).await.unwrap(), Some(Some(0.812)));
+
+    assert_eq!(pg.run_baseline_ftr(&uuid::Uuid::new_v4()).await.unwrap(), None);
+    delete_run(&pg, &id).await;
+}
+
+#[tokio::test]
 async fn set_run_dojo_session_id_persists_the_cloud_join() {
     // The P1 run→relay bridge persists the cloud session id after the first
     // successful publish, so the local run joins to its relay session.

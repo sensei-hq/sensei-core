@@ -16,6 +16,7 @@ create table if not exists runs (
 , current_feature text
 , dojo_session_id uuid
 , max_concurrency integer     not null default 1
+, baseline_ftr    numeric(4,3)
 , started_at      timestamptz not null default now()
 , completed_at    timestamptz
 , heartbeat_at    timestamptz
@@ -36,6 +37,8 @@ carry limit pauses (rate limit / weekly cap) with auto-resume. dojo_session_id i
 the cloud relay session''s id (plain uuid — no cross-DB FK). max_concurrency is
 throttled to 1 under rate-limit pressure.';
 
+comment on column runs.baseline_ftr
+     is 'Workspace FTR (0.000–1.000) captured at plan registration — the ratchet baseline for the run (sensei-core#105). NULL when FTR was unmeasurable at registration; never fabricated.';
 comment on column runs.plan_ref
      is 'Path/ref of the committed plan doc the run executes.';
 comment on column runs.plan_graph
