@@ -18,7 +18,9 @@ Rules:
 - scripts/pins-allowlist.tsv (<pin><TAB><reason>) carries pins that pass
   for a stated reason. The list can only shrink: a row whose Rust pin now
   resolves to an executing test here fails stale, as does a row naming a
-  pin no scenario uses. A row may NOT excuse a vacuous (#[ignore]d) pin
+  pin no scenario uses. A pin may also name a SQL-suite test file
+  (database/tests/**/*.sql, by path or basename). A row may NOT
+excuse a vacuous (#[ignore]d) pin
   (#82): fixture-seed the test or downgrade the scenario to a gap.
 
 Exit 1 with `file:line: pin '<name>' — <problem>` per failure.
@@ -102,6 +104,21 @@ def ts_tests(sensei_root):
     return names
 
 
+def sql_tests(root):
+    """SQL-suite test files under database/tests/: both the repo-relative
+    path ('database/tests/dojo/x.sql') and the bare basename resolve."""
+    names = set()
+    base = os.path.join(root, "database", "tests")
+    if not os.path.isdir(base):
+        return names
+    for dirpath, _dirs, files in os.walk(base):
+        for f in files:
+            if f.endswith(".sql"):
+                names.add(f)
+                names.add(os.path.relpath(os.path.join(dirpath, f), root).replace(os.sep, "/"))
+    return names
+
+
 def load_allowlist(root):
     path = os.path.join(root, ALLOW)
     rows = {}
@@ -121,6 +138,7 @@ def check(root, sensei_root):
     rust = rust_tests(root) or {}
     rust_sib = rust_tests(sensei_root)  # None when no sibling checkout
     ts = ts_tests(sensei_root)
+    sql = sql_tests(root)
     allow = load_allowlist(root)
     used = set()
     failures = []
@@ -130,7 +148,7 @@ def check(root, sensei_root):
             return True
         if rust_sib is not None and name in rust_sib and not rust_sib[name]:
             return True
-        return ts is not None and name in ts
+        return (ts is not None and name in ts) or name in sql
 
     for rel, lineno, name in pins:
         used.add(name)
@@ -192,12 +210,16 @@ def self_test():
                 "  # pinned: ignored_test\n  Scenario: ignored\n"
                 "  # pinned: ts title here\n  Scenario: ts\n"
                 "  # pinned: cross_repo_test\n  Scenario: cross\n"
-                "  # pinned: sibling_rust_test\n  Scenario: sibling rust\n")
+                "  # pinned: sibling_rust_test\n  Scenario: sibling rust\n"
+                "  # pinned: database/tests/dojo/sample.sql\n  Scenario: sql\n")
         with open(os.path.join(core, "crates/x/lib.rs"), "w") as fh:
             fh.write(
                 "#[test]\nfn good_test() {}\n"
                 "#[test]\n#[ignore]\nfn ignored_test() {}\n"
                 "fn helper() {}\n")
+        os.makedirs(os.path.join(core, "database", "tests", "dojo"))
+        with open(os.path.join(core, "database", "tests", "dojo", "sample.sql"), "w") as fh:
+            fh.write("-- sql suite test\n")
         spec_dir = os.path.join(sensei, "app/src")
         os.makedirs(spec_dir)
         with open(os.path.join(spec_dir, "x.spec.ts"), "w") as fh:
@@ -208,7 +230,7 @@ def self_test():
             fh.write("#[test]\nfn sibling_rust_test() {}\n")
 
         got, total, _n = check(core, sensei)
-        expect(total == 6, f"self-test: expected 6 pins, saw {total}")
+        expect(total == 7, f"self-test: expected 7 pins, saw {total}")
         joined = "\n".join(got)
         expect("missing_test" in joined, "self-test: missing pin not reported")
         expect("ignored_test" in joined, "self-test: ignored pin not reported")

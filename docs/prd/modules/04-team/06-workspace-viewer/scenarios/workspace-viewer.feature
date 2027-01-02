@@ -1,12 +1,12 @@
 Feature: Workspace viewer — a granted, read-only window on one workspace's outcomes
 
-  # gap: sensei-core#83 — was pinned: database/tests/dojo/project_viewers.sql (no test by that name; #81 sweep)
+  # pinned: database/tests/dojo/workspace_viewers.sql
   Scenario: someone is in the dōjō before they are granted a workspace
     Given a person who is neither a member of the dōjō nor invited into it as a viewer
     When an admin grants them a workspace
     Then the grant is refused with "invite them to this dōjō as a viewer first"
 
-  # gap: sensei-core#83 — was pinned: database/tests/dojo/project_viewers.sql (no test by that name; #81 sweep)
+  # pinned: database/tests/dojo/workspace_viewers.sql
   Scenario: a viewer invited into the dōjō is not a member and reads no repository
     Given a person who accepted a viewer invite
     And an admin granted them one workspace
@@ -20,7 +20,7 @@ Feature: Workspace viewer — a granted, read-only window on one workspace's out
     When they grant or revoke a workspace view
     Then it is refused
 
-  # gap: sensei-core#83 — was pinned: database/tests/dojo/teams_groupings.sql (no test by that name; #81 sweep)
+  # pinned: database/tests/dojo/teams_groupings.sql
   Scenario: a grant to a team is a grant to the people on it
     Given a team of two members
     When an admin grants the team a workspace
