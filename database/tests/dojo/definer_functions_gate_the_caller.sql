@@ -72,7 +72,8 @@ declare
       'repository_activity',
       'revoke_workspace_viewer','set_graph_branch','set_metric_activation','set_pack_adoption',
       'set_repository_election','set_repository_role_override','target_clear','target_may_set',
-      'target_set','targets_for_workspace','targets_resolve','targets_resolve_batch','team_metric_totals',
+      'target_results_file','target_results_for_workspace','target_set','targets_for_workspace',
+      'targets_resolve','targets_resolve_batch','team_metric_totals',
       'team_tenant_member','tenant_live_session_count','tenant_pack_rules','tenant_role_at_least',
       'tenant_shared_rules','workspace_activity','workspace_delivery_boards','workspace_delivery_sprints',
       'workspace_delivery_tickets','withdraw_delivery','workspace_in_my_dojo_or_none','workspace_metric_series'];
@@ -99,6 +100,14 @@ insert into dojo.targets (id, tenant_id, level, workspace_id, metric_id, thresho
 select 'f3000000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-0000000000a1', 'workspace',
        'c0000000-0000-4000-8000-0000000000a1', m.id, 0.85, 'block', 'a0000000-0000-4000-8000-0000000000a1'
   from sensei.metrics m where m.key = 'coverage';
+
+-- Alice's pushed target result, so her listing controls return rows.
+insert into dojo.target_results (tenant_id, repository_id, target_id, principal_id,
+    subject_kind, subject_key, head_sha, verdict, mode, reading, threshold,
+    effective_threshold, evaluated_at)
+values ('b0000000-0000-4000-8000-0000000000a1', '90000000-0000-4000-8000-0000000000a1',
+    'f3000000-0000-4000-8000-0000000000a1', 'a0000000-0000-4000-8000-0000000000a1',
+    'ticket', 'AUTH-1', 'head-alice', 'missed', 'block', 0.77, 0.85, 0.85, now());
 
 insert into dojo.delivery_boards (id, tenant_id, workspace_id, board_key, kind, name, reported_by, pending_tickets) values
   ('f2000000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-0000000000a1', 'c0000000-0000-4000-8000-0000000000a1',
@@ -204,6 +213,7 @@ begin
         format('dojo.workspace_metric_series(%s, ''2000-01-01'')', w),
         format('dojo.workspace_delivery_boards(%s)', w),
         format('dojo.workspace_delivery_sprints(%s, %s, 100, 0)', w, board),
+        format('dojo.target_results_for_workspace(%s, ''2000-01-01'')', w),
         format('dojo.targets_for_workspace(%s)', w),
         format('dojo.targets_resolve(%s, null, null, null)', r),
         format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
@@ -252,7 +262,8 @@ begin
         format('dojo.set_repository_election(%s, false)', rkey),
         format('dojo.set_repository_role_override(%s, %s, ''admin'')', r, bob),
         format('dojo.target_clear(''f3000000-0000-4000-8000-0000000000a1'')'),
-        format('dojo.target_set(%s, ''workspace'', %s, null, null, null, %s, null, 0.5, ''block'', false, null)', t, w, metric_key)] loop
+        format('dojo.target_set(%s, ''workspace'', %s, null, null, null, %s, null, 0.5, ''block'', false, null)', t, w, metric_key),
+        format('dojo.target_results_file(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1","target_id":"f3000000-0000-4000-8000-0000000000a1","subject_kind":"ticket","subject_key":"AUTH-1","head_sha":"bob-head","verdict":"met","mode":"block","reading":0.9,"threshold":0.85,"effective_threshold":0.85}]'')')] loop
         begin
             execute 'select * from ' || call;
         exception when others then null; -- refused: its effects are rolled back
@@ -295,6 +306,7 @@ begin
             format('dojo.tenant_role_at_least(%s, ''contributor'')', t),
             format('dojo.workspace_in_my_dojo_or_none(%s)', w)],
          array['dojo.my_repositories()',
+            format('dojo.target_results_for_workspace(%s, ''2000-01-01'')', w),
             format('dojo.targets_for_workspace(%s)', w),
             format('dojo.targets_resolve(%s, null, null, null)', r),
             format('dojo.targets_resolve_batch(''[{"repository_id":"90000000-0000-4000-8000-0000000000a1"}]'')'),
