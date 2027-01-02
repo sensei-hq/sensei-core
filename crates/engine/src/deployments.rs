@@ -84,12 +84,11 @@ pub async fn github_deployments(
                 // `statuses_url` is absolute on GitHub; hand the
                 // transport the path tail so any base URL works.
                 let tail = statuses_url.split("api.github.com/").nth(1).unwrap_or(statuses_url);
-                if let Ok(statuses) = transport.get_json(tail, &[]).await {
-                    if let Some(first) = statuses.as_array().and_then(|a| a.first()) {
-                        if let Some(state) = str_field(first, "state") {
-                            outcome = github_outcome(state).to_string();
-                        }
-                    }
+                if let Ok(statuses) = transport.get_json(tail, &[]).await
+                    && let Some(first) = statuses.as_array().and_then(|a| a.first())
+                    && let Some(state) = str_field(first, "state")
+                {
+                    outcome = github_outcome(state).to_string();
                 }
             }
             out.push(DeploymentFacts {
