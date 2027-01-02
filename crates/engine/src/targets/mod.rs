@@ -3,4 +3,5 @@
 //! pushes. Evaluation orchestration (subjects: change / ticket /
 //! sprint) lands with the sensei-side wiring; readers are here.
 
+pub mod projection;
 pub mod readers;

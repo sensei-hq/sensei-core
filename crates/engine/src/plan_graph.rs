@@ -22,6 +22,10 @@ pub struct PlanGraph {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanPhase {
     pub title: String,
+    /// Authoring order within the graph (TG5 projection, #115): phases
+    /// project in `seq` order; 0/unset falls back to authored position.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub seq: i64,
     #[serde(default)]
     pub tasks: Vec<PlanTask>,
 }
@@ -34,6 +38,10 @@ pub struct PlanPhase {
 pub struct PlanTask {
     pub id: String,
     pub title: String,
+    /// Authoring order within its phase (TG5 projection, #115): tasks
+    /// project in `seq` order; 0/unset falls back to authored position.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub seq: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,6 +66,10 @@ pub struct PlanTask {
     pub verified_criteria: Vec<String>,
 }
 
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
 fn default_pending() -> StepState {
     StepState::Pending
 }
@@ -72,6 +84,77 @@ impl PlanGraph {
     /// `update_task_status` uses before a state write-back.
     pub fn has_task(&self, task_id: &str) -> bool {
         self.phases.iter().any(|p| p.tasks.iter().any(|t| t.id == task_id))
+    }
+}
+
+/// One projected node (TG5, #115): a phase header or a task, in
+/// projection order with its display label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectionEntry {
+    pub label: String,
+    pub phase_title: String,
+    pub phase_seq: i64,
+    pub task_id: Option<String>,
+    pub task_title: Option<String>,
+    pub task_seq: Option<i64>,
+    pub state: Option<StepState>,
+}
+
+impl PlanGraph {
+    /// Project the graph (TG5): phases in `seq` order (authored
+    /// position breaks ties / unset seqs), then their tasks in `seq`
+    /// order the same way. Each phase emits a header entry followed by
+    /// its task entries; labels name the phase (and task) titles.
+    pub fn projection(&self) -> Vec<ProjectionEntry> {
+        let mut phases: Vec<(usize, &PlanPhase)> = self.phases.iter().enumerate().collect();
+        phases.sort_by_key(|(idx, p)| (p.seq, *idx));
+        let mut out = Vec::new();
+        for (_, phase) in phases {
+            out.push(ProjectionEntry {
+                label: phase.title.clone(),
+                phase_title: phase.title.clone(),
+                phase_seq: phase.seq,
+                task_id: None,
+                task_title: None,
+                task_seq: None,
+                state: None,
+            });
+            let mut tasks: Vec<(usize, &PlanTask)> = phase.tasks.iter().enumerate().collect();
+            tasks.sort_by_key(|(idx, t)| (t.seq, *idx));
+            for (_, task) in tasks {
+                out.push(ProjectionEntry {
+                    label: format!("{} / {}", phase.title, task.title),
+                    phase_title: phase.title.clone(),
+                    phase_seq: phase.seq,
+                    task_id: Some(task.id.clone()),
+                    task_title: Some(task.title.clone()),
+                    task_seq: Some(task.seq),
+                    state: Some(task.state),
+                });
+            }
+        }
+        out
+    }
+
+    /// The next task to work on (TG5 `get_ticket` block): the first
+    /// task in projection order that is not Done/Skipped and whose
+    /// dependencies are all Done or Skipped.
+    pub fn next_task(&self) -> Option<&PlanTask> {
+        let state_of = |id: &str| -> Option<StepState> {
+            self.phases.iter().flat_map(|p| p.tasks.iter()).find(|t| t.id == id).map(|t| t.state)
+        };
+        let order: Vec<&PlanTask> = self
+            .projection()
+            .iter()
+            .filter_map(|e| e.task_id.as_deref())
+            .filter_map(|id| self.phases.iter().flat_map(|p| p.tasks.iter()).find(|t| t.id == id))
+            .collect();
+        order.into_iter().find(|task| {
+            !matches!(task.state, StepState::Done | StepState::Skipped)
+                && task.deps.iter().all(|d| {
+                    matches!(state_of(d), Some(StepState::Done) | Some(StepState::Skipped))
+                })
+        })
     }
 }
 
@@ -385,6 +468,7 @@ mod tests {
             .map(|(i, s)| PlanTask {
                 id: format!("t{i}"),
                 title: format!("task {i}"),
+                seq: 0,
                 agent: None,
                 model: None,
                 spec_ref: None,
@@ -395,7 +479,7 @@ mod tests {
                 verified_criteria: vec![],
             })
             .collect();
-        PlanGraph { goal: None, phases: vec![PlanPhase { title: "P".into(), tasks }] }
+        PlanGraph { goal: None, phases: vec![PlanPhase { title: "P".into(), seq: 0, tasks }] }
     }
 
     #[test]
@@ -477,5 +561,57 @@ mod tests {
         // Back-compat: pre-DoD graphs (no criteria) mark Done freely.
         let mut g = sample();
         assert!(set_task_state(&mut g, "t2", StepState::Done));
+    }
+    #[test]
+    fn the_projection_orders_phases_then_tasks_by_parent_seq_and_labels() {
+        // TG5 / planner.feature: phases project in seq order, tasks
+        // within their phase likewise; authored position breaks ties
+        // and unset seqs; labels name phase and task.
+        let g: PlanGraph = serde_json::from_value(serde_json::json!({
+            "phases": [
+                {"title": "Second", "seq": 2, "tasks": [
+                    {"id": "b", "title": "Beta", "seq": 20},
+                    {"id": "a", "title": "Alpha", "seq": 10}
+                ]},
+                {"title": "First", "seq": 1, "tasks": [
+                    {"id": "c", "title": "Gamma"}
+                ]}
+            ]
+        }))
+        .unwrap();
+        let labels: Vec<String> = g.projection().iter().map(|e| e.label.clone()).collect();
+        assert_eq!(labels, ["First", "First / Gamma", "Second", "Second / Alpha", "Second / Beta"]);
+        // Back-compat: a graph without seqs projects in authored order.
+        let plain: PlanGraph = serde_json::from_value(serde_json::json!({
+            "phases": [{"title": "P", "tasks": [{"id": "x", "title": "X"}, {"id": "y", "title": "Y"}]}]
+        }))
+        .unwrap();
+        let labels: Vec<String> = plain.projection().iter().map(|e| e.label.clone()).collect();
+        assert_eq!(labels, ["P", "P / X", "P / Y"]);
+    }
+
+    #[test]
+    fn next_task_is_the_first_ready_in_projection_order() {
+        // TG5 get_ticket block: skips Done/Skipped and tasks whose
+        // deps are not all Done/Skipped; seq order decides among ready.
+        let mut g: PlanGraph = serde_json::from_value(serde_json::json!({
+            "phases": [{"title": "P", "tasks": [
+                {"id": "t1", "title": "One", "seq": 1},
+                {"id": "t2", "title": "Two", "seq": 2, "deps": ["t1"]},
+                {"id": "t3", "title": "Three", "seq": 3}
+            ]}]
+        }))
+        .unwrap();
+        assert_eq!(g.next_task().map(|t| t.id.as_str()), Some("t1"));
+        assert!(set_task_state(&mut g, "t1", StepState::Done));
+        assert_eq!(
+            g.next_task().map(|t| t.id.as_str()),
+            Some("t2"),
+            "deps done → ready, seq order"
+        );
+        assert!(set_task_state(&mut g, "t2", StepState::Skipped));
+        assert_eq!(g.next_task().map(|t| t.id.as_str()), Some("t3"));
+        assert!(set_task_state(&mut g, "t3", StepState::Done));
+        assert_eq!(g.next_task(), None);
     }
 }
